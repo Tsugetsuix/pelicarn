@@ -94,6 +94,12 @@ func is_online() -> bool:
 		and peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED
 
 
+## True when the game was started with --host or --join (the title screen can
+## then go straight into the world).
+func has_launch_action() -> bool:
+	return _pending.is_valid()
+
+
 ## True when this machine decides shared state: offline, or hosting.
 func is_host() -> bool:
 	return multiplayer.is_server()
