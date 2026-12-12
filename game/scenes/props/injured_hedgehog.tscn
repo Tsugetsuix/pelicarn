@@ -1,6 +1,7 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/creatures/creature.gd" id="1_carry"]
+[ext_resource type="PackedScene" path="res://assets/creatures/hedgehog/hedgehog.glb" id="2_model"]
 
 [sub_resource type="BoxShape3D" id="Shape"]
 size = Vector3(0.7, 0.55, 0.7)
@@ -12,35 +13,8 @@ roughness = 1.0
 [sub_resource type="CylinderMesh" id="Mesh_basket"]
 material = SubResource("Mat_wicker")
 top_radius = 0.36
-bottom_radius = 0.3
-height = 0.35
-
-[sub_resource type="StandardMaterial3D" id="Mat_spines"]
-albedo_color = Color(0.36, 0.26, 0.17, 1)
-roughness = 1.0
-
-[sub_resource type="SphereMesh" id="Mesh_body"]
-material = SubResource("Mat_spines")
-radius = 0.2
-height = 0.3
-
-[sub_resource type="StandardMaterial3D" id="Mat_face"]
-albedo_color = Color(0.78, 0.65, 0.5, 1)
-roughness = 0.9
-
-[sub_resource type="CylinderMesh" id="Mesh_snout"]
-material = SubResource("Mat_face")
-top_radius = 0.02
-bottom_radius = 0.1
+bottom_radius = 0.28
 height = 0.18
-
-[sub_resource type="StandardMaterial3D" id="Mat_white"]
-albedo_color = Color(0.97, 0.97, 0.95, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_bandage"]
-material = SubResource("Mat_white")
-size = Vector3(0.12, 0.06, 0.12)
 
 [node name="InjuredHedgehog" type="StaticBody3D"]
 script = ExtResource("1_carry")
@@ -51,26 +25,17 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.275, 0)
 shape = SubResource("Shape")
 
 [node name="Basket" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.175, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
 mesh = SubResource("Mesh_basket")
 
 [node name="Animal" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
 
-[node name="Body" type="MeshInstance3D" parent="Animal"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.25, 0, 0, 0)
-mesh = SubResource("Mesh_body")
-
-[node name="Snout" type="MeshInstance3D" parent="Animal"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, -0.04, -0.27)
-mesh = SubResource("Mesh_snout")
-
-[node name="Bandage" type="MeshInstance3D" parent="Animal"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, -0.1, 0.05)
-mesh = SubResource("Mesh_bandage")
+[node name="Model" parent="Animal" instance=ExtResource("2_model")]
+transform = Transform3D(1.8, 0, 0, 0, 1.8, 0, 0, 0, 1.8, 0, 0, 0)
 
 [node name="MoodLabel" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
 billboard = 1
 visibility_range_end = 18.0
 font_size = 40

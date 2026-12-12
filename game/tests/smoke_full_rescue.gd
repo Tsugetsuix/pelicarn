@@ -50,6 +50,8 @@ func run():
 	await frames(10)
 	print("   goal: ", goal())
 	var c = creature()
+	print("0. looks: model anims=", c.anim.get_animation_list() if c.anim else "none", " playing=", c.anim.current_animation if c.anim else "")
+	print("   puffin asleep at 23:00=", c.is_sleep_time(23.0), " at 10:00=", c.is_sleep_time(10.0))
 	print("1. pick up. prompt before: ", player._prompt)
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	print("   prompt: ", player._prompt)
