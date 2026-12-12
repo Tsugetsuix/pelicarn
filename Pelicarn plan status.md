@@ -27,6 +27,7 @@ Last updated: 2026-12-12
 - **Progression.** Ship rooms and enclosures, crew, tools, reputation and regions all grow, unlocked in steps.
 - **Goal.** Open-ended; completion means every creature found and every zone unlocked.
 - **Tools.** Godot 4.8 stable (in `godot/`), code on GitHub.
+- **Next milestone.** After the first playable: a second island and creature (chosen 2026-12-12); see "Pelicarn milestone 2.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
 ## Open (from the original plan)
@@ -35,7 +36,7 @@ Last updated: 2026-12-12
 2. ~~What makes an archive entry?~~ A clue the player applied in care and saw work.
 3. ~~Smallest playable rescue?~~ See "Pelicarn first playable.md".
 4. How does the player find an injured creature, and tell it is ready for release? First version in the first playable (follow signs; it tests its wing); needs more depth later.
-5. How does the player choose the next stop on the world map?
+5. ~~How does the player choose the next stop?~~ First version: the helm on deck opens a map of known islands (milestone 2).
 6. ~~Camera and art style?~~ Third person with first-person switch; bright chunky stylized 3D with steampunk materials.
 7. What do crew and residents aboard do day to day, and how does the player help?
 8. How do supplies work?

@@ -1,9 +1,9 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/ship/pelicarn_ship.gd" id="1_ship"]
 [ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="2_npc"]
 [ext_resource type="Script" path="res://scripts/npc/archivist.gd" id="3_archivist"]
-[ext_resource type="Script" path="res://scripts/ship/enclosure.gd" id="4_enclosure"]
+[ext_resource type="PackedScene" path="res://scenes/ship/enclosure.tscn" id="4_enclosure"]
 [ext_resource type="Script" path="res://scripts/interaction/station.gd" id="5_station"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_wood"]
@@ -46,21 +46,6 @@ size = Vector3(17, 6, 64)
 
 [sub_resource type="BoxShape3D" id="Shape_station"]
 size = Vector3(0.9, 1, 0.9)
-
-[sub_resource type="StandardMaterial3D" id="Mat_water"]
-resource_local_to_scene = true
-albedo_color = Color(0.1, 0.45, 0.6, 1)
-metallic = 0.3
-roughness = 0.05
-
-[sub_resource type="CylinderMesh" id="Mesh_water"]
-top_radius = 0.62
-bottom_radius = 0.62
-height = 0.05
-
-[sub_resource type="StandardMaterial3D" id="Mat_dark"]
-albedo_color = Color(0.2, 0.14, 0.08, 1)
-roughness = 1.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_canvas"]
 albedo_color = Color(0.85, 0.78, 0.6, 1)
@@ -204,7 +189,7 @@ size = Vector3(0.7, 0.2, 0.9)
 material = SubResource("Mat_brass")
 
 [node name="Hammock" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 8, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 8, -3)
 script = ExtResource("5_station")
 kind = "sleep"
 
@@ -217,120 +202,29 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 size = Vector3(1.2, 0.15, 2.4)
 material = SubResource("Mat_canvas")
 
-[node name="Enclosure" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 28)
-script = ExtResource("4_enclosure")
+[node name="EnclosureA" parent="." instance=ExtResource("4_enclosure")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 30)
 
-[node name="FenceL" type="CSGBox3D" parent="Enclosure"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.3, 0)
-use_collision = true
-size = Vector3(0.2, 0.6, 12)
-material = SubResource("Mat_wood")
+[node name="EnclosureB" parent="." instance=ExtResource("4_enclosure")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 15)
 
-[node name="FenceR" type="CSGBox3D" parent="Enclosure"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.3, 0)
-use_collision = true
-size = Vector3(0.2, 0.6, 12)
-material = SubResource("Mat_wood")
-
-[node name="FenceBack" type="CSGBox3D" parent="Enclosure"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 6)
-use_collision = true
-size = Vector3(10, 0.6, 0.2)
-material = SubResource("Mat_wood")
-
-[node name="FenceFrontL" type="CSGBox3D" parent="Enclosure"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0.3, -6)
-use_collision = true
-size = Vector3(3, 0.6, 0.2)
-material = SubResource("Mat_wood")
-
-[node name="FenceFrontR" type="CSGBox3D" parent="Enclosure"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.3, -6)
-use_collision = true
-size = Vector3(3, 0.6, 0.2)
-material = SubResource("Mat_wood")
-
-[node name="FeedingBowl" type="StaticBody3D" parent="Enclosure" node_paths=PackedStringArray("enclosure")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -4)
+[node name="Helm" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 8, -3)
 script = ExtResource("5_station")
-kind = "food"
-enclosure = NodePath("..")
+kind = "helm"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Enclosure/FeedingBowl"]
-transform = Transform3D(1, 0, 0, 0, 0.3, 0, 0, 0, 1, 0, 0.15, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Helm"]
+transform = Transform3D(1, 0, 0, 0, 1.4, 0, 0, 0, 1, 0, 0.7, 0)
 shape = SubResource("Shape_station")
 
-[node name="Bowl" type="CSGCylinder3D" parent="Enclosure/FeedingBowl"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-radius = 0.4
-height = 0.2
+[node name="Stand" type="CSGBox3D" parent="Helm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+size = Vector3(0.3, 1, 0.3)
+material = SubResource("Mat_wood")
+
+[node name="Wheel" type="CSGTorus3D" parent="Helm"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 1.3, -0.2)
+inner_radius = 0.45
+outer_radius = 0.6
+sides = 16
 material = SubResource("Mat_brass")
-
-[node name="Basin" type="StaticBody3D" parent="Enclosure" node_paths=PackedStringArray("enclosure")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, 4)
-script = ExtResource("5_station")
-kind = "basin"
-enclosure = NodePath("..")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Enclosure/Basin"]
-transform = Transform3D(1.6, 0, 0, 0, 0.4, 0, 0, 0, 1.6, 0, 0.2, 0)
-shape = SubResource("Shape_station")
-
-[node name="Rim" type="CSGCylinder3D" parent="Enclosure/Basin"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
-radius = 0.7
-height = 0.4
-material = SubResource("Mat_wood")
-
-[node name="Water" type="MeshInstance3D" parent="Enclosure/Basin"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.41, 0)
-material_override = SubResource("Mat_water")
-mesh = SubResource("Mesh_water")
-
-[node name="NookSpot" type="StaticBody3D" parent="Enclosure" node_paths=PackedStringArray("enclosure")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, 4)
-script = ExtResource("5_station")
-kind = "nook"
-enclosure = NodePath("..")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Enclosure/NookSpot"]
-transform = Transform3D(1, 0, 0, 0, 0.3, 0, 0, 0, 1, 0, 0.15, 0)
-shape = SubResource("Shape_station")
-
-[node name="Planks" type="CSGBox3D" parent="Enclosure/NookSpot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-size = Vector3(0.8, 0.2, 0.8)
-material = SubResource("Mat_wood")
-
-[node name="Nook" type="CSGSphere3D" parent="Enclosure"]
-transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1, 3.5, 0, 5)
-radius = 1.0
-material = SubResource("Mat_dark")
-
-[node name="LampPost" type="StaticBody3D" parent="Enclosure" node_paths=PackedStringArray("enclosure")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -4)
-script = ExtResource("5_station")
-kind = "lamp"
-enclosure = NodePath("..")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Enclosure/LampPost"]
-transform = Transform3D(0.4, 0, 0, 0, 2.2, 0, 0, 0, 0.4, 0, 1.1, 0)
-shape = SubResource("Shape_station")
-
-[node name="Post" type="CSGCylinder3D" parent="Enclosure/LampPost"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
-radius = 0.1
-height = 2.2
-material = SubResource("Mat_brass")
-
-[node name="Globe" type="CSGSphere3D" parent="Enclosure/LampPost"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
-radius = 0.25
-material = SubResource("Mat_lamp")
-
-[node name="Light" type="OmniLight3D" parent="Enclosure/LampPost"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
-light_color = Color(1, 0.8, 0.55, 1)
-light_energy = 2.0
-omni_range = 8.0

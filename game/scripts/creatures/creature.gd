@@ -7,8 +7,10 @@ extends Carryable
 
 enum State { WILD, IN_CARE, READY }
 
-## Recovery points per day: a base amount if fed, plus a bonus per need met.
+## Recovery points per day: a base amount if fed (less if the food was
+## wrong), plus a bonus per other need met.
 const BASE_RECOVERY := 15.0
+const WRONG_FOOD_RECOVERY := 5.0
 const RECOVERY_PER_NEED := 12.0
 ## Days in a row without food before the creature passes away.
 const DAYS_WITHOUT_FOOD_LIMIT := 2
@@ -21,12 +23,14 @@ var state: State = State.WILD
 var registered: bool = false
 var recovery: float = 0.0
 var fed_today: bool = false
+var ate_right_food: bool = false
 var days_unfed: int = 0
 var enclosure: Node3D = null
 var found_position: Vector3
 
 @onready var mood_label: Label3D = $MoodLabel
-@onready var body_visual: Node3D = $Puffin
+@onready var body_visual: Node3D = $Animal
+@onready var _rest_y: float = $Animal.position.y
 
 
 func _ready() -> void:
@@ -47,7 +51,7 @@ func _process(_delta: float) -> void:
 	if state == State.READY:
 		# Flap: a little hop and wiggle.
 		var t := Time.get_ticks_msec() / 1000.0
-		body_visual.position.y = 0.38 + absf(sin(t * 6.0)) * 0.08
+		body_visual.position.y = _rest_y + absf(sin(t * 6.0)) * 0.08
 		body_visual.rotation.z = sin(t * 12.0) * 0.15
 
 
@@ -114,10 +118,16 @@ func _release(player: Node3D) -> void:
 
 # --- Care -----------------------------------------------------------------
 
-func feed() -> bool:
+func feed(food: String) -> bool:
 	if fed_today:
 		return false
 	fed_today = true
+	var food_need := SpeciesDB.need(species_id, "food")
+	ate_right_food = food == food_need.get("value", "")
+	if ate_right_food:
+		Events.notify("The %s gobbles it up happily." % species_short_name())
+	else:
+		Events.notify("The %s sniffs the food and only nibbles a little. Maybe it eats something else?" % species_short_name())
 	return true
 
 
@@ -127,10 +137,11 @@ func needs_met() -> Array:
 	if enclosure == null:
 		return met
 	for need_id in SpeciesDB.need_ids(species_id):
-		if need_id == "food":
-			if fed_today:
+		var n := SpeciesDB.need(species_id, need_id)
+		if n.setting == "food":
+			if fed_today and ate_right_food:
 				met.append(need_id)
-		elif enclosure.meets(need_id):
+		elif enclosure.meets(n.setting, n.value):
 			met.append(need_id)
 	return met
 
@@ -142,7 +153,9 @@ func _on_day_started(_day: int) -> void:
 		days_unfed = 0
 		var met := needs_met()
 		if state == State.IN_CARE:
-			recovery = minf(100.0, recovery + BASE_RECOVERY + RECOVERY_PER_NEED * (met.size() - 1))
+			var base := BASE_RECOVERY if ate_right_food else WRONG_FOOD_RECOVERY
+			var others := met.size() - (1 if ate_right_food else 0)
+			recovery = minf(100.0, recovery + base + RECOVERY_PER_NEED * others)
 		for need_id in met:
 			if Archive.confirm(species_id, need_id):
 				Events.notify("New archive entry: " + SpeciesDB.need(species_id, need_id).archive)
@@ -156,6 +169,7 @@ func _on_day_started(_day: int) -> void:
 			return
 		Events.notify("The %s went hungry yesterday." % species_short_name())
 	fed_today = false
+	ate_right_food = false
 
 
 func _pass_away() -> void:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/day_night.gd" id="1_daynight"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="6_npc"]
 [ext_resource type="PackedScene" path="res://scenes/world/clue_spot.tscn" id="7_clue"]
 [ext_resource type="Script" path="res://scripts/world/creature_spawner.gd" id="8_spawner"]
+[ext_resource type="Script" path="res://scripts/world/anchor.gd" id="9_anchor"]
+[ext_resource type="PackedScene" path="res://scenes/world/bramble_isle.tscn" id="10_bramble"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.32, 0.6, 0.95, 1)
@@ -37,7 +39,7 @@ roughness = 0.1
 
 [sub_resource type="PlaneMesh" id="Mesh_sea"]
 material = SubResource("Mat_sea")
-size = Vector2(800, 800)
+size = Vector2(2400, 2400)
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
 albedo_color = Color(0.93, 0.82, 0.55, 1)
@@ -78,6 +80,7 @@ shadow_enabled = true
 directional_shadow_max_distance = 150.0
 
 [node name="Sea" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -260)
 mesh = SubResource("Mesh_sea")
 
 [node name="Island" type="Node3D" parent="."]
@@ -222,6 +225,7 @@ material = SubResource("Mat_puffin")
 [node name="CreatureSpawner" type="Node3D" parent="."]
 script = ExtResource("8_spawner")
 creature_scene = ExtResource("5_puffin")
+species_id = "puffin"
 
 [node name="Spot1" type="Marker3D" parent="CreatureSpawner"]
 transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, -16.5, 1.5, 22)
@@ -231,6 +235,25 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 1.5, 28)
 
 [node name="Spot3" type="Marker3D" parent="CreatureSpawner"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1.5, -15)
+
+[node name="BrambleIsle" parent="." instance=ExtResource("10_bramble")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -600)
+
+[node name="Anchors" type="Node3D" parent="."]
+
+[node name="PuffinIsle" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)
+script = ExtResource("9_anchor")
+island_id = "puffin_isle"
+island_name = "Puffin Isle"
+description = "Sandy beach, grassy hill and sea cliffs. Home of the puffins and Old Maren the fisher."
+
+[node name="BrambleIsle" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -520)
+script = ExtResource("9_anchor")
+island_id = "bramble_isle"
+island_name = "Bramble Isle"
+description = "A small wooded island with a pond. Tobias the beekeeper lives here. The archive has one sighting of a hedgehog."
 
 [node name="Pelicarn" parent="." instance=ExtResource("4_ship")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)

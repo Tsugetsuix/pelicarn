@@ -5,6 +5,7 @@ extends Node
 
 signal message(text: String)
 signal dialogue_requested(speaker: String, lines: Array)
+signal map_requested
 
 ## True while a dialogue or the archive screen is open; players stop moving.
 var ui_open: bool = false

@@ -59,21 +59,21 @@ shape = SubResource("Shape")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.175, 0)
 mesh = SubResource("Mesh_basket")
 
-[node name="Puffin" type="Node3D" parent="."]
+[node name="Animal" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0)
 
-[node name="Body" type="MeshInstance3D" parent="Puffin"]
+[node name="Body" type="MeshInstance3D" parent="Animal"]
 mesh = SubResource("Mesh_body")
 
-[node name="Face" type="MeshInstance3D" parent="Puffin"]
+[node name="Face" type="MeshInstance3D" parent="Animal"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, -0.06)
 mesh = SubResource("Mesh_face")
 
-[node name="Beak" type="MeshInstance3D" parent="Puffin"]
+[node name="Beak" type="MeshInstance3D" parent="Animal"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.14, -0.2)
 mesh = SubResource("Mesh_beak")
 
-[node name="Bandage" type="MeshInstance3D" parent="Puffin"]
+[node name="Bandage" type="MeshInstance3D" parent="Animal"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.17, 0.02, 0)
 mesh = SubResource("Mesh_bandage")
 

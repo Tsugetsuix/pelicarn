@@ -41,15 +41,19 @@ func save() -> void:
 	if scene == null or not scene.is_in_group("world"):
 		return
 	var data := {
-		"version": 1,
+		"version": 2,
 		"clock": {"day": GameClock.day, "time": GameClock.time_of_day},
 		"archive": Archive.data,
 		"player": _vec(get_tree().get_first_node_in_group("player").global_position),
 		"enclosures": [],
 		"creatures": [],
+		"ship_anchor": "",
 	}
+	var ship := get_tree().get_first_node_in_group("ship")
+	if ship and ship.current_anchor:
+		data.ship_anchor = ship.current_anchor.island_id
 	for e in get_tree().get_nodes_in_group("enclosure"):
-		data.enclosures.append({"nook": e.has_nook, "basin": e.basin, "dimming": e.evening_dimming})
+		data.enclosures.append(e.settings.duplicate())
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
 	for c in get_tree().get_nodes_in_group("creature"):
 		data.creatures.append({
@@ -58,6 +62,9 @@ func save() -> void:
 			"registered": c.registered,
 			"recovery": c.recovery,
 			"fed_today": c.fed_today,
+			"ate_right_food": c.ate_right_food,
+			"on_ship": ship != null and c.get_parent() == ship,
+			"local_position": _vec(c.position),
 			"days_unfed": c.days_unfed,
 			"found": _vec(c.found_position),
 			"position": _vec(c.global_position),
@@ -74,22 +81,28 @@ func load_into(world: Node) -> void:
 		return
 	var f := FileAccess.open(PATH, FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f else null
-	if typeof(data) != TYPE_DICTIONARY:
+	if typeof(data) != TYPE_DICTIONARY or int(data.get("version", 0)) < 2:
 		return
 	GameClock.day = int(data.clock.day)
 	GameClock.time_of_day = float(data.clock.time)
 	Archive.data = data.archive
 	for id in Archive.data:
 		Archive.data[id].rescues = int(Archive.data[id].rescues)
+	var ship := get_tree().get_first_node_in_group("ship")
+	if ship and data.get("ship_anchor", "") != "":
+		var a = ship.find_anchor(data.ship_anchor)
+		if a:
+			ship.place_at(a)
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		player.global_position = _unvec(data.player) + Vector3.UP * 0.2
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
 	for i in mini(enclosures.size(), data.enclosures.size()):
 		var e = enclosures[i]
-		e.has_nook = data.enclosures[i].nook
-		e.basin = data.enclosures[i].basin
-		e.evening_dimming = data.enclosures[i].dimming
+		var saved: Dictionary = data.enclosures[i]
+		for key in e.settings:
+			if saved.has(key):
+				e.settings[key] = saved[key]
 		e.refresh()
 	for c in get_tree().get_nodes_in_group("creature"):
 		c.remove_from_group("creature")
@@ -99,13 +112,18 @@ func load_into(world: Node) -> void:
 		if scene_path.is_empty():
 			continue
 		var c: Node3D = load(scene_path).instantiate()
-		world.add_child(c)
-		c.global_position = _unvec(cd.position)
+		if cd.get("on_ship", false) and ship:
+			ship.add_child(c)
+			c.position = _unvec(cd.local_position)
+		else:
+			world.add_child(c)
+			c.global_position = _unvec(cd.position)
 		c.found_position = _unvec(cd.found)
 		c.state = int(cd.state)
 		c.registered = cd.registered
 		c.recovery = float(cd.recovery)
 		c.fed_today = cd.fed_today
+		c.ate_right_food = cd.get("ate_right_food", true)
 		c.days_unfed = int(cd.days_unfed)
 		var ei := int(cd.enclosure)
 		if ei >= 0 and ei < enclosures.size():

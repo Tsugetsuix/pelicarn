@@ -17,6 +17,8 @@ var _dialogue_lines: Array = []
 var _archive_panel: PanelContainer
 var _archive_text: RichTextLabel
 var _goal_label: Label
+var _map_panel: PanelContainer
+var _map_list: VBoxContainer
 
 
 func _ready() -> void:
@@ -26,6 +28,8 @@ func _ready() -> void:
 	_build_messages()
 	_build_dialogue()
 	_build_archive()
+	_build_map()
+	Events.map_requested.connect(_open_map)
 	Events.message.connect(_on_message)
 	Events.dialogue_requested.connect(_on_dialogue)
 	# Follow the first player; a co-op version would follow the local player.
@@ -50,6 +54,11 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("interact") or event.is_action_pressed("jump") \
 				or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			_next_line()
+			get_viewport().set_input_as_handled()
+		return
+	if _map_panel.visible:
+		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive"):
+			_close_map()
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("open_archive"):
@@ -190,6 +199,64 @@ func _archive_bbcode() -> String:
 				t += "[color=#888888]Unknown[/color]  %s: ???\n" % n.label
 		t += "\n"
 	return t
+
+
+# --- World map --------------------------------------------------------------
+
+func _build_map() -> void:
+	_map_panel = _make_panel()
+	_map_panel.anchor_left = 0.5
+	_map_panel.anchor_right = 0.5
+	_map_panel.anchor_top = 0.5
+	_map_panel.anchor_bottom = 0.5
+	_map_panel.offset_left = -380
+	_map_panel.offset_right = 380
+	_map_panel.offset_top = -230
+	_map_panel.offset_bottom = 230
+	_map_list = VBoxContainer.new()
+	_map_list.add_theme_constant_override("separation", 12)
+	_map_panel.add_child(_map_list)
+	_map_panel.visible = false
+	add_child(_map_panel)
+
+
+func _open_map() -> void:
+	var ship := get_tree().get_first_node_in_group("ship")
+	if ship == null or ship.traveling:
+		return
+	for child in _map_list.get_children():
+		child.queue_free()
+	var title := _make_label("World map", 26)
+	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+	_map_list.add_child(title)
+	for a in ship.anchors():
+		if a == ship.current_anchor:
+			_map_list.add_child(_make_label("%s  (you are here)" % a.island_name, 20))
+			continue
+		var b := Button.new()
+		b.text = "Fly to %s" % a.island_name
+		b.add_theme_font_size_override("font_size", 22)
+		b.pressed.connect(func() -> void:
+			_close_map()
+			ship.travel_to(a))
+		_map_list.add_child(b)
+		if a.description != "":
+			var d := _make_label(a.description, 18)
+			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			d.modulate = Color(1, 1, 1, 0.8)
+			_map_list.add_child(d)
+	var hint := _make_label("Click an island to fly there. Esc to close.", 16)
+	hint.modulate = Color(1, 1, 1, 0.6)
+	_map_list.add_child(hint)
+	_map_panel.visible = true
+	Events.ui_open = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_map() -> void:
+	_map_panel.visible = false
+	Events.ui_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 # --- Helpers ----------------------------------------------------------------

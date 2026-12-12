@@ -37,9 +37,11 @@ func close_dialogue():
 	while Ev.ui_open and n < 20:
 		await press("interact"); n += 1
 
-func creature():
-	var c = get_nodes_in_group("creature")
-	return c[0] if c.size() > 0 else null
+func creature(species := "puffin"):
+	for c in get_nodes_in_group("creature"):
+		if c.species_id == species:
+			return c
+	return null
 
 func goal():
 	return load("res://scripts/world/goals.gd").current(self)
@@ -84,7 +86,7 @@ func run():
 	await press("interact"); await close_dialogue()
 
 	print("5. care setup")
-	var enc = ship.get_node("Enclosure")
+	var enc = ship.get_node("EnclosureA")
 	for st in ["FeedingBowl", "NookSpot", "Basin", "Basin", "LampPost"]:
 		var node = enc.get_node(st)
 		await goto(node.global_position + Vector3(0, 0.3, 1.3), 0.0)
@@ -131,11 +133,67 @@ func run():
 	Clock.skip_to_hour(7.0); await frames(2)
 	print("   creature still there=", is_instance_valid(c2) and c2.is_inside_tree())
 
+	print("10. fly to Bramble Isle")
+	await goto(Vector3(0, 8.2, 100), 0.0)
+	var bramble = ship.find_anchor("bramble_isle")
+	Engine.time_scale = 10.0
+	ship.travel_to(bramble)
+	await frames(5)
+	print("   riding=", player.riding, " goal: ", goal())
+	await ship.voyage_finished
+	Engine.time_scale = 1.0
+	await frames(5)
+	print("   arrived. anchor=", ship.current_anchor.island_id, " riding=", player.riding, " aboard=", ship.is_aboard(player), " player=", player.global_position)
+	print("   goal: ", goal())
+
+	print("10b. hedgehog rescue")
+	var h = creature("hedgehog")
+	await goto(h.global_position + Vector3(0, 0.3, 1.4), 0.0)
+	await press("interact")
+	print("   carrying hedgehog=", player.carried == h)
+	await goto(ship.get_node("Archivist").global_position + Vector3(-1.8, 0.2, 0), -PI / 2)
+	await press("interact"); await close_dialogue()
+	var encB = ship.get_node("EnclosureB")
+	await goto(encB.global_position + Vector3(0, 0.2, 1.0), 0.0)
+	await press("interact")
+	print("   in enclosure B=", h.enclosure == encB, " goal: ", goal())
+	encB.use_station("food")
+	print("   after wrong food: fed=", h.fed_today, " right=", h.ate_right_food)
+	for cl in ["FoodClue", "ShelterClue", "WaterClue"]:
+		var node = scene.get_node("BrambleIsle/Clues/" + cl)
+		await goto(node.global_position + Vector3(0, 0.3, 1.5), 0.0)
+		await press("interact"); await close_dialogue()
+	Clock.skip_to_hour(23.0)
+	var bc = scene.get_node("BrambleIsle/Clues/BedtimeClue")
+	await goto(bc.global_position + Vector3(0, 0.3, 1.5), 0.0)
+	print("   night clue prompt: ", player._prompt)
+	await press("interact"); await close_dialogue()
+	print("   goal: ", goal())
+	Clock.skip_to_hour(7.0); await frames(2)
+	print("   day after wrong food: recovery=", h.recovery)
+	encB.use_station("food_type")
+	encB.use_station("food")
+	encB.use_station("nook"); encB.use_station("nook")
+	encB.use_station("basin")
+	encB.use_station("lamp"); encB.use_station("lamp")
+	print("   settings=", encB.settings, " met=", h.needs_met())
+	Clock.skip_to_hour(7.0); await frames(2)
+	encB.use_station("food")
+	Clock.skip_to_hour(7.0); await frames(2)
+	print("   recovery=", h.recovery, " state=", h.state)
+	await goto(h.global_position + Vector3(0, 0.3, 1.4), 0.0)
+	await press("interact")
+	await goto(h.found_position + Vector3(2, 0.3, 0), 0.0)
+	print("   prompt: ", player._prompt)
+	await press("interact"); await frames(5)
+	print("   hedgehog rescues=", Ar.data.hedgehog.rescues)
+
 	print("10. archive screen")
 	print(hud._archive_bbcode())
 
 	print("11. save and load")
-	var enc2 = ship.get_node("Enclosure")
+	var enc2 = ship.get_node("EnclosureA")
+	Ar.data.puffin.rescues = Ar.data.puffin.rescues
 	var sg = root.get_node("SaveGame")
 	Clock.skip_to_hour(7.0); await frames(2)
 	var cs = creature()
@@ -145,10 +203,10 @@ func run():
 	var day_before = Clock.day
 	var rescues_before = Ar.data.puffin.rescues
 	Ar.data = {}
-	enc2.has_nook = false
+	enc2.settings.nook = "none"
 	Clock.day = 99
 	sg.load_into(scene)
 	await frames(3)
-	print("   day restored=", Clock.day == day_before, " rescues restored=", Ar.data.puffin.rescues == rescues_before, " nook restored=", enc2.has_nook, " creatures=", get_nodes_in_group("creature").size(), " recovery=", creature().recovery, " found ok=", creature().found_position.is_equal_approx(found_before))
+	print("   day restored=", Clock.day == day_before, " rescues restored=", Ar.data.puffin.rescues == rescues_before, " nook restored=", enc2.settings.nook == "burrow", " ship at=", ship.current_anchor.island_id, " creatures=", get_nodes_in_group("creature").size(), " recovery=", creature().recovery, " found ok=", creature().found_position.is_equal_approx(found_before))
 	print("   goal: ", goal())
 	quit()

@@ -4,12 +4,13 @@ extends StaticBody3D
 ## kind "food", "nook", "basin", "lamp": care stations; they pass the job to
 ##   the enclosure they belong to (set `enclosure`).
 ## kind "sleep": a place to sleep until morning.
+## kind "helm": opens the world map to fly somewhere.
 
 @export var kind: String = "food"
 @export var enclosure: Node3D
 
 
-const NAMES := {"food": "Feeding bowl", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock"}
+const NAMES := {"food": "Feeding bowl", "food_type": "Food crate", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock", "helm": "Helm"}
 
 
 func _ready() -> void:
@@ -29,6 +30,8 @@ func _ready() -> void:
 func get_prompt() -> String:
 	if kind == "sleep":
 		return "E: Sleep until morning"
+	if kind == "helm":
+		return "E: Take the helm (world map)"
 	return enclosure.station_prompt(kind) if enclosure else ""
 
 
@@ -37,7 +40,9 @@ func can_interact(_player: Node3D) -> bool:
 
 
 func interact(_player: Node3D) -> void:
-	if kind == "sleep":
+	if kind == "helm":
+		Events.map_requested.emit()
+	elif kind == "sleep":
 		GameClock.skip_to_hour(7.0)
 		Events.notify("You sleep in the hammock and wake up rested. " + GameClock.describe())
 	elif enclosure:
