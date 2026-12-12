@@ -30,6 +30,7 @@ Last updated: 2026-12-12
 - **Tools.** Godot 4.8 stable (in `godot/`), code on GitHub.
 - **Next milestone.** After the first playable: a second island and creature (chosen 2026-12-12); see "Pelicarn milestone 2.md".
 - **Depth (milestone 5, 2026-12-12).** Aft deck rooms (third enclosure, sick bay, map room), crew Ada and Juno, rescue tools by creature size (binoculars, carry crate, rescue cart, lure satchel), reputation titles, sea charts, and an ending when all 56 creatures are home and every sea is open. See "Pelicarn milestone 5.md".
+- **Guided first hour and HUD (2026-12-12).** The first rescue is taught by small hint cards on the right that tick off as you do things (never blocking, F1 skips, off with "show hints"), crew chatter lines instead of dialogue walls, an objective marker over the current target, a shorter goal line (hideable after the tutorial), and a morning summary card at 07:00 (new patients, who is nearly ready, an affordable upgrade, a rumour). Steps are data in `game/scripts/world/tutorial.gd`, so the new hands-on verbs can be added as steps later.
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
 ## World map
