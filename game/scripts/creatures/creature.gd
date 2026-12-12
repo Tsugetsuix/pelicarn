@@ -255,6 +255,10 @@ func _release(player: Node3D) -> void:
 	GameClock.day_started.disconnect(_on_day_started)
 	set_process(false)
 	Archive.add_rescue(species_id)
+	var audio := get_node_or_null("/root/Audio")
+	if audio:
+		audio.play_sfx("release", start)
+		audio.play_creature_call(species_id, start)
 	Events.notify("The %s is free! Rescue complete." % species_short_name())
 	Progress.on_release(species_id)
 	$Basket.visible = false
@@ -301,6 +305,9 @@ func feed(food: String) -> bool:
 	var food_need := SpeciesDB.need(species_id, "food")
 	ate_right_food = food == food_need.get("value", "")
 	if ate_right_food:
+		var audio := get_node_or_null("/root/Audio")
+		if audio:
+			audio.play_creature_call(species_id, global_position)
 		Events.notify("The %s gobbles it up happily." % species_short_name())
 	else:
 		Events.notify("The %s sniffs the food and only nibbles a little. Maybe it eats something else?" % species_short_name())
