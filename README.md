@@ -32,3 +32,7 @@ The goal at the top of the screen always tells you what to do next. The game sav
 4. Explore the island for sparkles (one only appears at dusk) and talk to Old Maren the fisher.
 5. Set up the enclosure and feed the puffin every day. Sleep in the hammock to skip the night.
 6. When it's ready to fly, carry it back to where you found it and release it.
+
+## Bramble Isle
+
+Use the helm (ship's wheel) on the deck to open the world map and fly to Bramble Isle. A hedgehog needs help there, but the archive knows almost nothing about it, not even its food. Talk to Tobias the beekeeper and look around, also at night. The food crate next to each enclosure switches what goes in the bowl.

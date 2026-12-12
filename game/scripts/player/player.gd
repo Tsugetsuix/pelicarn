@@ -25,6 +25,8 @@ signal prompt_changed(text: String)
 var first_person: bool = false
 var _spawn_point: Vector3
 var carried: Node3D = null
+## True while riding along on a voyage: you can look around but not walk.
+var riding: bool = false
 var _focused: Node3D = null
 var _prompt: String = ""
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -46,7 +48,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_pivot.rotation.x = clampf(
 			camera_pivot.rotation.x - event.relative.y * mouse_sensitivity,
 			deg_to_rad(-75.0), deg_to_rad(60.0))
-	elif event.is_action_pressed("interact"):
+	elif event.is_action_pressed("interact") and not riding:
 		_on_interact_pressed()
 	elif event.is_action_pressed("toggle_camera"):
 		set_first_person(not first_person)
@@ -57,6 +59,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if riding:
+		return
 	var input := _read_input()
 	if Events.ui_open:
 		input = {"move": Vector2.ZERO, "jump": false, "sprint": false}
@@ -159,7 +163,28 @@ func drop() -> void:
 	if item.has_method("try_release") and item.try_release(self):
 		return
 	var spot := global_position - visual.global_basis.z * 1.1
-	item.on_dropped(get_parent(), spot, visual.global_rotation.y)
+	# Things put down aboard belong to the ship, so they fly along.
+	var parent := get_parent()
+	var ship := get_tree().get_first_node_in_group("ship")
+	if ship and ship.is_aboard(self):
+		parent = ship
+	item.on_dropped(parent, spot, visual.global_rotation.y)
+
+
+var _world_parent: Node = null
+
+
+func start_riding(ship: Node3D) -> void:
+	riding = true
+	velocity = Vector3.ZERO
+	_world_parent = get_parent()
+	reparent(ship, true)
+
+
+func stop_riding() -> void:
+	if _world_parent:
+		reparent(_world_parent, true)
+	riding = false
 
 
 func set_first_person(value: bool) -> void:

@@ -1,0 +1,384 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="1_npc"]
+[ext_resource type="PackedScene" path="res://scenes/world/clue_spot.tscn" id="2_clue"]
+[ext_resource type="Script" path="res://scripts/world/creature_spawner.gd" id="3_spawner"]
+[ext_resource type="PackedScene" path="res://scenes/props/injured_hedgehog.tscn" id="4_hedgehog"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_sand"]
+albedo_color = Color(0.9, 0.8, 0.55, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="Mat_meadow"]
+albedo_color = Color(0.38, 0.62, 0.28, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_trunk"]
+albedo_color = Color(0.4, 0.27, 0.16, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_leafy"]
+albedo_color = Color(0.22, 0.5, 0.22, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_bush"]
+albedo_color = Color(0.28, 0.55, 0.25, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_pond"]
+albedo_color = Color(0.3, 0.6, 0.75, 1)
+roughness = 0.05
+
+[sub_resource type="StandardMaterial3D" id="Mat_log"]
+albedo_color = Color(0.33, 0.24, 0.15, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_leaves"]
+albedo_color = Color(0.75, 0.45, 0.15, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_hog"]
+albedo_color = Color(0.36, 0.26, 0.17, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_hive"]
+albedo_color = Color(0.95, 0.75, 0.3, 1)
+roughness = 0.8
+
+[node name="BrambleIsle" type="Node3D"]
+
+[node name="Island" type="Node3D" parent="."]
+
+[node name="Beach" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+use_collision = true
+radius = 47.0
+height = 1.8
+sides = 48
+material = SubResource("Mat_sand")
+
+[node name="Meadow" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.57, -3)
+use_collision = true
+radius = 38.0
+height = 1.9
+sides = 40
+material = SubResource("Mat_meadow")
+
+[node name="Tree1" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25, 4, -10)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree1"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.59
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree2" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 4, -25)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree2"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.44
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree3" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 4, -30)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree3"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.89
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree4" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 4, -28)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree4"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.37
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree5" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 4, -18)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree5"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.78
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree6" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 4, 0)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree6"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.63
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree7" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 4, 15)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree7"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.35
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree8" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 4, 8)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree8"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.76
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree9" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 4, 22)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree9"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.33
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree10" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 4, -8)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree10"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.69
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree11" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 4, -18)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree11"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.36
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Tree12" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 4, -15)
+use_collision = true
+radius = 0.45
+height = 5.0
+sides = 8
+material = SubResource("Mat_trunk")
+
+[node name="Canopy" type="CSGSphere3D" parent="Island/Tree12"]
+transform = Transform3D(1, 0, 0, 0, 0.85, 0, 0, 0, 1, 0, 3.4, 0)
+radius = 2.38
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leafy")
+
+[node name="Bush1" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.3, 0, 0, 0, 0.8, 0, 0, 0, 1.3, -12, 1.6, 14)
+radius = 1.0
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_bush")
+
+[node name="Bush2" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.3, 0, 0, 0, 0.8, 0, 0, 0, 1.3, -6, 1.6, 17)
+radius = 1.0
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_bush")
+
+[node name="Bush3" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.3, 0, 0, 0, 0.8, 0, 0, 0, 1.3, -14, 1.6, 18)
+radius = 1.0
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_bush")
+
+[node name="Bush4" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.3, 0, 0, 0, 0.8, 0, 0, 0, 1.3, 8, 1.6, 12)
+radius = 1.0
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_bush")
+
+[node name="Bush5" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.3, 0, 0, 0, 0.8, 0, 0, 0, 1.3, 18, 1.6, 24)
+radius = 1.0
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_bush")
+
+[node name="Bush6" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.3, 0, 0, 0, 0.8, 0, 0, 0, 1.3, -22, 1.6, -2)
+radius = 1.0
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_bush")
+
+[node name="Pond" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.52, -8)
+radius = 5.0
+height = 0.05
+sides = 24
+material = SubResource("Mat_pond")
+
+[node name="RottenLog" type="CSGCylinder3D" parent="Island"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 12, 1.95, 5)
+use_collision = true
+radius = 0.5
+height = 4.0
+sides = 10
+material = SubResource("Mat_log")
+
+[node name="LeafPile1" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.1, 0, 0, 0, 0.4, 0, 0, 0, 1.1, -10, 1.5, 15.5)
+radius = 0.9
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leaves")
+
+[node name="LeafPile2" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1.1, 0, 0, 0, 0.4, 0, 0, 0, 1.1, -13.5, 1.5, 16.5)
+radius = 0.9
+radial_segments = 12
+rings = 6
+material = SubResource("Mat_leaves")
+
+[node name="Hive1" type="CSGBox3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2.0, 28)
+use_collision = true
+size = Vector3(0.9, 1.0, 0.9)
+material = SubResource("Mat_hive")
+
+[node name="Hive2" type="CSGBox3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 2.0, 26)
+use_collision = true
+size = Vector3(0.9, 1.0, 0.9)
+material = SubResource("Mat_hive")
+
+[node name="Tobias" parent="." instance=ExtResource("1_npc")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 19, 1.5, 28)
+display_name = "Tobias, beekeeper"
+lines = Array[String](["Evening, sky-sailors! Or is it morning? I keep bees, I lose track.", "Found one of our hedgehogs, have you? Shy little things. You'll hardly see one in daylight.", "Come nightfall, though, my garden's full of their snuffling and grunting.", "They're after the beetles and worms, not my honey, thank goodness. That old rotten log is their favourite larder."])
+coat_color = Color(0.55, 0.45, 0.2, 1)
+hat_color = Color(0.25, 0.4, 0.2, 1)
+
+[node name="Clues" type="Node3D" parent="."]
+
+[node name="FoodClue" parent="Clues" instance=ExtResource("2_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1.5, 7)
+species_id = "hedgehog"
+need_id = "food"
+
+[node name="ShelterClue" parent="Clues" instance=ExtResource("2_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.5, 1.5, 14.5)
+species_id = "hedgehog"
+need_id = "shelter"
+
+[node name="WaterClue" parent="Clues" instance=ExtResource("2_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 1.5, -3)
+species_id = "hedgehog"
+need_id = "water"
+
+[node name="BedtimeClue" parent="Clues" instance=ExtResource("2_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1.5, -12)
+species_id = "hedgehog"
+need_id = "bedtime"
+active_from = 22.0
+active_to = 4.0
+
+[node name="OnlyWhenActive" type="Node3D" parent="Clues/BedtimeClue"]
+
+[node name="ForagingHedgehog" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+transform = Transform3D(1, 0, 0, 0, 0.75, 0, 0, 0, 1.25, 1.5, 0.15, 1)
+radius = 0.2
+material = SubResource("Mat_hog")
+
+[node name="CreatureSpawner" type="Node3D" parent="."]
+script = ExtResource("3_spawner")
+creature_scene = ExtResource("4_hedgehog")
+species_id = "hedgehog"
+
+[node name="Spot1" type="Marker3D" parent="CreatureSpawner"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.5, 22)
+
+[node name="Spot2" type="Marker3D" parent="CreatureSpawner"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 1.5, -4)
+
+[node name="Spot3" type="Marker3D" parent="CreatureSpawner"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 1.5, 12)
+
+[node name="InjuredHedgehog" parent="." instance=ExtResource("4_hedgehog")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.5, 22)
