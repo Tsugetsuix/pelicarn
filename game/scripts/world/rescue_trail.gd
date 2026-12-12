@@ -117,7 +117,9 @@ func is_searchable() -> bool:
 		return false
 	if patient.state != Creature.State.WILD or patient.registered or patient.carrier != null:
 		return false
-	return patient.global_position.distance_to(patient.found_position) < 1.0
+	# Loose creatures wander about near where they were found (home radius
+	# up to 20 m, see creature_families.gd), so "still there" means nearby.
+	return patient.global_position.distance_to(patient.found_position) < 22.0
 
 class TrailSign extends Node3D:
 	var title: String

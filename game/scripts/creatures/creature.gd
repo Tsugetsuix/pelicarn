@@ -29,6 +29,12 @@ const SLEEP_HOURS := {
 
 @export var species_id: String = "puffin"
 
+
+## Wriggling while carried: per second it calms down by this much.
+const WRIGGLE_DECAY := 0.03
+## At or above this a carried creature can slip out (sprint-jumping, jumping).
+const WRIGGLE_SLIP := 0.4
+
 var state: State = State.WILD
 var registered: bool = false
 var recovery: float = 0.0
@@ -37,6 +43,13 @@ var ate_right_food: bool = false
 var days_unfed: int = 0
 var enclosure: Node3D = null
 var found_position: Vector3
+## Loose-creature behaviour (wild and on the ground), see creature_brain.gd.
+var brain: CreatureBrain = null
+## 0..1 how much it squirms while carried (host decides; synced).
+var wriggle: float = 0.0
+var _carrier_rising: bool = false
+var _loose_look: bool = false
+var _anim_rate: float = 1.0
 
 @onready var mood_label: Label3D = $MoodLabel
 @onready var body_visual: Node3D = $Animal
@@ -52,11 +65,15 @@ func _ready() -> void:
 	display_name = "injured " + species_short_name()
 	GameClock.day_started.connect(_on_day_started)
 	_add_carry_gear()
+	brain = CreatureBrain.new()
+	brain.name = "Brain"
+	add_child(brain)
 	anim = body_visual.find_child("AnimationPlayer", true, false)
 	if anim:
 		for a in anim.get_animation_list():
 			anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-		anim.speed_scale = randf_range(0.9, 1.1)  # so two of a kind don't move in sync
+		_anim_rate = randf_range(0.9, 1.1)  # so two of a kind don't move in sync
+		anim.speed_scale = _anim_rate
 
 
 func species_short_name() -> String:
@@ -79,6 +96,12 @@ func get_prompt() -> String:
 	var tool := missing_tool()
 	if tool != "" and carrier == null:
 		return "This %s is too big for a basket. Needs the %s (Nell's workbench)." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()]
+	if is_loose():
+		if brain.p.get("needs_lure", false) and not brain.lure_unlocked():
+			return "E: Approach the %s (it won't let you near)" % species_short_name()
+		if not brain.can_be_caught():
+			return "E: Try to grab the %s" % species_short_name()
+		return "E: Scoop up the " + species_short_name()
 	return super.get_prompt()
 
 
@@ -87,7 +110,23 @@ func interact(player: Node3D) -> void:
 	if tool != "":
 		Events.notify("You can't carry the %s yet. Build the %s at Nell's workbench." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()])
 		return
+	if is_loose() and not brain.can_be_caught(player):
+		# A grab at a wary creature: it gets away, and you get a funny moment.
+		var text: String = brain.p.get("dodge", "")
+		brain.on_grab_failed(player)
+		if text != "":
+			Events.notify(CreatureFamilies.keys(text % species_short_name()))
+		InteractFX.float_text(self, "slips away!")
+		return
+	var pinch: bool = is_loose() and brain.p.get("catch_anyway", false) and brain.alert >= brain.ALERT_AT
 	super.interact(player)
+	if pinch and carrier == player:
+		Events.notify("You scoop up the %s. It pinches your thumb. Ow! Fair enough." % species_short_name())
+
+
+## True while it runs around free (wild, on the ground, not aboard).
+func is_loose() -> bool:
+	return brain != null and brain.is_active()
 
 
 ## Bigger creatures travel in a crate or on a cart instead of a basket.
@@ -160,11 +199,12 @@ func _update_beacon() -> void:
 		beacon.position.y = 4.0 + sin(Time.get_ticks_msec() / 300.0) * 0.3
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_beacon()
 	mood_label.visible = carrier == null
 	mood_label.text = _mood_text()
 	_play(_wanted_animation())
+	_update_loose_look(delta)
 	if state == State.READY:
 		# Flap: a little hop and wiggle.
 		var t := Time.get_ticks_msec() / 1000.0
@@ -175,6 +215,8 @@ func _process(_delta: float) -> void:
 # --- Looks ------------------------------------------------------------------
 
 func _wanted_animation() -> String:
+	if is_loose():
+		return brain.anim_name
 	if state == State.READY:
 		return "walk"
 	if is_sleep_time(GameClock.time_of_day):
@@ -184,7 +226,9 @@ func _wanted_animation() -> String:
 
 func _play(anim_name: String) -> void:
 	if anim and anim.current_animation != anim_name and anim.has_animation(anim_name):
-		anim.play(anim_name, 0.4)
+		anim.play(anim_name, 0.25 if is_loose() else 0.4)
+	if anim:
+		anim.speed_scale = _anim_rate * (brain.anim_speed if is_loose() else 1.0)
 	var bandage := body_visual.find_child("Bandage", true, false)
 	if bandage:
 		bandage.visible = state != State.READY
@@ -201,10 +245,116 @@ func is_sleep_time(hour: float) -> bool:
 	return false
 
 
+# --- Loose and wriggly ------------------------------------------------------
+
+## Looks while loose (hops, hiding, no basket) and while carried (wriggling).
+func _update_loose_look(_delta: float) -> void:
+	var loose := is_loose()
+	if loose != _loose_look:
+		_loose_look = loose
+		# No basket while it runs free; the basket (or crate) appears in your hands.
+		if has_node("Basket"):
+			$Basket.visible = not loose and size() == "small"
+		if has_node("CarryGear"):
+			$CarryGear.visible = not loose
+		if not loose:
+			body_visual.position.y = _rest_y
+			body_visual.rotation = Vector3.ZERO
+			body_visual.scale = Vector3.ONE
+	var t := Time.get_ticks_msec() / 1000.0
+	if loose:
+		body_visual.position.y = brain.LOOSE_BODY_Y + brain.hop_y + brain.lift_y
+		if brain._blink_t < 0.0:
+			var h: float = brain.hide_amount
+			body_visual.scale = Vector3(1.0 + 0.12 * h, 1.0 - 0.3 * h, 1.0 + 0.12 * h)
+		# Worn out: little panting breaths.
+		var pant: float = sin(t * 9.0) * 0.05 if brain.state == brain.S.TIRED else 0.0
+		body_visual.rotation = Vector3(pant, 0.0, 0.0)
+	elif carrier != null:
+		if wriggle > 0.12:
+			body_visual.rotation = Vector3(sin(t * 17.0) * 0.25, sin(t * 11.0) * 0.5, sin(t * 23.0) * 0.35) * wriggle
+		elif state != State.READY:
+			body_visual.rotation = Vector3.ZERO
+
+
+## Host: a squirming creature may slip out when its carrier sprints or jumps.
+func _physics_process(delta: float) -> void:
+	if carrier == null or not is_instance_valid(carrier) or not multiplayer.is_server():
+		_carrier_rising = false
+		return
+	wriggle = maxf(0.0, wriggle - WRIGGLE_DECAY * delta)
+	var v: Vector3 = carrier.get("velocity") if carrier.get("velocity") != null else Vector3.ZERO
+	var rising := v.y > 2.5
+	var jumped := rising and not _carrier_rising
+	_carrier_rising = rising
+	if wriggle < WRIGGLE_SLIP:
+		return
+	var sprinting := Vector2(v.x, v.z).length() > 6.0
+	var slip := false
+	if jumped:
+		slip = sprinting or randf() < wriggle * 0.5
+	elif sprinting:
+		slip = randf() < wriggle * 0.05 * delta
+	if slip:
+		slip_out()
+
+
+## Squirms out of its carrier's arms, lands beside them and runs off.
+## Never aboard the ship or into the sea. Returns true if it slipped out.
+func slip_out() -> bool:
+	var by := carrier
+	if by == null or not is_instance_valid(by):
+		return false
+	var ship := get_tree().get_first_node_in_group("ship")
+	if (ship and ship.is_aboard(by)) or bool(by.get("is_swimming")):
+		return false
+	var space := get_world_3d().direct_space_state
+	var landed := {}
+	for i in 6:
+		var ang := randf() * TAU
+		var spot := by.global_position + Vector3(sin(ang), 0.0, cos(ang)) * 1.3
+		var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 2.0, spot + Vector3.DOWN * 4.0)
+		var excl: Array[RID] = [get_rid()]
+		if by is CollisionObject3D:
+			excl.append((by as CollisionObject3D).get_rid())
+		q.exclude = excl
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and (hit.position as Vector3).y > 0.05:
+			landed = hit
+			break
+	if landed.is_empty():
+		return false
+	by.set("carried", null)
+	by.set("_drop_plan", {})
+	on_dropped(by.get_parent(), landed.position, by.global_rotation.y)
+	if by.has_signal("put_down"):
+		by.emit_signal("put_down", self)
+	wriggle = 0.0
+	brain.startle(by.global_position)
+	var text: String = CreatureFamilies.keys(str(brain.p.get("slip", "The %s wriggles free!")) % species_short_name()) \
+		+ " Calm creatures don't squirm."
+	var net := get_node_or_null("/root/Net")
+	if net and net.is_online():
+		net.run_for_peer(by.get_multiplayer_authority(), func() -> void: Events.notify(text))
+	else:
+		Events.notify(text)
+	InteractFX.float_text(self, "wriggle!")
+	return true
+
+
 # --- Carrying -----------------------------------------------------------
 
 func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
 	enclosure = null
+	if multiplayer.is_server():
+		var w: float = brain.wriggle_on_pickup() if is_loose() else 0.0
+		# Medium and bigger creatures ride in a crate or cart: no squirming.
+		# With the crate built, small ones are snug in it too (half as wriggly).
+		if size() != "small":
+			w = 0.0
+		elif Progress.is_built("carry_crate"):
+			w *= 0.5
+		wriggle = w
 	super.on_picked_up(by, carry_point)
 	# A startled little hop in the basket (looks only).
 	InteractFX.hop(body_visual, 0.14, 0.36)
@@ -384,6 +534,8 @@ func _mood_text() -> String:
 	var name := species_short_name().capitalize()
 	match state:
 		State.WILD:
+			if is_loose():
+				return name + "\n" + brain.mood()
 			return name + "\nHurt, needs help"
 		State.READY:
 			return name + "\nReady to go home!"

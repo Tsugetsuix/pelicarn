@@ -56,6 +56,7 @@ func run():
 	print("0. looks: model anims=", c.anim.get_animation_list() if c.anim else "none", " playing=", c.anim.current_animation if c.anim else "")
 	print("   puffin asleep at 23:00=", c.is_sleep_time(23.0), " at 10:00=", c.is_sleep_time(10.0))
 	print("1. pick up. prompt before: ", player._prompt)
+	c.brain.settle()  # loose and skittish: tests/smoke_creatures.gd covers catching
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	print("   prompt: ", player._prompt)
 	await press("interact")
@@ -132,6 +133,7 @@ func run():
 	await frames(3)
 	var c2 = creature()
 	print("   new creature=", c2 != null)
+	c2.brain.settle()
 	await goto(c2.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
 	await goto(Vector3(1.2, 8.2, 64), -PI / 2)
@@ -220,6 +222,7 @@ func run():
 
 	print("10b. hedgehog rescue")
 	var h = creature("hedgehog")
+	h.brain.settle()
 	await goto(h.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
 	print("   carrying hedgehog=", player.carried == h)

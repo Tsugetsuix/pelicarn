@@ -122,8 +122,26 @@ func run_host():
 		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
 			"client %s's movement shows up here (off by %.2f m: %s vs %s)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0, p.global_position if p else Vector3.ZERO, r[1]])
 
+	# Loose creatures: the host's puffin walks; clients see it move.
+	var pf = puffin()
+	check(pf != null and pf.is_loose(), "the puffin is loose on the host")
+	sync.send("walk_start")
+	await seconds(0.3)
+	pf.brain.force_wander(pf.global_position + Vector3(2.0, 0.0, 0.0))
+	await seconds(3.5)
+	pf.brain.settle()
+	await seconds(0.3)
+	sync.send("puffin_at", pf.global_position)
+	await wait_for(func(): return sync.count("saw_walk") == clients, 20.0)
 	sync.send("checked_moved")
-	# Client 1 picks up the puffin and carries it aboard.
+	# Client 1 crouches (its crouch must count here), then carries the puffin aboard.
+	if await wait_for(func(): return sync.count("crouching") > 0, 40.0):
+		await seconds(0.2)
+		var cp = net.player_for_peer(sync.received("crouching")[0][0])
+		check(cp != null and cp.crouching, "host sees the client crouching")
+		check(cp != null and puffin().brain.noise_of(cp) < 0.3, "a crouching client is quiet to the host's creatures (%.2f)" % (puffin().brain.noise_of(cp) if cp else -1.0))
+	else:
+		check(false, "client never crouched")
 	if await wait_for(func(): return sync.count("carrying") > 0, 40.0):
 		await seconds(0.3)
 		var c = puffin()
@@ -137,6 +155,10 @@ func run_host():
 		check(c != null and c.carrier == null and c.get_parent() == ship, "put down aboard: puffin is parented to the ship on the host")
 	else:
 		check(false, "client never put the puffin down")
+	if await wait_for(func(): return sync.count("tossed") > 0, 30.0):
+		check(get_nodes_in_group("treat").size() >= 1, "a client's toss made a treat on the host")
+	else:
+		check(false, "client never tossed a treat")
 
 	if clients >= 1:
 		var host_heard: Array = []
@@ -246,6 +268,17 @@ func run_client():
 	place(player, deck(Vector3(-2.0 + index, 8.3, -2.0)))
 	await seconds(0.3)
 	sync.send("moved", player.global_position)
+	# The host's puffin walks about; we see it move.
+	await wait_for(func(): return sync.count("walk_start") > 0, 30.0)
+	var pf = puffin()
+	var p0: Vector3 = pf.global_position if pf else Vector3.ZERO
+	await wait_for(func(): return sync.count("puffin_at") > 0, 30.0)
+	await seconds(0.5)
+	var host_pf: Vector3 = sync.received("puffin_at")[0][1]
+	check(pf != null and pf.global_position.distance_to(p0) > 1.0, "the host's puffin walks here too (%.1f m)" % (pf.global_position.distance_to(p0) if pf else -1.0))
+	check(pf != null and pf.global_position.distance_to(host_pf) < 0.3, "and stands where the host has it (off by %.2f m)" % (pf.global_position.distance_to(host_pf) if pf else -1.0))
+	check(pf != null and pf.is_loose() and not pf.get_node("Basket").visible, "it's loose here (no basket)")
+	sync.send("saw_walk")
 	await wait_for(func(): return sync.count("checked_moved") > 0, 30.0)
 
 	# Name tags tell players apart.
@@ -333,9 +366,14 @@ func carry_puffin():
 	check(c != null and c.has_meta("net_id"), "puffin here is the host's copy")
 	if c == null:
 		return
+	Input.action_press("crouch")
 	place(player, c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await seconds(0.5)
+	check(player.crouching, "crouching (C) before sneaking up")
+	sync.send("crouching")
+	await seconds(0.4)
 	await press("interact")
+	Input.action_release("crouch")
 	var got := await wait_for(func(): return player.carried == c and c.carrier == player, 5.0)
 	check(got, "picked up the puffin (the host agreed)")
 	check(c.get_parent() == player.carry_point, "puffin in our hands")
@@ -350,6 +388,11 @@ func carry_puffin():
 	await seconds(0.4)
 	check(c.get_parent() == ship and ship.is_aboard_point(c.global_position), "put down aboard: puffin is parented to the ship here too")
 	sync.send("put_down")
+	# Toss a treat: the host makes it, and it shows up here.
+	await press("toss")
+	var tossed := await wait_for(func(): return get_nodes_in_group("treat").size() > 0, 5.0)
+	check(tossed, "our toss went to the host and the treat shows up here")
+	sync.send("tossed")
 
 func talk_and_set():
 	var Ev = root.get_node("Events")
