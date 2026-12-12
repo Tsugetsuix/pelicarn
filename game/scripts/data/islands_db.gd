@@ -86,3 +86,15 @@ const ISLANDS := {
 
 ## Sea order for the world map.
 const SEA_ORDER := ["hearthwater", "greenmantle", "sunspill", "frostcrown", "skyreach"]
+
+## Species of the hand-built islands (the ones above list their own).
+const HAND_ISLANDS := {
+	"puffin_isle": ["puffin"], "bramble_isle": ["hedgehog"], "shell_cay": ["brown_pelican", "hermit_crab"],
+	"redrock": ["fennec", "desert_tortoise", "burrowing_owl"], "frostbell": ["marmot", "chough", "cragling"],
+}
+
+
+static func species_of_island(island_id: String) -> Array:
+	if ISLANDS.has(island_id):
+		return ISLANDS[island_id].species
+	return HAND_ISLANDS.get(island_id, [])

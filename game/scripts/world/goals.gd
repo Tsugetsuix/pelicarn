@@ -53,6 +53,9 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			return [99, ""]
 		if c.registered:
 			return [2, "Put the %s down inside a free enclosure on the deck (E)." % name]
+		if on_this_island and c.has_method("missing_tool") and c.missing_tool() != "":
+			var tool: Dictionary = UpgradesDB.upgrade(c.missing_tool())
+			return [5, "The %s here is too big for a basket. Build the %s at Nell's workbench (%d supplies, reputation %d)." % [name, tool.name.to_lower(), tool.supplies, tool.reputation]]
 		if on_this_island:
 			if island in ["redrock", "frostbell"]:
 				return [4, "Find the %s on %s. Follow the tracks from the landing or speak to the guide (E)." % [name, island_name]]
@@ -99,11 +102,35 @@ static func _progress_goals(progress: Node) -> Array:
 	var u: Dictionary = progress.affordable_upgrade()
 	if not u.is_empty():
 		goals.append([8, "You have enough supplies for the %s. Build it at Nell's workbench (workshop cabin at the back of the deck)." % u.name.to_lower()])
+	var fetchers := {"ada": ["Dr. Ada", "Agnes's seaweed salve on Gullrock Skerries", "the sick bay"],
+		"juno": ["Juno", "Tam's log page in Saltmere Harbour", "the map room"]}
+	for crew_id in fetchers:
+		if not progress.crew_has_joined(crew_id):
+			continue
+		var f: Array = fetchers[crew_id]
+		var j: Dictionary = progress.job(crew_id)
+		if j.state == "active":
+			goals.append([6, "%s's job: fetch %s." % [f[0], f[1]]])
+		elif j.state == "ready":
+			goals.append([6, "Bring it back to %s in %s." % [f[0], f[2]]])
 	match progress.crew_with_open_job():
 		"nell":
 			goals.append([8, "Nell the engineer has a job for you in the workshop cabin. Crew jobs pay supplies."])
 		"bo":
 			goals.append([8, "Bo the cook has a job for you in the galley."])
+		"ada":
+			goals.append([8, "Dr. Ada has a job for you in the sick bay (aft deck)."])
+		"juno":
+			goals.append([8, "Juno has a job for you in the map room (aft deck)."])
+	# The long goal: help every species home once.
+	var total := SpeciesDB.all_ids().size()
+	var done: int = progress.released_count()
+	if progress.completed:
+		goals.append([9, "The archive is complete! Every sea is charted. Keep helping whoever turns up."])
+	elif done < total:
+		goals.append([9, "%d of %d species helped home. Fly somewhere new: the map shows every island, and Juno's charts show where species are missing." % [done, total]])
+	else:
+		goals.append([9, "Every species helped home! Build the last sea upgrades at Nell's workbench to finish the archive."])
 	return goals
 
 

@@ -29,6 +29,7 @@ Last updated: 2026-12-12
 - **Goal.** Open-ended; completion means every creature found and every zone unlocked.
 - **Tools.** Godot 4.8 stable (in `godot/`), code on GitHub.
 - **Next milestone.** After the first playable: a second island and creature (chosen 2026-12-12); see "Pelicarn milestone 2.md".
+- **Depth (milestone 5, 2026-12-12).** Aft deck rooms (third enclosure, sick bay, map room), crew Ada and Juno, rescue tools by creature size (binoculars, carry crate, rescue cart, lure satchel), reputation titles, sea charts, and an ending when all 56 creatures are home and every sea is open. See "Pelicarn milestone 5.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
 ## World map

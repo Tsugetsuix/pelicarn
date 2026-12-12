@@ -61,3 +61,7 @@ Both guides have a timber supply nearby that you can collect once a day. Each is
 ## Every creature: eight more islands
 
 All 56 creatures from the catalogue can now be found. Eight more islands are on the world map, grouped by sea: Gullrock Skerries and Saltmere Harbour (open from the start), Hollowwood and Reedmarsh Flats (fog lantern), Coral Isles and Dune Spur (steam boiler), Eagle Crags (brass plating) and the floating Cloudreach Isles in the Skyreach (storm sails and bigger gasbag, reputation 15). Talk to the local guide at each landing to hear where injured creatures were seen. The food crate, nook, basin and lamp now open a list to click. See "Pelicarn milestone 4.md".
+
+## Crew, tools, honours and the ending
+
+Build a third enclosure, a sick bay (Dr. Ada) and a map room (Juno) on a new aft deck at the back of the ship. Bigger creatures need rescue tools from the workbench: carry crate (medium), rescue cart (large) and lure satchel (huge). Binoculars mark creatures you haven't met yet. Reputation earns titles, each fully helped sea is charted for bonus reputation, and helping all 56 creatures home completes the archive. See "Pelicarn milestone 5.md".

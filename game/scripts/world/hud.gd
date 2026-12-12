@@ -42,6 +42,7 @@ func _ready() -> void:
 	Events.workshop_requested.connect(_open_workshop)
 	_build_options()
 	Events.options_requested.connect(open_options)
+	Events.ending_reached.connect(_on_ending)
 	Progress.changed.connect(func() -> void:
 		if _workshop_panel.visible:
 			_fill_workshop())
@@ -65,7 +66,9 @@ func _process(_delta: float) -> void:
 		widget.visible = show_world
 	prompt_label.visible = not Events.ui_open
 	_goal_label.text = "Goal: " + Goals.current(get_tree())
-	_counters_label.text = "Supplies: %d    Reputation: %d" % [Progress.supplies, Progress.reputation]
+	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Helped home: %d of %d%s" % [
+		Progress.supplies, Progress.reputation, UpgradesDB.rank_for(Progress.reputation),
+		Progress.released_count(), SpeciesDB.all_ids().size(), "    Archive complete!" if Progress.completed else ""]
 
 
 func _input(event: InputEvent) -> void:
@@ -225,7 +228,14 @@ func _toggle_archive() -> void:
 
 
 func _archive_bbcode() -> String:
-	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered" % [Archive.species_seen().size(), SpeciesDB.all_ids().size()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n\n"
+	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered, %d helped home" % [Archive.species_seen().size(), SpeciesDB.all_ids().size(), Progress.released_count()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n"
+	t += "Seas: "
+	for sea_id in IslandsDB.SEA_ORDER:
+		var sea: Dictionary = UpgradesDB.SEAS[sea_id]
+		var mark := "charted" if sea_id in Progress.charted else ("open" if Progress.can_enter_sea(sea_id) else "locked")
+		t += "%s %d/%d (%s)   " % [sea.name, Progress.released_count(sea_id), Progress.species_in_sea(sea_id).size(), mark]
+	var next := UpgradesDB.next_rank(Progress.reputation)
+	t += "\nHonours: [b]%s[/b]%s\n\n" % [UpgradesDB.rank_for(Progress.reputation), "" if next.is_empty() else "   (next: %s at reputation %d)" % [next[1], next[0]]]
 	var seen := Archive.species_seen()
 	if seen.is_empty():
 		return t + "No species registered yet. Bring a rescued creature to the archivist."
@@ -307,8 +317,13 @@ func _open_map() -> void:
 			var r := _make_label(a.locked_reason(), 18)
 			r.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
 			_map_list.add_child(r)
-		elif a.description != "":
-			var d := _make_label(a.description, 18)
+		elif a.description != "" or Progress.is_built("map_room"):
+			var text: String = a.description
+			if Progress.is_built("map_room"):
+				var ids: Array = IslandsDB.species_of_island(a.island_id)
+				var missing := ids.filter(func(id): return not Archive.is_registered(id)).size()
+				text += ("  Juno's chart: %d species here not yet in the archive." % missing) if missing > 0 else "  Juno's chart: every species here is in the archive."
+			var d := _make_label(text, 18)
 			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			d.modulate = Color(1, 1, 1, 0.8)
 			_map_list.add_child(d)
@@ -376,7 +391,14 @@ func _fill_workshop() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 	_workshop_list.add_child(title)
 	_workshop_list.add_child(_make_label("You have %d supplies and %d reputation." % [Progress.supplies, Progress.reputation], 18))
+	var section := ""
 	for u in UpgradesDB.UPGRADES:
+		var this_section: String = "Rescue tools" if u.get("kind", "") == "tool" else "Ship"
+		if this_section != section:
+			section = this_section
+			var header := _make_label(section, 22)
+			header.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
+			_workshop_list.add_child(header)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		var b := Button.new()
@@ -478,6 +500,19 @@ func close_options() -> void:
 	_options_panel.visible = false
 	Events.ui_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# --- The ending --------------------------------------------------------------
+
+func _on_ending() -> void:
+	Events.notify("Every creature found. Every sea open. The Pelicarn Archive is complete!")
+	Events.say("Archivist Wren", [
+		"I... I've just written the last entry. Every creature in every sea. Do you know what that means?",
+		"When we set out, the archive was a box of half-remembered notes. Now it's the finest record of wild things anywhere under the sky.",
+		"The harbours are lighting lanterns for us tonight. Nell says it's the first time she's seen Bo cry over something that wasn't onions.",
+		"From today, the crew calls you %s. And Pelicarn will keep flying: there are always more creatures that need a hand." % UpgradesDB.rank_for(Progress.reputation),
+		"(You've found everything! Keep playing as long as you like: injured creatures still turn up every morning.)",
+	])
 
 
 # --- Helpers ----------------------------------------------------------------

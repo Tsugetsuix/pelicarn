@@ -51,6 +51,7 @@ func _ready() -> void:
 	found_position = global_position
 	display_name = "injured " + species_short_name()
 	GameClock.day_started.connect(_on_day_started)
+	_add_carry_gear()
 	anim = body_visual.find_child("AnimationPlayer", true, false)
 	if anim:
 		for a in anim.get_animation_list():
@@ -62,7 +63,105 @@ func species_short_name() -> String:
 	return SpeciesDB.get_species(species_id).get("name", species_id).split(" ")[-1].to_lower()
 
 
+## "small", "medium", "large" or "huge" (from the catalogue; default small).
+func size() -> String:
+	return SpeciesDB.get_species(species_id).get("size", "small")
+
+
+## Which tool is still missing to carry this creature ("" if none).
+func missing_tool() -> String:
+	if Progress.can_carry(size()):
+		return ""
+	return UpgradesDB.CARRY_TOOL[size()]
+
+
+func get_prompt() -> String:
+	var tool := missing_tool()
+	if tool != "" and carrier == null:
+		return "This %s is too big for a basket. Needs the %s (Nell's workbench)." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()]
+	return super.get_prompt()
+
+
+func interact(player: Node3D) -> void:
+	var tool := missing_tool()
+	if tool != "":
+		Events.notify("You can't carry the %s yet. Build the %s at Nell's workbench." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()])
+		return
+	super.interact(player)
+
+
+## Bigger creatures travel in a crate or on a cart instead of a basket.
+func _add_carry_gear() -> void:
+	var kind := size()
+	if kind == "small" or not has_node("Basket"):
+		return
+	$Basket.visible = false
+	var gear := Node3D.new()
+	gear.name = "CarryGear"
+	add_child(gear)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.62, 0.43, 0.24)
+	if kind == "medium":
+		# An open crate: a floor and four low slatted walls.
+		for part in [[Vector3(0, 0.05, 0), Vector3(0.8, 0.1, 0.8)], [Vector3(0, 0.2, 0.38), Vector3(0.8, 0.3, 0.05)],
+				[Vector3(0, 0.2, -0.38), Vector3(0.8, 0.3, 0.05)], [Vector3(0.38, 0.2, 0), Vector3(0.05, 0.3, 0.8)],
+				[Vector3(-0.38, 0.2, 0), Vector3(0.05, 0.3, 0.8)]]:
+			_gear_box(gear, part[0], part[1], wood)
+	elif kind == "large":
+		# A low cart with four wheels.
+		_gear_box(gear, Vector3(0, 0.2, 0), Vector3(0.9, 0.08, 1.2), wood)
+		var dark := StandardMaterial3D.new()
+		dark.albedo_color = Color(0.2, 0.18, 0.16)
+		for x in [-0.48, 0.48]:
+			for z in [-0.45, 0.45]:
+				var wheel := MeshInstance3D.new()
+				var mesh := CylinderMesh.new()
+				mesh.top_radius = 0.16
+				mesh.bottom_radius = 0.16
+				mesh.height = 0.06
+				wheel.mesh = mesh
+				wheel.material_override = dark
+				wheel.position = Vector3(x, 0.16, z)
+				wheel.rotation.z = PI / 2
+				gear.add_child(wheel)
+	# Huge creatures follow on a halter: no container at all.
+
+
+func _gear_box(parent: Node3D, at: Vector3, box_size: Vector3, mat: Material) -> void:
+	var m := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = box_size
+	m.mesh = mesh
+	m.material_override = mat
+	m.position = at
+	parent.add_child(m)
+
+
+## With binoculars, a marker floats high above injured creatures in the wild.
+func _update_beacon() -> void:
+	var want := state == State.WILD and not registered and carrier == null and Progress.is_built("binoculars")
+	var beacon := get_node_or_null("Beacon") as Label3D
+	if want and beacon == null:
+		beacon = Label3D.new()
+		beacon.name = "Beacon"
+		beacon.text = "!"
+		beacon.font_size = 96
+		beacon.outline_size = 18
+		beacon.modulate = Color(1.0, 0.8, 0.2)
+		beacon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		beacon.no_depth_test = true
+		beacon.fixed_size = true
+		beacon.pixel_size = 0.0008
+		beacon.visibility_range_end = 120.0
+		beacon.position = Vector3(0, 4.0, 0)
+		add_child(beacon)
+	if beacon:
+		beacon.visible = want
+		beacon.position.y = 4.0 + sin(Time.get_ticks_msec() / 300.0) * 0.3
+
+
 func _process(_delta: float) -> void:
+	_update_beacon()
 	mood_label.visible = carrier == null
 	mood_label.text = _mood_text()
 	_play(_wanted_animation())
@@ -159,6 +258,10 @@ func _release(player: Node3D) -> void:
 	Events.notify("The %s is free! Rescue complete." % species_short_name())
 	Progress.on_release(species_id)
 	$Basket.visible = false
+	if has_node("CarryGear"):
+		$CarryGear.visible = false
+	if has_node("Beacon"):
+		$Beacon.visible = false
 	mood_label.visible = false
 	body_visual.rotation = Vector3.ZERO
 	body_visual.position.y = 0.0
@@ -230,6 +333,8 @@ func _on_day_started(_day: int) -> void:
 			var others := met.size() - (1 if ate_right_food else 0)
 			# Species that need longer care (catalogue "care_days") heal more slowly.
 			var pace := 2.0 / maxf(1.0, float(SpeciesDB.get_species(species_id).get("care_days", 2)))
+			if Progress.is_built("sick_bay"):
+				pace *= 1.25  # Dr. Ada's treatments
 			recovery = minf(100.0, recovery + (base + RECOVERY_PER_NEED * others) * pace)
 		for need_id in met:
 			if Archive.confirm(species_id, need_id):

@@ -18,13 +18,22 @@ var current_anchor: Node3D = null
 var traveling: bool = false
 
 ## Parts of the ship that only exist once their upgrade is built.
-const BUILDABLE := {"EnclosureB": "enclosure_2", "Galley": "galley", "CrowsNest": "crows_nest", "FogLantern": "fog_lantern"}
+const BUILDABLE := {"EnclosureB": "enclosure_2", "Galley": "galley", "CrowsNest": "crows_nest", "FogLantern": "fog_lantern",
+	"EnclosureC": "enclosure_3", "SickBay": "sick_bay", "MapRoom": "map_room"}
+
+## How far the aft deck reaches behind the main deck (ship z 56 to 86).
+const AFT_LENGTH := 30.0
+
+const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
+const NpcScene := preload("res://scenes/npc/npc.tscn")
+const CrewScript := preload("res://scripts/npc/crew.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
 
 func _ready() -> void:
 	add_to_group("ship")
+	_build_extra_rooms()
 	Progress.changed.connect(_apply_upgrades)
 	_apply_upgrades()
 	await get_tree().process_frame
@@ -48,10 +57,121 @@ func _apply_upgrades() -> void:
 		var node := get_node_or_null(node_name)
 		if node:
 			Progress.set_node_active(node, Progress.is_built(BUILDABLE[node_name]))
+	# The aft deck appears with the first room built on it.
+	var aft := Progress.is_built("enclosure_3") or Progress.is_built("sick_bay") or Progress.is_built("map_room")
+	if has_node("AftDeck"):
+		Progress.set_node_active($AftDeck, aft)
+	if has_node("Deck/RailBack"):
+		Progress.set_node_active($Deck/RailBack, not aft)
+	var box := _aboard_box.shape as BoxShape3D
+	if not _aboard_box.has_meta("base_size"):
+		_aboard_box.shape = box.duplicate()
+		box = _aboard_box.shape
+		_aboard_box.set_meta("base_size", box.size)
+		_aboard_box.set_meta("base_z", _aboard_box.position.z)
+	var base_size: Vector3 = _aboard_box.get_meta("base_size")
+	var base_z: float = _aboard_box.get_meta("base_z")
+	box.size = base_size + Vector3(0, 0, AFT_LENGTH) if aft else base_size
+	_aboard_box.position.z = base_z + AFT_LENGTH / 2.0 if aft else base_z
+
+
+# --- Rooms added in code (milestone 5) -----------------------------------------
+# Built here rather than in the scene so the art pass can restyle the scene
+# freely. The aft deck runs behind the workshop and galley (ship z 56 to 86).
+
+func _build_extra_rooms() -> void:
+	if not has_node("EnclosureC"):
+		var pen: Node3D = EnclosureScene.instantiate()
+		pen.name = "EnclosureC"
+		pen.position = Vector3(0, 8, 63)
+		add_child(pen)
+	var aft := Node3D.new()
+	aft.name = "AftDeck"
+	add_child(aft)
+	_box(aft, "Floor", Vector3(0, 7.5, 71), Vector3(16, 1, 30), _mat("Deck", Color(0.7, 0.55, 0.38)), true)
+	_box(aft, "Keel", Vector3(0, 5.2, 70), Vector3(12, 3.6, 28), _mat("Hull", Color(0.5, 0.33, 0.2)), false)
+	var brass := _mat("Deck/RailBack", Color(0.8, 0.62, 0.3))
+	_box(aft, "RailL", Vector3(-7.85, 8.6, 71), Vector3(0.3, 1.2, 30), brass, true)
+	_box(aft, "RailR", Vector3(7.85, 8.6, 71), Vector3(0.3, 1.2, 30), brass, true)
+	_box(aft, "RailBack", Vector3(0, 8.6, 85.85), Vector3(16, 1.2, 0.3), brass, true)
+	_cabin("SickBay", Vector3(-4, 8, 78), "Sick bay", Color(0.92, 0.92, 0.9), "ada", "Dr. Ada, vet",
+		Color(0.85, 0.9, 0.95), Color(0.8, 0.2, 0.25), ["Every patient heals a little faster with proper treatment.", "I'll look after them while you're out searching."])
+	_box(get_node("SickBay"), "TreatmentTable", Vector3(1.5, 0.45, 1.5), Vector3(1.2, 0.9, 2.0), _plain(Color(0.85, 0.85, 0.8)), true)
+	_cabin("MapRoom", Vector3(4, 8, 78), "Map room", Color(0.45, 0.35, 0.55), "juno", "Juno, cartographer",
+		Color(0.35, 0.45, 0.3), Color(0.2, 0.25, 0.45), ["Look at the helm's map: I've marked which islands still hide species missing from the archive."])
+	_box(get_node("MapRoom"), "ChartTable", Vector3(-1.5, 0.45, 1.5), Vector3(1.6, 0.9, 1.2), _plain(Color(0.9, 0.85, 0.65)), true)
+
+
+func _cabin(node_name: String, at: Vector3, sign_text: String, wall: Color, crew_id: String,
+		crew_name: String, coat: Color, hat: Color, crew_lines: Array) -> void:
+	var cabin := CSGCombiner3D.new()
+	cabin.name = node_name
+	cabin.position = at
+	cabin.use_collision = true
+	add_child(cabin)
+	var outer := CSGBox3D.new()
+	outer.size = Vector3(7, 4, 7)
+	outer.position = Vector3(0, 2, 0)
+	outer.material = _plain(wall)
+	cabin.add_child(outer)
+	var inner := CSGBox3D.new()
+	inner.operation = CSGShape3D.OPERATION_SUBTRACTION
+	inner.size = Vector3(6.4, 3.7, 6.8)
+	inner.position = Vector3(0, 1.85, -0.5)
+	inner.material = _mat("Deck", Color(0.7, 0.55, 0.38))
+	cabin.add_child(inner)
+	var label := Label3D.new()
+	label.name = "Sign"
+	label.text = sign_text
+	label.pixel_size = 0.012
+	label.font_size = 72
+	label.outline_size = 14
+	label.modulate = Color(1, 0.85, 0.5)
+	label.position = Vector3(0, 3.4, -3.6)
+	label.rotation.y = PI
+	cabin.add_child(label)
+	var crew: Node3D = NpcScene.instantiate()
+	crew.set_script(CrewScript)
+	crew.name = crew_id.capitalize()
+	crew.npc_id = crew_id
+	crew.display_name = crew_name
+	crew.coat_color = coat
+	crew.hat_color = hat
+	crew.lines.assign(crew_lines)
+	crew.position = Vector3(-1 if crew_id == "ada" else 1, 0, 2)
+	cabin.add_child(crew)
+
+
+func _box(parent: Node, node_name: String, at: Vector3, box_size: Vector3, mat: Material, collide: bool) -> void:
+	var b := CSGBox3D.new()
+	b.name = node_name
+	b.position = at
+	b.size = box_size
+	b.material = mat
+	b.use_collision = collide
+	parent.add_child(b)
+
+
+## The material of an existing ship part, so new rooms match the art pass.
+func _mat(path: String, fallback: Color) -> Material:
+	var n := get_node_or_null(path)
+	if n is CSGShape3D and n.get("material"):
+		return n.material
+	return _plain(fallback)
+
+
+func _plain(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	return m
 
 
 func is_aboard(player: Node3D) -> bool:
 	return _inside(player.global_position)
+
+
+func is_aboard_point(point: Vector3) -> bool:
+	return _inside(point)
 
 
 func _inside(point: Vector3) -> bool:

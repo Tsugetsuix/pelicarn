@@ -18,6 +18,30 @@ const UPGRADES := [
 		"text": "Protects the hull through the drifting ice of the Ice Gate into the Frostcrown Sea."},
 	{"id": "storm_sails", "name": "Storm sails and bigger gasbag", "supplies": 12, "reputation": 15,
 		"text": "Climbs through the Cloudwall storm front up to the Skyreach."},
+	# Ship rooms (built on an aft deck behind the workshop and galley).
+	{"id": "enclosure_3", "name": "Third enclosure", "supplies": 6, "reputation": 4,
+		"text": "A third pen at the front of the deck, by the helm. Three patients at once."},
+	{"id": "sick_bay", "name": "Sick bay", "supplies": 5, "reputation": 3,
+		"text": "A cabin with a treatment table. Dr. Ada the vet joins the crew: every patient in care heals faster, and she has a daily job."},
+	{"id": "map_room", "name": "Map room", "supplies": 5, "reputation": 5,
+		"text": "A cabin full of charts. Juno the cartographer joins: the world map shows which islands still hide species you haven't found."},
+	# Tools for the rescue team, by the size of the creature.
+	{"id": "binoculars", "name": "Binoculars", "supplies": 3, "reputation": 1, "kind": "tool",
+		"text": "Spot injured creatures from far away: a marker floats above each one on the island you're on."},
+	{"id": "carry_crate", "name": "Carry crate", "supplies": 3, "reputation": 2, "kind": "tool",
+		"text": "A padded crate for medium-sized creatures like gulls, ducks and fox cubs."},
+	{"id": "rescue_cart", "name": "Rescue cart", "supplies": 6, "reputation": 6, "kind": "tool",
+		"text": "A cart with a stretcher for large creatures like seal pups, turtles and eagles."},
+	{"id": "lure_satchel", "name": "Lure satchel", "supplies": 9, "reputation": 12, "kind": "tool",
+		"text": "Favourite treats and a soft halter, to coax the huge legendary creatures to follow you aboard."},
+]
+
+## Which tool a creature of each size needs to be carried aboard.
+const CARRY_TOOL := {"medium": "carry_crate", "large": "rescue_cart", "huge": "lure_satchel"}
+
+## Honours: titles the crew earns with reputation.
+const RANKS := [
+	[0, "Deckhand"], [5, "Carer"], [15, "Warden"], [30, "Ranger"], [50, "Sky Keeper"], [80, "Legend of the Pelicarn"],
 ]
 
 const SEAS := {
@@ -39,14 +63,45 @@ const JOBS := {
 		"after": "All tight for today. Come back tomorrow, there's always something.",
 	},
 	"bo": {
-		"type": "fetch", "from": "maren", "reward": 2, "title": "Fetch fresh fish",
+		"type": "fetch", "from": "maren", "needs": "galley", "reward": 2, "title": "Fetch fresh fish",
 		"offer": ["Ah, a helping hand! I'm out of fresh fish for the crew's supper.", "Old Maren on Puffin Isle always keeps a bucket for me. Could you fetch it?"],
 		"waiting": "Any luck with Maren's fish bucket?",
 		"handover": ["For Bo? Of course. Here's a bucket of this morning's catch.", "Tell him the big one's for the cat."],
 		"done": ["Lovely, fresh as anything! Take these supplies, and thank you."],
 		"after": "Supper's sorted. See you tomorrow!",
 	},
+	"ada": {
+		"type": "fetch", "from": "gullrock_guide", "needs": "sick_bay", "reward": 3, "title": "Fetch seaweed salve",
+		"offer": ["Hello! I'm Ada. Patients heal faster with a bit of proper medicine.", "Agnes, the lighthouse keeper on Gullrock Skerries, brews a seaweed salve for me. Could you collect today's jar?"],
+		"waiting": "Any luck with Agnes's salve?",
+		"handover": ["Ada's salve? Here, fresh this morning. Mind, it smells like low tide."],
+		"done": ["Perfect, that's the stuff. Here's something for the supply stores."],
+		"after": "All stocked up. The patients are in good hands.",
+	},
+	"juno": {
+		"type": "fetch", "from": "saltmere_guide", "needs": "map_room", "reward": 3, "title": "Collect sailors' sightings",
+		"offer": ["Ah, a runner! I'm Juno. Every chart needs news from sailors.", "Tam the harbourmaster in Saltmere keeps a log of what the boats have seen. Would you bring me today's page?"],
+		"waiting": "Tam's log page, have you got it?",
+		"handover": ["For Juno? Here's today's page. Three gull sightings and a very confused seal."],
+		"done": ["Wonderful, I'll mark these on the charts. Supplies for you."],
+		"after": "The charts are up to date. Come back tomorrow.",
+	},
 }
+
+
+static func rank_for(reputation: int) -> String:
+	var title: String = RANKS[0][1]
+	for r in RANKS:
+		if reputation >= r[0]:
+			title = r[1]
+	return title
+
+
+static func next_rank(reputation: int) -> Array:
+	for r in RANKS:
+		if reputation < r[0]:
+			return r
+	return []
 
 
 static func upgrade(id: String) -> Dictionary:

@@ -15,6 +15,19 @@ var built: Array = []
 var jobs: Dictionary = {}
 ## gathering spot id -> day it was last used
 var gathered: Dictionary = {}
+## Seas where every species has been released at least once.
+var charted: Array = []
+## True once every creature is found and every sea is open (the ending).
+var completed: bool = false
+
+## Seas of the hand-made species (catalogue species carry their own "ocean").
+const HOME_SEA := {
+	"puffin": "hearthwater", "hedgehog": "greenmantle",
+	"brown_pelican": "sunspill", "hermit_crab": "sunspill", "fennec": "sunspill",
+	"desert_tortoise": "sunspill", "burrowing_owl": "sunspill",
+	"marmot": "frostcrown", "chough": "frostcrown", "cragling": "frostcrown",
+}
+const CHART_BONUS := 5
 
 
 func _ready() -> void:
@@ -27,6 +40,8 @@ func reset() -> void:
 	built = []
 	jobs = {}
 	gathered = {}
+	charted = []
+	completed = false
 	changed.emit()
 
 
@@ -44,6 +59,54 @@ func on_release(species_id: String) -> void:
 	supplies += RELEASE_GIFT
 	changed.emit()
 	Events.notify("The locals send a thank-you gift: +%d supplies. Reputation +%d." % [RELEASE_GIFT, rep])
+	var old_rank := UpgradesDB.rank_for(reputation - rep)
+	var new_rank := UpgradesDB.rank_for(reputation)
+	if new_rank != old_rank:
+		Events.notify("The crew's honours grow: you are now known as %s!" % new_rank)
+	check_milestones()
+
+
+# --- Completion ------------------------------------------------------------------
+
+static func sea_of(species_id: String) -> String:
+	if HOME_SEA.has(species_id):
+		return HOME_SEA[species_id]
+	return SpeciesDB.get_species(species_id).get("ocean", "")
+
+
+static func species_in_sea(sea_id: String) -> Array:
+	return SpeciesDB.all_ids().filter(func(id): return sea_of(id) == sea_id)
+
+
+func released(species_id: String) -> bool:
+	var archive: Node = get_tree().root.get_node("Archive")
+	return int(archive.data.get(species_id, {}).get("rescues", 0)) > 0
+
+
+## How many species of a sea (or all, with "") have been released.
+func released_count(sea_id: String = "") -> int:
+	var ids: Array = SpeciesDB.all_ids() if sea_id == "" else species_in_sea(sea_id)
+	return ids.filter(func(id): return released(id)).size()
+
+
+func seas_open() -> int:
+	return UpgradesDB.SEAS.keys().filter(func(s): return can_enter_sea(s)).size()
+
+
+## Charts finished seas and checks for the ending. Called after each release.
+func check_milestones() -> void:
+	for sea_id in UpgradesDB.SEAS:
+		if sea_id in charted:
+			continue
+		var ids := species_in_sea(sea_id)
+		if not ids.is_empty() and released_count(sea_id) == ids.size():
+			charted.append(sea_id)
+			supplies += CHART_BONUS
+			Events.notify("Sea charted: every creature of the %s has been helped home! The harbours send %d supplies." % [UpgradesDB.SEAS[sea_id].name, CHART_BONUS])
+	if not completed and released_count() == SpeciesDB.all_ids().size() and seas_open() == UpgradesDB.SEAS.size():
+		completed = true
+		Events.ending_reached.emit()
+	changed.emit()
 
 
 func is_built(id: String) -> bool:
@@ -129,10 +192,22 @@ func job_points_left(crew_id: String) -> int:
 	return UpgradesDB.JOBS[crew_id].get("points", 0) - job(crew_id).points.size()
 
 
+## Crew that joins with a room (Bo, Ada, Juno) is only aboard once it's built.
+func crew_has_joined(crew_id: String) -> bool:
+	var needs: String = UpgradesDB.JOBS.get(crew_id, {}).get("needs", "")
+	return needs == "" or is_built(needs)
+
+
+## Whether a creature of this size can be carried with the tools built so far.
+func can_carry(size: String) -> bool:
+	var tool: String = UpgradesDB.CARRY_TOOL.get(size, "")
+	return tool == "" or is_built(tool)
+
+
 ## A crewmate with a job to offer or hand in, for the goal line.
 func crew_with_open_job() -> String:
 	for crew_id in UpgradesDB.JOBS:
-		if crew_id == "bo" and not is_built("galley"):
+		if not crew_has_joined(crew_id):
 			continue
 		var s: String = job(crew_id).state
 		if s == "none" or s == "ready" or (s == "active" and crew_id == "nell" and job_points_left("nell") <= 0):
@@ -174,7 +249,8 @@ func _bo_feeds_patients() -> void:
 # --- Saving -----------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
-	return {"supplies": supplies, "reputation": reputation, "built": built, "jobs": jobs, "gathered": gathered}
+	return {"supplies": supplies, "reputation": reputation, "built": built, "jobs": jobs, "gathered": gathered,
+		"charted": charted, "completed": completed}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -183,6 +259,8 @@ func from_dict(d: Dictionary) -> void:
 	built = d.get("built", [])
 	jobs = d.get("jobs", {})
 	gathered = d.get("gathered", {})
+	charted = d.get("charted", [])
+	completed = bool(d.get("completed", false))
 	changed.emit()
 
 
