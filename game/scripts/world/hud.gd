@@ -2,9 +2,17 @@ extends CanvasLayer
 ## On-screen UI: clock, supplies and reputation, interaction prompt,
 ## location, messages, dialogue box, the archive screen (Tab), the world
 ## map (at the helm) and the workshop (at Nell's workbench).
+## Also hosts the tutorial cards (scripts/ui/hud_tutorial.gd), the objective
+## marker (scripts/ui/hud_marker.gd) and the morning summary card.
+## Shared look: scripts/ui/hud_style.gd.
 
 const MESSAGE_SECONDS := 6.0
 const MAX_MESSAGES := 4
+## Typewriter speed of the dialogue box, in characters per second.
+const TYPE_SPEED := 55.0
+## The controls line shows for this many seconds of play (with hints on).
+const CONTROLS_SECONDS := 300.0
+const MORNING_SECONDS := 12.0
 
 @onready var clock_label: Label = $Clock
 @onready var prompt_label: Label = $Prompt
@@ -12,13 +20,18 @@ const MAX_MESSAGES := 4
 
 @onready var _full_controls: String = $Controls.text
 var _messages: VBoxContainer
-var _dialogue_panel: PanelContainer
+var _dialogue_panel: Control
+var _dialogue_box: PanelContainer
+var _dialogue_plate: PanelContainer
 var _dialogue_speaker: Label
 var _dialogue_text: Label
+var _dialogue_next: HudIcon
 var _dialogue_lines: Array = []
+var _typing: bool = false
 var _archive_panel: PanelContainer
 var _archive_text: RichTextLabel
 var _goal_label: Label
+var _goal_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_list: VBoxContainer
 var _counters_label: Label
@@ -27,12 +40,42 @@ var _workshop_list: VBoxContainer
 var _options_panel: PanelContainer
 var _options_list: VBoxContainer
 
+var _clock_panel: PanelContainer
+var _clock_icon: HudIcon
+var _chips: HBoxContainer
+var _chip_supplies: Label
+var _chip_rep: Label
+var _chip_home: Label
+var _prompt_row: PanelContainer
+var _prompt_key: PanelContainer
+var _controls_row: HBoxContainer
+var _controls_sig := ""
+var _tutorial_cards: Control
+var _marker: Control
+var _morning_panel: PanelContainer
+var _morning_list: VBoxContainer
+var _morning_title: Label
+var _morning_left: float = 0.0
+var _morning_tween: Tween
+var _goal_text := ""
+var _headless := DisplayServer.get_name() == "headless"
+
 
 func _ready() -> void:
-	prompt_label.text = ""
 	location_label.text = ""
+	_build_top_bar()
 	_build_goal()
 	_build_messages()
+	_build_prompt()
+	_build_controls()
+	_marker = preload("res://scripts/ui/hud_marker.gd").new()
+	_marker.name = "ObjectiveMarker"
+	add_child(_marker)
+	move_child(_marker, 0)
+	_tutorial_cards = preload("res://scripts/ui/hud_tutorial.gd").new()
+	_tutorial_cards.name = "TutorialCards"
+	add_child(_tutorial_cards)
+	_build_morning()
 	_build_dialogue()
 	_build_archive()
 	_build_map()
@@ -48,34 +91,63 @@ func _ready() -> void:
 			_fill_workshop())
 	Events.message.connect(_on_message)
 	Events.dialogue_requested.connect(_on_dialogue)
+	GameClock.hour_changed.connect(_on_hour_changed)
+	var settings := get_node_or_null("/root/Settings")
+	if settings and settings.has_signal("changed"):
+		settings.changed.connect(func() -> void: _controls_sig = "")
 	# Follow the first player; a co-op version would follow the local player.
 	await get_tree().process_frame
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
-		player.prompt_changed.connect(func(t: String) -> void: prompt_label.text = t)
+		player.prompt_changed.connect(_set_prompt)
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship:
 		ship.player_boarded.connect(func(_p: Node3D) -> void: location_label.text = "Aboard Pelicarn")
 		ship.player_left.connect(func(_p: Node3D) -> void: location_label.text = "")
 
 
-func _process(_delta: float) -> void:
-	clock_label.text = GameClock.describe() + ("  (night)" if GameClock.is_night() else "")
-	var show_world := not (_map_panel.visible or _archive_panel.visible or _workshop_panel.visible)
-	for widget in [clock_label, _counters_label, _goal_label, location_label, _messages, $Controls]:
+func _process(delta: float) -> void:
+	var night := GameClock.is_night()
+	clock_label.text = GameClock.describe().replace(", ", "  ·  ")
+	_clock_icon.set_kind("moon" if night else "sun")
+	var show_world := not (_map_panel.visible or _archive_panel.visible or _workshop_panel.visible or _options_panel.visible)
+	for widget in [_clock_panel, _chips, location_label, _messages, _tutorial_cards, _marker]:
 		widget.visible = show_world
-	prompt_label.visible = not Events.ui_open
-	_goal_label.text = "Goal: " + Goals.current(get_tree())
-	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Helped home: %d of %d%s" % [
+	_prompt_row.visible = not Events.ui_open and prompt_label.text != ""
+	var text := Goals.current(get_tree())
+	if text != _goal_text:
+		_goal_text = text
+		_goal_label.text = text
+		_fit_goal()
+	var tutorial := get_node_or_null("/root/Tutorial")
+	var tutorial_on: bool = tutorial != null and tutorial.has_method("is_active") and tutorial.is_active()
+	var hide_goal: bool = get_node_or_null("/root/Settings") != null and Settings.get("hide_goal") == true and not tutorial_on
+	_goal_panel.visible = show_world and not hide_goal
+	_chip_supplies.text = str(Progress.supplies)
+	_chip_rep.text = "%d  ·  %s" % [Progress.reputation, UpgradesDB.rank_for(Progress.reputation)]
+	_chip_home.text = "%d/%d%s" % [Progress.released_count(), SpeciesDB.all_ids().size(), "  ·  Archive complete!" if Progress.completed else ""]
+	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Helped home: %d of %d" % [
 		Progress.supplies, Progress.reputation, UpgradesDB.rank_for(Progress.reputation),
-		Progress.released_count(), SpeciesDB.all_ids().size(), "    Archive complete!" if Progress.completed else ""]
+		Progress.released_count(), SpeciesDB.all_ids().size()]
+	_layout()
+	_update_controls(tutorial, show_world)
+	_update_dialogue(delta)
+	if _morning_panel.visible and not _morning_panel.has_meta("sliding"):
+		_morning_panel.visible = show_world
+	if _morning_left > 0.0 and not Events.ui_open:
+		_morning_left -= delta
+		if _morning_left <= 0.0:
+			_fade_out(_morning_panel, Vector2(0, -16))
 
 
 func _input(event: InputEvent) -> void:
 	if _dialogue_panel.visible:
 		if event.is_action_pressed("interact") or event.is_action_pressed("jump") \
 				or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
-			_next_line()
+			if _typing:
+				_finish_typing()
+			else:
+				_next_line()
 			get_viewport().set_input_as_handled()
 		return
 	if _map_panel.visible:
@@ -103,96 +175,397 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# --- Goal -------------------------------------------------------------------
+func _play_ui(sound: String) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_ui"):
+		audio.play_ui(sound)
+
+
+# --- Layout -----------------------------------------------------------------
+
+## Places the top bar, goal line, cards and toasts for the window size.
+func _layout() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	_clock_panel.position = Vector2(16, 12)
+	_clock_panel.size = _clock_panel.get_combined_minimum_size()
+	_chips.size = _chips.get_combined_minimum_size()
+	_chips.position = Vector2(vp.x - _chips.size.x - 16, 12)
+	location_label.size = Vector2(400, 30)
+	location_label.position = Vector2(vp.x - 416, _chips.position.y + _chips.size.y + 6)
+	# Goal: in the top bar when there's room, otherwise on its own row.
+	var side := maxf(_clock_panel.size.x, _chips.size.x) + 32
+	var room := vp.x - side * 2
+	var top := 12.0
+	if room < 440:
+		room = minf(760, vp.x - 60)
+		top = _clock_panel.position.y + _clock_panel.size.y + 8
+	var gp_size := _goal_panel.get_combined_minimum_size()
+	var max_w := minf(room, 760)
+	if _goal_label.custom_minimum_size.x != max_w - 32 and gp_size.x > max_w:
+		_fit_goal()
+		gp_size = _goal_panel.get_combined_minimum_size()
+	_goal_panel.size = gp_size
+	_goal_panel.position = Vector2((vp.x - gp_size.x) * 0.5, top)
+	_goal_room = max_w
+	var below_goal := _goal_panel.position.y + gp_size.y + 10 if _goal_panel.visible else 60.0
+	_messages.position = Vector2(16, _clock_panel.position.y + _clock_panel.size.y + 12)
+	_morning_panel.size = _morning_panel.get_combined_minimum_size()
+	if not _morning_panel.has_meta("sliding"):
+		# Centred, but clear of the tutorial cards on the right.
+		var mx := (vp.x - _morning_panel.size.x) * 0.5
+		if _tutorial_cards.get("_step_card") and _tutorial_cards._step_card.visible:
+			mx = minf(mx, vp.x - 392 - 14 - _morning_panel.size.x)
+		_morning_panel.position = Vector2(maxf(16, mx), below_goal + 6)
+	# Tutorial cards on the right, below the chips and clear of the goal line.
+	var cards_top := location_label.position.y + 34
+	var goal_rect := Rect2(_goal_panel.position, gp_size)
+	if goal_rect.end.x > vp.x - 392 and _goal_panel.visible:
+		cards_top = maxf(cards_top, goal_rect.end.y + 10)
+	_tutorial_cards.set("cards_top", cards_top)
+
+
+var _goal_room := 760.0
+
 
 func _fit_goal() -> void:
-	var compact := get_viewport().get_visible_rect().size.x < 1220
-	$Controls.text = "WASD move   E interact   Tab archive   V camera   Shift sprint   Space jump   Esc mouse" if compact else _full_controls
-	_goal_label.add_theme_font_size_override("font_size", 18 if compact else 22)
-	var half_width := clampf(get_viewport().get_visible_rect().size.x * 0.5 - 290, 145, 420)
-	_goal_label.offset_left = -half_width
-	_goal_label.offset_right = half_width
+	var font := HudStyle.body_font()
+	var want := font.get_string_size(_goal_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 6
+	_goal_label.custom_minimum_size.x = minf(want, _goal_room - 32)
+	_goal_label.size.x = _goal_label.custom_minimum_size.x
+	_goal_panel.reset_size()
 
+
+# --- Top bar: clock and counters ----------------------------------------------
+
+func _build_top_bar() -> void:
+	_clock_panel = HudStyle.panel(HudStyle.PANEL_BG, 14, 0, 7)
+	add_child(_clock_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_clock_panel.add_child(row)
+	_clock_icon = HudIcon.make("sun", 26)
+	row.add_child(_clock_icon)
+	clock_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	clock_label.reparent(row, false)
+	_restyle(clock_label, 21, true, HudStyle.CREAM)
+
+	_chips = HBoxContainer.new()
+	_chips.add_theme_constant_override("separation", 8)
+	_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_chips)
+	_chip_supplies = _chip("supplies", "Supplies")
+	_chip_rep = _chip("reputation", "Reputation and rank")
+	_chip_home = _chip("home", "Species helped home")
+
+	location_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_restyle(location_label, 17, false, HudStyle.SKY)
+	location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _chip(icon: String, tip: String) -> Label:
+	var p := HudStyle.panel(HudStyle.PANEL_BG, 13, 0, 6)
+	p.tooltip_text = tip
+	_chips.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	p.add_child(row)
+	row.add_child(HudIcon.make(icon, 20))
+	var l := HudStyle.label("", 18, true, HudStyle.CREAM)
+	row.add_child(l)
+	return l
+
+
+func _restyle(l: Label, size: int, heading: bool, color: Color) -> void:
+	l.add_theme_font_override("font", HudStyle.heading_font() if heading else HudStyle.body_font())
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.03, 0.9))
+	l.add_theme_constant_override("outline_size", 4)
+
+
+# --- Goal -------------------------------------------------------------------
 
 func _build_goal() -> void:
-	_goal_label = _make_label("", 22)
-	_goal_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
+	_goal_panel = HudStyle.panel(Color(0.14, 0.1, 0.07, 0.72), 16, 0, 8)
+	add_child(_goal_panel)
+	_goal_label = HudStyle.label("", 20, false, Color(1.0, 0.9, 0.62))
 	_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_goal_label.anchor_left = 0.5
-	_goal_label.anchor_right = 0.5
-	_fit_goal()
-	get_viewport().size_changed.connect(_fit_goal)
-	_goal_label.offset_top = 14
-	add_child(_goal_label)
+	_goal_panel.add_child(_goal_label)
 
 
-# --- Messages ---------------------------------------------------------------
+## The goal line's full text (also shown at the top of the archive).
+func goal_text() -> String:
+	return Goals.current(get_tree())
+
+
+# --- Messages (toasts) -----------------------------------------------------------
 
 func _build_messages() -> void:
 	_messages = VBoxContainer.new()
-	_messages.position = Vector2(20, 110)
-	_messages.custom_minimum_size = Vector2(700, 0)
+	_messages.add_theme_constant_override("separation", 6)
+	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_messages)
 
 
 func _on_message(text: String) -> void:
-	var l := _make_label(text, 20)
+	var p := HudStyle.panel(Color(0.14, 0.1, 0.07, 0.8), 12, 0, 7)
+	var l := HudStyle.label(text, 17)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(700, 0)
-	_messages.add_child(l)
+	var w := HudStyle.body_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 8
+	l.custom_minimum_size = Vector2(minf(w, 460), 0)
+	p.add_child(l)
+	_messages.add_child(p)
 	while _messages.get_child_count() > MAX_MESSAGES:
 		_messages.get_child(0).free()
-	var tween := l.create_tween()
+	l.position.x = -30
+	p.modulate.a = 0.0
+	var tween := p.create_tween()
+	tween.tween_property(p, "modulate:a", 1.0, 0.25)
 	tween.tween_interval(MESSAGE_SECONDS)
-	tween.tween_property(l, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(l.queue_free)
+	tween.tween_property(p, "modulate:a", 0.0, 0.8)
+	tween.tween_callback(p.queue_free)
+
+
+# --- Prompt (key cap + text, lower centre) ------------------------------------------
+
+func _build_prompt() -> void:
+	_prompt_row = HudStyle.panel(Color(0.14, 0.1, 0.07, 0.72), 14, 0, 7)
+	_prompt_row.anchor_left = 0.5
+	_prompt_row.anchor_right = 0.5
+	_prompt_row.anchor_top = 1.0
+	_prompt_row.anchor_bottom = 1.0
+	_prompt_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_prompt_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_prompt_row.offset_bottom = -150
+	add_child(_prompt_row)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_prompt_row.add_child(row)
+	_prompt_key = HudStyle.key_cap("E", 18)
+	_prompt_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_prompt_key)
+	prompt_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	prompt_label.reparent(row, false)
+	prompt_label.text = ""
+	_restyle(prompt_label, 20, false, HudStyle.CREAM)
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+## Shows an interaction prompt. "E: Pick up..." becomes a key cap (with the key
+## actually bound to interact) and "Pick up...".
+func _set_prompt(text: String) -> void:
+	var t := text.strip_edges()
+	var has_key := t.begins_with("E:")
+	if has_key:
+		t = t.substr(2).strip_edges()
+		(_prompt_key.get_child(0) as Label).text = HudStyle.key_name("interact")
+	_prompt_key.visible = has_key
+	prompt_label.text = t
+	_prompt_row.reset_size()
+	_prompt_row.offset_left = 0
+	_prompt_row.offset_right = 0
+
+
+# --- Controls line ------------------------------------------------------------------
+
+func _build_controls() -> void:
+	$Controls.visible = false
+	_controls_row = HBoxContainer.new()
+	_controls_row.add_theme_constant_override("separation", 6)
+	_controls_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_controls_row)
+
+
+func _update_controls(tutorial: Node, show_world: bool) -> void:
+	var early: bool = tutorial == null or float(tutorial.get("play_time")) < CONTROLS_SECONDS
+	_controls_row.visible = show_world and early and HudStyle.hints_on() and not Events.ui_open
+	if not _controls_row.visible:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var compact := vp.x < 1400
+	var pairs := [[HudStyle.move_keys(), "Move"], [HudStyle.look_name(), "Look"], [HudStyle.key_name("jump"), "Jump"],
+		[HudStyle.key_name("sprint"), "Run"], [HudStyle.key_name("interact"), "Use"], [HudStyle.key_name("open_archive"), "Archive"],
+		[HudStyle.key_name("time_skip"), "Wait 1h"]]
+	if not compact:
+		pairs.append([HudStyle.key_name("toggle_camera"), "Camera"])
+	var sig := str(pairs)
+	if sig != _controls_sig:
+		_controls_sig = sig
+		for child in _controls_row.get_children():
+			child.free()
+		for pair in pairs:
+			_controls_row.add_child(HudStyle.key_cap(pair[0], 15))
+			var l := HudStyle.label(pair[1], 16, false, HudStyle.CREAM)
+			l.custom_minimum_size.x = l.get_combined_minimum_size().x + 10
+			_controls_row.add_child(l)
+		_controls_row.reset_size()
+	_controls_row.position = Vector2(18, vp.y - _controls_row.size.y - 16)
+
+
+# --- Morning summary (the daily hook) --------------------------------------------------
+
+func _build_morning() -> void:
+	_morning_panel = HudStyle.panel(Color(0.14, 0.1, 0.07, 0.88), 18, 2, 14)
+	_morning_panel.custom_minimum_size = Vector2(500, 0)
+	_morning_panel.visible = false
+	add_child(_morning_panel)
+	_morning_list = VBoxContainer.new()
+	_morning_list.add_theme_constant_override("separation", 6)
+	_morning_panel.add_child(_morning_list)
+	_morning_title = HudStyle.label("", 24, true, HudStyle.GOLD)
+	_morning_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_morning_list.add_child(_morning_title)
+
+
+func _on_hour_changed(hour: int) -> void:
+	if hour != 7:
+		return
+	# Let the lookouts (creature spawners) do their 07:00 rounds first.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	show_morning_summary()
+
+
+## Shows this morning's summary card: new patients, who's nearly ready, an
+## affordable upgrade and a rumour. Hides by itself after a few seconds.
+func show_morning_summary() -> void:
+	var lines: Array = MorningReport.lines(get_tree())
+	while _morning_list.get_child_count() > 1:
+		_morning_list.get_child(1).free()
+	_morning_title.text = "Good morning!  Day %d" % GameClock.day
+	for line in lines.slice(0, 5):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(HudIcon.make(line[0], 22))
+		var l := HudStyle.label(line[1], 18, false, HudStyle.CREAM if line[0] != "rumour" else Color(0.86, 0.82, 1.0))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(440, 0)
+		row.add_child(l)
+		_morning_list.add_child(row)
+	_morning_panel.reset_size()
+	_morning_left = MORNING_SECONDS
+	_morning_panel.visible = true
+	_morning_panel.modulate.a = 0.0
+	_morning_panel.set_meta("sliding", true)
+	_layout()
+	var y := _morning_panel.position.y
+	_morning_panel.position.y = y - 20
+	if _morning_tween and _morning_tween.is_valid():
+		_morning_tween.kill()
+	var tw := _morning_panel.create_tween().set_parallel()
+	_morning_tween = tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_morning_panel, "position:y", y, 0.45)
+	tw.tween_property(_morning_panel, "modulate:a", 1.0, 0.4)
+	tw.chain().tween_callback(func() -> void: _morning_panel.remove_meta("sliding"))
+	_play_ui("open")
+
+
+func morning_summary_visible() -> bool:
+	return _morning_panel.visible
+
+
+func _fade_out(p: Control, by: Vector2) -> void:
+	p.set_meta("sliding", true)
+	if _morning_tween and _morning_tween.is_valid():
+		_morning_tween.kill()
+	var tw := p.create_tween().set_parallel()
+	_morning_tween = tw
+	tw.tween_property(p, "position", p.position + by, 0.35)
+	tw.tween_property(p, "modulate:a", 0.0, 0.35)
+	tw.chain().tween_callback(func() -> void:
+		p.visible = false
+		p.remove_meta("sliding"))
 
 
 # --- Dialogue ---------------------------------------------------------------
 
 func _build_dialogue() -> void:
-	_dialogue_panel = _make_panel()
+	_dialogue_panel = Control.new()
+	_dialogue_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dialogue_panel.anchor_left = 0.5
 	_dialogue_panel.anchor_right = 0.5
 	_dialogue_panel.anchor_top = 1.0
 	_dialogue_panel.anchor_bottom = 1.0
-	_dialogue_panel.offset_left = -450
-	_dialogue_panel.offset_right = 450
-	_dialogue_panel.offset_top = -260
-	_dialogue_panel.offset_bottom = -70
+	_dialogue_panel.offset_left = -440
+	_dialogue_panel.offset_right = 440
+	_dialogue_panel.offset_top = -200
+	_dialogue_panel.offset_bottom = -44
+	_dialogue_box = HudStyle.panel(HudStyle.PANEL_SOLID, 18, 3, 18)
+	_dialogue_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dialogue_box.add_theme_stylebox_override("panel", _dialogue_style())
+	_dialogue_panel.add_child(_dialogue_box)
 	var box := VBoxContainer.new()
-	_dialogue_panel.add_child(box)
-	_dialogue_speaker = _make_label("", 24)
-	_dialogue_speaker.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
-	box.add_child(_dialogue_speaker)
-	_dialogue_text = _make_label("", 22)
+	_dialogue_box.add_child(box)
+	_dialogue_text = HudStyle.label("", 22)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dialogue_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_dialogue_text.add_theme_constant_override("line_spacing", 4)
 	box.add_child(_dialogue_text)
-	var hint := _make_label("E to continue", 16)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(hint)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_theme_constant_override("separation", 8)
+	box.add_child(foot)
+	_dialogue_next = HudIcon.make("next", 20)
+	foot.add_child(_dialogue_next)
+	# Name plate over the top-left corner.
+	_dialogue_plate = HudStyle.panel(HudStyle.BRASS, 10, 0, 5)
+	_dialogue_plate.position = Vector2(26, -20)
+	_dialogue_panel.add_child(_dialogue_plate)
+	_dialogue_speaker = HudStyle.label("", 20, true, Color(0.2, 0.12, 0.05))
+	_dialogue_speaker.add_theme_constant_override("outline_size", 0)
+	_dialogue_plate.add_child(_dialogue_speaker)
 	_dialogue_panel.visible = false
 	add_child(_dialogue_panel)
+
+
+func _dialogue_style() -> StyleBoxFlat:
+	var sb := HudStyle.panel_style(HudStyle.PANEL_SOLID, 18, 3, 18)
+	sb.content_margin_top = 26
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	return sb
 
 
 func _on_dialogue(speaker: String, lines: Array) -> void:
 	_dialogue_lines = lines.duplicate()
 	_dialogue_speaker.text = speaker
+	_dialogue_plate.visible = speaker != ""
+	_dialogue_plate.reset_size()
 	_dialogue_panel.visible = true
 	_archive_panel.visible = false
 	Events.ui_open = true
+	_play_ui("open")
 	_next_line()
 
 
 func _next_line() -> void:
 	if _dialogue_lines.is_empty():
 		_dialogue_panel.visible = false
+		_typing = false
 		Events.ui_open = false
 		return
 	_dialogue_text.text = str(_dialogue_lines.pop_front())
+	_dialogue_text.visible_characters = 0
+	_typing = not _headless
+	if not _typing:
+		_finish_typing()
+
+
+func _finish_typing() -> void:
+	_typing = false
+	_dialogue_text.visible_characters = -1
+
+
+func _update_dialogue(delta: float) -> void:
+	if not _dialogue_panel.visible:
+		return
+	if _typing:
+		_dialogue_text.visible_characters += maxi(1, int(TYPE_SPEED * delta + 0.5))
+		if _dialogue_text.visible_characters >= _dialogue_text.get_total_character_count():
+			_finish_typing()
+	_dialogue_next.visible = not _typing
+	_dialogue_next.position.y = sin(Time.get_ticks_msec() / 180.0) * 3.0
 
 
 func is_dialogue_open() -> bool:
@@ -210,8 +583,13 @@ func _build_archive() -> void:
 	_archive_panel.offset_bottom = -80
 	_archive_text = RichTextLabel.new()
 	_archive_text.bbcode_enabled = true
-	_archive_text.add_theme_font_size_override("normal_font_size", 20)
-	_archive_text.add_theme_font_size_override("bold_font_size", 26)
+	_archive_text.add_theme_font_override("normal_font", HudStyle.body_font())
+	_archive_text.add_theme_font_override("bold_font", HudStyle.heading_font())
+	_archive_text.add_theme_font_override("italics_font", HudStyle.body_font())
+	_archive_text.add_theme_font_size_override("normal_font_size", 19)
+	_archive_text.add_theme_font_size_override("bold_font_size", 24)
+	_archive_text.add_theme_font_size_override("italics_font_size", 19)
+	_archive_text.add_theme_color_override("default_color", HudStyle.CREAM)
 	_archive_panel.add_child(_archive_text)
 	_archive_panel.visible = false
 	add_child(_archive_panel)
@@ -229,6 +607,7 @@ func _toggle_archive() -> void:
 
 func _archive_bbcode() -> String:
 	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered, %d helped home" % [Archive.species_seen().size(), SpeciesDB.all_ids().size(), Progress.released_count()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n"
+	t += "[color=#ffd36b]Goal:[/color] %s\n" % Goals.current(get_tree())
 	t += "Seas: "
 	for sea_id in IslandsDB.SEA_ORDER:
 		var sea: Dictionary = UpgradesDB.SEAS[sea_id]
@@ -341,16 +720,14 @@ func _close_map() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-# --- Supplies and reputation ------------------------------------------------
+# --- Workshop (Nell's workbench) ---------------------------------------------
 
 func _build_counters() -> void:
-	_counters_label = _make_label("", 20)
-	_counters_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
-	_counters_label.position = Vector2(20, 52)
+	# Kept for older code that reads it; the chips at the top right replace it.
+	_counters_label = _make_label("", 18)
+	_counters_label.visible = false
 	add_child(_counters_label)
 
-
-# --- Workshop (Nell's workbench) ---------------------------------------------
 
 func _build_workshop() -> void:
 	_workshop_panel = _make_panel()
@@ -437,8 +814,8 @@ const OPTION_TITLES := {"food": "Food crate: what goes in the bowl?", "nook": "N
 func _build_options() -> void:
 	_options_panel = _make_panel()
 	_options_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_options_panel.offset_left = 330
-	_options_panel.offset_right = -330
+	_options_panel.anchor_left = 0.5
+	_options_panel.anchor_right = 0.5
 	_options_panel.offset_top = 90
 	_options_panel.offset_bottom = -90
 	var scroll := ScrollContainer.new()
@@ -452,6 +829,15 @@ func _build_options() -> void:
 
 
 func open_options(enclosure: Node, setting: String) -> void:
+	# Fit the window: two columns of options when there's room, else one.
+	var vp := get_viewport().get_visible_rect().size
+	var width := minf(880.0, vp.x - 120.0)
+	_options_panel.offset_left = -width * 0.5
+	_options_panel.offset_right = width * 0.5
+	_options_panel.offset_top = 70 if vp.y < 800 else 90
+	_options_panel.offset_bottom = -_options_panel.offset_top
+	var columns := 2 if width >= 700 else 1
+	var button_width := (width - 40 - 10 * (columns - 1)) / columns - 4
 	for child in _options_list.get_children():
 		child.queue_free()
 	var title := _make_label(OPTION_TITLES.get(setting, setting), 24)
@@ -467,18 +853,18 @@ func open_options(enclosure: Node, setting: String) -> void:
 			hint = "Your field note: " + SpeciesDB.need(patient.species_id, need_id).clue
 		var h := _make_label(hint, 17)
 		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		h.custom_minimum_size = Vector2(800, 0)
+		h.custom_minimum_size = Vector2(width - 50, 0)
 		h.modulate = Color(1, 1, 1, 0.8)
 		_options_list.add_child(h)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = columns
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
 	_options_list.add_child(grid)
 	for value in enclosure.OPTIONS[setting]:
 		var b := Button.new()
 		b.text = enclosure.LABELS[value]
-		b.custom_minimum_size = Vector2(390, 0)
+		b.custom_minimum_size = Vector2(button_width, 0)
 		b.add_theme_font_size_override("font_size", 19)
 		if enclosure.settings[setting] == value:
 			b.text = "> " + b.text + " (now)"
@@ -518,21 +904,10 @@ func _on_ending() -> void:
 # --- Helpers ----------------------------------------------------------------
 
 func _make_label(text: String, size: int) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 5)
-	return l
+	return HudStyle.label(text, size, size >= 22)
 
 
 func _make_panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.08, 0.05, 0.96)
-	sb.border_color = Color(0.85, 0.65, 0.25)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(18)
-	p.add_theme_stylebox_override("panel", sb)
+	var p := HudStyle.panel(HudStyle.PANEL_SOLID, 16, 3, 18)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	return p
