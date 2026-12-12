@@ -1,10 +1,12 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/ship/pelicarn_ship.gd" id="1_ship"]
 [ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="2_npc"]
 [ext_resource type="Script" path="res://scripts/npc/archivist.gd" id="3_archivist"]
 [ext_resource type="PackedScene" path="res://scenes/ship/enclosure.tscn" id="4_enclosure"]
 [ext_resource type="Script" path="res://scripts/interaction/station.gd" id="5_station"]
+[ext_resource type="Script" path="res://scripts/npc/crew.gd" id="6_crew"]
+[ext_resource type="PackedScene" path="res://scenes/world/job_point.tscn" id="7_point"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_wood"]
 albedo_color = Color(0.5, 0.32, 0.18, 1)
@@ -42,7 +44,7 @@ emission = Color(1, 0.7, 0.3, 1)
 emission_energy_multiplier = 2.0
 
 [sub_resource type="BoxShape3D" id="Shape_aboard"]
-size = Vector3(17, 6, 64)
+size = Vector3(17, 6, 80)
 
 [sub_resource type="BoxShape3D" id="Shape_station"]
 size = Vector3(0.9, 1, 0.9)
@@ -108,38 +110,38 @@ radius = 0.35
 material = SubResource("Mat_lamp")
 
 [node name="Deck" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.5, 16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.5, 24)
 use_collision = true
-size = Vector3(16, 1, 48)
+size = Vector3(16, 1, 64)
 material = SubResource("Mat_deck")
 
 [node name="RailL" type="CSGBox3D" parent="Deck"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.85, 1.1, 0)
 use_collision = true
-size = Vector3(0.3, 1.2, 48)
+size = Vector3(0.3, 1.2, 64)
 material = SubResource("Mat_brass")
 
 [node name="RailR" type="CSGBox3D" parent="Deck"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.85, 1.1, 0)
 use_collision = true
-size = Vector3(0.3, 1.2, 48)
+size = Vector3(0.3, 1.2, 64)
 material = SubResource("Mat_brass")
 
 [node name="RailBack" type="CSGBox3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 23.85)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 31.85)
 use_collision = true
 size = Vector3(16, 1.2, 0.3)
 material = SubResource("Mat_brass")
 
 [node name="Mast" type="CSGCylinder3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, -12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, -20)
 use_collision = true
 radius = 0.4
 height = 18.0
 material = SubResource("Mat_wood")
 
 [node name="Hull" type="CSGSphere3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 2.6, 0, 3.4, 12)
+transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 3.2, 0, 3.4, 20)
 radius = 10.0
 radial_segments = 24
 rings = 12
@@ -166,7 +168,7 @@ size = Vector3(10, 0.3, 14)
 material = SubResource("Mat_sail")
 
 [node name="Aboard" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 18)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Aboard"]
 shape = SubResource("Shape_aboard")
@@ -228,3 +230,113 @@ inner_radius = 0.45
 outer_radius = 0.6
 sides = 16
 material = SubResource("Mat_brass")
+[node name="Workshop" type="CSGCombiner3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 8, 46)
+use_collision = true
+
+[node name="Outer" type="CSGBox3D" parent="Workshop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+size = Vector3(7, 4, 7)
+material = SubResource("Mat_wood")
+
+[node name="Inner" type="CSGBox3D" parent="Workshop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, -0.5)
+operation = 2
+size = Vector3(6.4, 3.7, 6.8)
+material = SubResource("Mat_deck")
+
+[node name="Nell" parent="." instance=ExtResource("2_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 8, 48)
+script = ExtResource("6_crew")
+npc_id = "nell"
+display_name = "Nell, engineer"
+lines = Array[String](["Pelicarn's a fine old bird. Keep her happy and she'll take us anywhere."])
+coat_color = Color(0.25, 0.3, 0.35, 1)
+hat_color = Color(0.85, 0.65, 0.25, 1)
+
+[node name="Workbench" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 8, 46.5)
+script = ExtResource("5_station")
+kind = "workbench"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Workbench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0.5, 0)
+shape = SubResource("Shape_station")
+
+[node name="Bench" type="CSGBox3D" parent="Workbench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+size = Vector3(0.9, 1, 1.8)
+material = SubResource("Mat_brass")
+
+[node name="Sign" type="Label3D" parent="Workshop"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 3.4, -3.6)
+pixel_size = 0.012
+font_size = 72
+outline_size = 14
+modulate = Color(1, 0.85, 0.5, 1)
+text = "Workshop"
+
+[node name="Galley" type="CSGCombiner3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 8, 46)
+use_collision = true
+
+[node name="Outer" type="CSGBox3D" parent="Galley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+size = Vector3(7, 4, 7)
+material = SubResource("Mat_canvas")
+
+[node name="Inner" type="CSGBox3D" parent="Galley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, -0.5)
+operation = 2
+size = Vector3(6.4, 3.7, 6.8)
+material = SubResource("Mat_deck")
+
+[node name="Bo" parent="Galley" instance=ExtResource("2_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 2)
+script = ExtResource("6_crew")
+npc_id = "bo"
+display_name = "Bo, cook"
+lines = Array[String](["Something smells good? That'll be the stew."])
+coat_color = Color(0.9, 0.9, 0.85, 1)
+hat_color = Color(0.95, 0.95, 0.95, 1)
+
+[node name="Sign" type="Label3D" parent="Galley"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 3.4, -3.6)
+pixel_size = 0.012
+font_size = 72
+outline_size = 14
+modulate = Color(1, 0.85, 0.5, 1)
+text = "Galley"
+
+[node name="Stove" type="CSGBox3D" parent="Galley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.6, 2)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("Mat_wood")
+
+[node name="CrowsNest" type="CSGCylinder3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 22, 4)
+radius = 1.3
+height = 1.2
+material = SubResource("Mat_brass")
+
+[node name="FogLantern" type="CSGSphere3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 14, -20.6)
+radius = 0.8
+material = SubResource("Mat_lamp")
+
+[node name="Light" type="OmniLight3D" parent="FogLantern"]
+light_color = Color(1, 0.85, 0.5, 1)
+light_energy = 3.0
+omni_range = 25.0
+
+[node name="JobPoints" type="Node3D" parent="."]
+
+[node name="MastFitting" parent="JobPoints" instance=ExtResource("7_point")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 8, 4)
+
+[node name="RailFitting" parent="JobPoints" instance=ExtResource("7_point")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 8, 20)
+
+[node name="HeadRoomFitting" parent="JobPoints" instance=ExtResource("7_point")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 8, -18)

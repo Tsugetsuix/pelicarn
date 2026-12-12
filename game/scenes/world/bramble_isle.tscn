@@ -1,9 +1,10 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="1_npc"]
 [ext_resource type="PackedScene" path="res://scenes/world/clue_spot.tscn" id="2_clue"]
 [ext_resource type="Script" path="res://scripts/world/creature_spawner.gd" id="3_spawner"]
 [ext_resource type="PackedScene" path="res://scenes/props/injured_hedgehog.tscn" id="4_hedgehog"]
+[ext_resource type="PackedScene" path="res://scenes/world/gather_spot.tscn" id="5_gather"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
 albedo_color = Color(0.9, 0.8, 0.55, 1)
@@ -330,10 +331,18 @@ material = SubResource("Mat_hive")
 
 [node name="Tobias" parent="." instance=ExtResource("1_npc")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 19, 1.5, 28)
+npc_id = "tobias"
 display_name = "Tobias, beekeeper"
 lines = Array[String](["Evening, sky-sailors! Or is it morning? I keep bees, I lose track.", "Found one of our hedgehogs, have you? Shy little things. You'll hardly see one in daylight.", "Come nightfall, though, my garden's full of their snuffling and grunting.", "They're after the beetles and worms, not my honey, thank goodness. That old rotten log is their favourite larder."])
 coat_color = Color(0.55, 0.45, 0.2, 1)
 hat_color = Color(0.25, 0.4, 0.2, 1)
+
+[node name="Honey" parent="." instance=ExtResource("5_gather")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 1.5, 24.5)
+spot_id = "honey"
+label = "Take the honey Tobias left out"
+title = "Honey for the crew"
+look = "honey"
 
 [node name="Clues" type="Node3D" parent="."]
 

@@ -1,6 +1,8 @@
 extends StaticBody3D
 ## A person you can talk to with E. Override get_lines() for smarter talk.
 
+## Short id other systems use to refer to this person (e.g. "maren").
+@export var npc_id: String = ""
 @export var display_name: String = "Someone"
 @export_multiline var lines: Array[String] = []
 @export var coat_color: Color = Color(0.3, 0.4, 0.6)
@@ -40,6 +42,13 @@ func usable_while_carrying() -> bool:
 
 
 func interact(player: Node3D) -> void:
+	# Someone's errand comes first: hand over what a crewmate asked for.
+	var crew_id := Progress.fetch_job_from(npc_id) if npc_id != "" else ""
+	if crew_id != "":
+		Progress.job(crew_id).state = "ready"
+		Progress.changed.emit()
+		Events.say(display_name, UpgradesDB.JOBS[crew_id].handover)
+		return
 	Events.say(display_name, get_lines(player))
 
 

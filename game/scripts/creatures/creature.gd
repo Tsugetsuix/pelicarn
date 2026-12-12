@@ -154,6 +154,7 @@ func _release(player: Node3D) -> void:
 	set_process(false)
 	Archive.add_rescue(species_id)
 	Events.notify("The %s is free! Rescue complete." % species_short_name())
+	Progress.on_release(species_id)
 	$Basket.visible = false
 	mood_label.visible = false
 	body_visual.rotation = Vector3.ZERO
@@ -230,7 +231,7 @@ func _on_day_started(_day: int) -> void:
 				Events.notify("New archive entry: " + SpeciesDB.need(species_id, need_id).archive)
 		if state == State.IN_CARE and recovery >= 100.0:
 			state = State.READY
-			Events.notify("The %s is testing its wing. It looks ready to go home!" % species_short_name())
+			Events.notify("The %s is up and about again. It looks ready to go home!" % species_short_name())
 	else:
 		days_unfed += 1
 		if days_unfed >= DAYS_WITHOUT_FOOD_LIMIT:

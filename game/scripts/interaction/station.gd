@@ -10,7 +10,7 @@ extends StaticBody3D
 @export var enclosure: Node3D
 
 
-const NAMES := {"food": "Feeding bowl", "food_type": "Food crate", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock", "helm": "Helm"}
+const NAMES := {"food": "Feeding bowl", "food_type": "Food crate", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock", "helm": "Helm", "workbench": "Workbench"}
 
 
 func _ready() -> void:
@@ -32,6 +32,8 @@ func get_prompt() -> String:
 		return "E: Sleep until morning"
 	if kind == "helm":
 		return "E: Take the helm (world map)"
+	if kind == "workbench":
+		return "E: Plan ship upgrades"
 	return enclosure.station_prompt(kind) if enclosure else ""
 
 
@@ -42,6 +44,8 @@ func can_interact(_player: Node3D) -> bool:
 func interact(_player: Node3D) -> void:
 	if kind == "helm":
 		Events.map_requested.emit()
+	elif kind == "workbench":
+		Events.workshop_requested.emit()
 	elif kind == "sleep":
 		GameClock.skip_to_hour(7.0)
 		Events.notify("You sleep in the hammock and wake up rested. " + GameClock.describe())
