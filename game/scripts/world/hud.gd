@@ -10,6 +10,7 @@ const MAX_MESSAGES := 4
 @onready var prompt_label: Label = $Prompt
 @onready var location_label: Label = $Location
 
+@onready var _full_controls: String = $Controls.text
 var _messages: VBoxContainer
 var _dialogue_panel: PanelContainer
 var _dialogue_speaker: Label
@@ -55,6 +56,9 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	clock_label.text = GameClock.describe() + ("  (night)" if GameClock.is_night() else "")
+	var show_world := not (_map_panel.visible or _archive_panel.visible or _workshop_panel.visible)
+	for widget in [clock_label, _counters_label, _goal_label, location_label, _messages, $Controls]:
+		widget.visible = show_world
 	prompt_label.visible = not Events.ui_open
 	_goal_label.text = "Goal: " + Goals.current(get_tree())
 	_counters_label.text = "Supplies: %d    Reputation: %d" % [Progress.supplies, Progress.reputation]
@@ -88,6 +92,15 @@ func _input(event: InputEvent) -> void:
 
 # --- Goal -------------------------------------------------------------------
 
+func _fit_goal() -> void:
+	var compact := get_viewport().get_visible_rect().size.x < 1220
+	$Controls.text = "WASD move   E interact   Tab archive   V camera   Shift sprint   Space jump   Esc mouse" if compact else _full_controls
+	_goal_label.add_theme_font_size_override("font_size", 18 if compact else 22)
+	var half_width := clampf(get_viewport().get_visible_rect().size.x * 0.5 - 290, 145, 420)
+	_goal_label.offset_left = -half_width
+	_goal_label.offset_right = half_width
+
+
 func _build_goal() -> void:
 	_goal_label = _make_label("", 22)
 	_goal_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
@@ -95,8 +108,8 @@ func _build_goal() -> void:
 	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_goal_label.anchor_left = 0.5
 	_goal_label.anchor_right = 0.5
-	_goal_label.offset_left = -420
-	_goal_label.offset_right = 420
+	_fit_goal()
+	get_viewport().size_changed.connect(_fit_goal)
 	_goal_label.offset_top = 14
 	add_child(_goal_label)
 
@@ -196,10 +209,13 @@ func _toggle_archive() -> void:
 	Events.ui_open = _archive_panel.visible
 	if _archive_panel.visible:
 		_archive_text.text = _archive_bbcode()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _archive_bbcode() -> String:
-	var t := "[b]Pelicarn Archive[/b]\n[color=#bbbbbb]Tab or Esc to close[/color]\n\n"
+	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered" % [Archive.species_seen().size(), SpeciesDB.SPECIES.size()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n\n"
 	var seen := Archive.species_seen()
 	if seen.is_empty():
 		return t + "No species registered yet. Bring a rescued creature to the archivist."
@@ -232,7 +248,11 @@ func _build_map() -> void:
 	_map_panel.offset_bottom = 230
 	_map_list = VBoxContainer.new()
 	_map_list.add_theme_constant_override("separation", 12)
-	_map_panel.add_child(_map_list)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_map_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_panel.add_child(scroll)
+	scroll.add_child(_map_list)
 	_map_panel.visible = false
 	add_child(_map_panel)
 
@@ -243,7 +263,8 @@ func _open_map() -> void:
 		return
 	for child in _map_list.get_children():
 		child.queue_free()
-	var title := _make_label("World map", 26)
+	_map_list.get_parent().scroll_vertical = 0
+	var title := _make_label("World map   ·   Scroll for more destinations", 23)
 	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 	_map_list.add_child(title)
 	var lookout := Progress.is_built("crows_nest")
@@ -300,8 +321,8 @@ func _build_counters() -> void:
 func _build_workshop() -> void:
 	_workshop_panel = _make_panel()
 	_workshop_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_workshop_panel.offset_left = 260
-	_workshop_panel.offset_right = -260
+	_workshop_panel.anchor_left = 0.1
+	_workshop_panel.anchor_right = 0.9
 	_workshop_panel.offset_top = 70
 	_workshop_panel.offset_bottom = -70
 	var scroll := ScrollContainer.new()
@@ -358,10 +379,10 @@ func _fill_workshop() -> void:
 		_workshop_list.add_child(row)
 		var d := _make_label(u.text, 16)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size = Vector2(900, 0)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		d.modulate = Color(1, 1, 1, 0.75)
 		_workshop_list.add_child(d)
-	var hint := _make_label("Earn supplies from releases, crew jobs, driftwood and honey. Esc to close.", 16)
+	var hint := _make_label("Earn supplies from releases, crew jobs and daily gathering. Esc to close.", 16)
 	hint.modulate = Color(1, 1, 1, 0.6)
 	_workshop_list.add_child(hint)
 
@@ -380,7 +401,7 @@ func _make_label(text: String, size: int) -> Label:
 func _make_panel() -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.08, 0.05, 0.88)
+	sb.bg_color = Color(0.12, 0.08, 0.05, 0.96)
 	sb.border_color = Color(0.85, 0.65, 0.25)
 	sb.set_border_width_all(3)
 	sb.set_corner_radius_all(10)

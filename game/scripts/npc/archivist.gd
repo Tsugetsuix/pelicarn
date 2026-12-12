@@ -7,14 +7,14 @@ func get_lines(player: Node3D) -> Array:
 	if c:
 		return _register(c)
 
+	var rounds: Array = []
 	for creature in get_tree().get_nodes_in_group("creature"):
 		if creature.state == Creature.State.READY:
-			return ["Look at it flap! That wing has healed.",
-				"Carry it back to where you found it and let it go."]
-
-	for creature in get_tree().get_nodes_in_group("creature"):
-		if creature.state == Creature.State.IN_CARE:
-			return _advice(creature)
+			rounds.append("The %s is ready to go home. Carry it back to where you found it." % creature.species_short_name())
+		elif creature.state == Creature.State.IN_CARE:
+			rounds.append_array(_advice(creature))
+	if not rounds.is_empty():
+		return rounds
 
 	return ["Nothing to look up right now.",
 		"If you want to read the archive yourself, press Tab."]
@@ -55,16 +55,25 @@ func _advice(c: Node3D) -> Array:
 	var out: Array = ["The %s is at %d%% recovery." % [c.species_short_name(), int(c.recovery)]]
 	if not c.fed_today:
 		out.append("Don't forget to feed it today.")
-	var untried: Array = []
+	var met: Array = c.needs_met()
+	var known_tip := ""
+	var field_note := ""
 	for need_id in SpeciesDB.need_ids(id):
-		if Archive.has_note(id, need_id) and not c.needs_met().has(need_id):
-			untried.append(SpeciesDB.need(id, need_id).clue)
-	if not untried.is_empty():
-		out.append("Your field notes say: " + untried[0])
+		if need_id in met:
+			continue
+		var need := SpeciesDB.need(id, need_id)
+		if known_tip.is_empty() and Archive.knows(id, need_id):
+			known_tip = need.archive
+		elif field_note.is_empty() and Archive.has_note(id, need_id):
+			field_note = need.clue
+	if not known_tip.is_empty():
+		out.append("From the archive: " + known_tip)
+	if not field_note.is_empty():
+		out.append("Your field notes say: " + field_note)
 		out.append("Try putting that into practice in the enclosure.")
 	if not Archive.unknown_needs(id).is_empty():
 		out.append("We still don't know everything it needs. The island might show you more, maybe at a different time of day.")
-	elif untried.is_empty() and c.needs_met().size() >= SpeciesDB.need_ids(id).size():
+	elif met.size() >= SpeciesDB.need_ids(id).size():
 		out.append("It looks very content. Well done.")
 	return out
 

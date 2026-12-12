@@ -1,5 +1,7 @@
 [gd_scene load_steps=23 format=3]
 
+[ext_resource type="Script" path="res://scripts/world/expedition_island.gd" id="13_expedition"]
+[ext_resource type="PackedScene" path="res://scenes/world/shell_cay.tscn" id="12_reef"]
 [ext_resource type="Script" path="res://scripts/world/day_night.gd" id="1_daynight"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/world/hud.gd" id="3_hud"]
@@ -244,6 +246,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 1.5, 33)
 [node name="BrambleIsle" parent="." instance=ExtResource("10_bramble")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -600)
 
+[node name="ShellCay" parent="." instance=ExtResource("12_reef")]
+position = Vector3(520, 0, -300)
+
+[node name="Redrock" type="Node3D" parent="."]
+position = Vector3(600, 0, 300)
+script = ExtResource("13_expedition")
+island_id = "redrock"
+
+[node name="Frostbell" type="Node3D" parent="."]
+position = Vector3(-540, 0, -300)
+script = ExtResource("13_expedition")
+island_id = "frostbell"
+
 [node name="Anchors" type="Node3D" parent="."]
 
 [node name="PuffinIsle" type="Marker3D" parent="Anchors"]
@@ -261,6 +276,30 @@ island_id = "bramble_isle"
 island_name = "Bramble Isle"
 sea_id = "greenmantle"
 description = "A small wooded island with a pond. Tobias the beekeeper lives here. The archive has one sighting of a hedgehog."
+
+[node name="ShellCay" type="Marker3D" parent="Anchors"]
+position = Vector3(520, 0, -220)
+script = ExtResource("9_anchor")
+island_id = "shell_cay"
+island_name = "Shell Cay"
+sea_id = "sunspill"
+description = "Sunspill Sea. Meet Lio by the palms and search both shores for injured wildlife."
+
+[node name="Redrock" type="Marker3D" parent="Anchors"]
+position = Vector3(600, 0, 380)
+script = ExtResource("9_anchor")
+island_id = "redrock"
+island_name = "Redrock Basin"
+sea_id = "sunspill"
+description = "Sunspill Sea. Search the cactus flats, the spring and the red arch with Pia."
+
+[node name="Frostbell" type="Marker3D" parent="Anchors"]
+position = Vector3(-540, 0, -220)
+script = ExtResource("9_anchor")
+island_id = "frostbell"
+island_name = "Frostbell Ridge"
+sea_id = "frostcrown"
+description = "Frostcrown Sea. Ask Orin about the whistles in the rocks before the sun dips."
 
 [node name="Pelicarn" parent="." instance=ExtResource("4_ship")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)

@@ -41,3 +41,19 @@ Releasing a creature earns reputation and a thank-you gift of supplies. You also
 ## Bramble Isle
 
 Bramble Isle lies beyond the Mistbank, so you need the fog lantern first (4 supplies, reputation 2). Then use the helm (ship's wheel) on the deck to open the world map and fly to Bramble Isle. A hedgehog needs help there, but the archive knows almost nothing about it, not even its food. Talk to Tobias the beekeeper and look around, also at night. The food crate next to each enclosure switches what goes in the bowl.
+
+## Shell Cay in the Sunspill Sea
+
+Reach 6 reputation and spend 8 supplies at Nell's workbench to build the steam boiler. Pick Shell Cay at the helm. Two animals can need help at once. Build the second enclosure to care for both together, or finish one rescue before taking in the other.
+
+Talk to Lio near the landing. Follow snagged feathers towards the jetty for the brown pelican and broken shells along the opposite shore for the hermit crab. Look for clues around the lagoon at dusk and beside the palms after 20:00. Spare jetty boards give you two supplies each day.
+
+Use the food crate and nook to try the new care options. Press Tab and scroll to review your field notes. Carry each recovered animal back to its own rescue spot to release it.
+
+## Redrock Basin and Frostbell Ridge
+
+The steam boiler also opens Redrock Basin. Scroll down at the helm to find it. Ask Pia at the landing about the fennec fox, desert tortoise and burrowing owl. Three trails lead away from the landing. Try visiting the arch at noon, the spring late in the afternoon and the cactus flats after dark.
+
+At 10 reputation, spend 10 supplies on brass hull plating at Nell's workbench. Fly through the Ice Gate to Frostbell Ridge in the Frostcrown Sea. Orin can point you towards the alpine marmot, alpine chough and rare whistling cragling. Search the orange rocks before and after 16:00.
+
+Both guides have a timber supply nearby that you can collect once a day. Each island has three patients and the ship holds two. You can leave a wild animal where you found it until an enclosure is free.

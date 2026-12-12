@@ -30,6 +30,6 @@ func locked_reason() -> String:
 ## (shown on the map once the crow's nest is built).
 func has_injured_creature() -> bool:
 	for c in get_tree().get_nodes_in_group("creature"):
-		if c.state == Creature.State.WILD and c.global_position.distance_to(global_position) < 150.0:
+		if c.state == Creature.State.WILD and not c.registered and c.carrier == null and c.global_position.distance_to(global_position) < 150.0:
 			return true
 	return false

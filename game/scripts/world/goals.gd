@@ -46,9 +46,18 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 	if c.state == Creature.State.WILD:
 		if c.carrier != null and not c.registered:
 			return [2, "Carry the %s up Pelicarn's beak to Archivist Wren in the head room." % name]
+		var pens := c.get_tree().get_nodes_in_group("enclosure")
+		if not pens.any(func(pen): return pen.patient() == null):
+			if c.carrier:
+				return [2, "All enclosures are occupied. Put the basket down and free a space or build another enclosure."]
+			return [99, ""]
 		if c.registered:
 			return [2, "Put the %s down inside a free enclosure on the deck (E)." % name]
 		if on_this_island:
+			if island in ["redrock", "frostbell"]:
+				return [4, "Find the %s on %s. Follow the tracks from the landing or speak to the guide (E)." % [name, island_name]]
+			if island == "shell_cay":
+				return [4, "Look for the %s on Shell Cay. Inspect the signs near the landing or ask Lio (E)." % name]
 			return [4, "Find the injured %s on %s and pick it up (E)." % [name, island_name]]
 		var anchor: Node = ship.find_anchor(island) if ship else null
 		if anchor and not anchor.is_reachable():

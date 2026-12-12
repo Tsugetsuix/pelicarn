@@ -1,11 +1,14 @@
 extends SceneTree
-# Headless test of one full rescue. Run from the repo root:
+# Headless playtest across all five islands with a dedicated save. Run from the repo root:
 #   godot --headless --path game --script res://tests/smoke_full_rescue.gd
 var scene; var player; var ship; var hud
 var Ev; var Ar; var Clock
 
 func _initialize():
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://pelicarn_save.json"))
+	var saves = root.get_node("SaveGame")
+	saves.save_path = "user://rescue_test_%d.json" % OS.get_process_id()
+	if saves.has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
 	scene = load("res://scenes/world/test_island.tscn").instantiate()
 	root.add_child(scene)
 	current_scene = scene
@@ -280,4 +283,230 @@ func run():
 	await frames(3)
 	print("   progress restored=", Pr2.built == built_before and Pr2.supplies == supplies_before, " encB active=", ship.get_node("EnclosureB") in get_nodes_in_group("enclosure"))
 	print("   goal: ", goal())
-	quit()
+	await check_shell_cay()
+
+
+var failures := 0
+
+
+func check(ok, label):
+	print("PASS " if ok else "FAIL ", label)
+	if not ok:
+		failures += 1
+
+
+func check_shell_cay():
+	await frames(12)
+	var progress = root.get_node("Progress")
+	var save_game = root.get_node("SaveGame")
+	var island = scene.get_node("ShellCay")
+	var target = ship.find_anchor("shell_cay")
+	check(ship.current_anchor.island_id == "bramble_isle" and Ar.data.hedgehog.rescues == 1, "Bramble Isle save")
+	ship.travel_to(target)
+	check(not ship.traveling and not target.is_reachable(), "boiler gate")
+	progress.reputation = 6
+	progress.supplies = 8
+	check(progress.build("steam_boiler") and progress.supplies == 0, "boiler purchase")
+	await goto(ship.global_position + Vector3(0, 8.2, 20), 0)
+	hud._open_map()
+	await frames(3)
+	Engine.time_scale = 8
+	for button in hud._map_list.find_children("*", "Button", true, false):
+		if button.text.begins_with("Fly to Shell"):
+			button.pressed.emit()
+	check(ship.traveling, "map departure")
+	if not ship.traveling:
+		quit(1)
+		return
+	await ship.voyage_finished
+	Engine.time_scale = 1
+	await frames(20)
+	check(ship.is_aboard(player) and ship.current_anchor == target, "arrival")
+	player.global_position = island.global_position + Vector3(0, -18, 0)
+	for tick in 45:
+		await physics_frame
+	check(ship.is_aboard(player) and player.is_on_floor(), "fall recovery at current island")
+	await goto(ship.global_position + Vector3(0, 8.2, -17), 0)
+	player.camera_pivot.global_rotation = Vector3.ZERO
+	Input.action_press("move_forward")
+	for tick in 380:
+		await physics_frame
+		if player.global_position.z < island.global_position.z + 36:
+			break
+	Input.action_release("move_forward")
+	check(player.global_position.distance_to(island.global_position + Vector3(0, 1.5, 36)) < 1.0, "walk down the beak to Shell Cay")
+	for side in ["Crab", "Pelican"]:
+		var route = island.get_node(side).get_child(-1)
+		for sign_node in [route.first, route.second]:
+			await goto(sign_node.global_position + Vector3(0, 0.2, 1.1), 0)
+			check(player._focused == sign_node, sign_node.title)
+			await press("interact")
+			await close_dialogue()
+	var salvage = island.get_node("Salvage")
+	salvage.interact(player)
+	salvage.interact(player)
+	check(progress.supplies == 2, "one gather")
+	for child in ["Lio", "Pelican_shelter", "Pelican_bath", "Crab_shelter", "Crab_bath", "Pelican_bedtime", "Crab_bedtime"]:
+		var spot = island.get_node(child)
+		if child.ends_with("bedtime"):
+			check(not spot.is_active(), "hidden in daylight")
+			Clock.skip_to_hour(19 if child == "Pelican_bedtime" else 21)
+		await goto(spot.global_position + Vector3(0, 0.2, 1.1), 0)
+		check(player._focused == spot, child)
+		await press("interact")
+		await close_dialogue()
+	var ids = ["brown_pelican", "hermit_crab"]
+	for i in 2:
+		var c = creature(ids[i])
+		var trail = island.get_node("Pelican" if i == 0 else "Crab").get_child(-1)
+		check(trail.visible and trail.patient == c, "rescue trail")
+		await goto(c.global_position + Vector3(0, 0.3, 1.2), 0)
+		await press("interact")
+		check(player.carried == c, "pickup")
+		await goto(ship.get_node("Archivist").global_position + Vector3(-1.8, 0.2, 0), -PI / 2)
+		await press("interact")
+		await close_dialogue()
+		check(c.registered and Ar.has_note(ids[i], "bath"), "intake and research")
+		if i == 1:
+			await goto(ship.get_node("EnclosureA").global_position + Vector3(2, 0.2, 1.1), 0)
+			await press("interact")
+			check(c.enclosure == null, "occupied pen protected")
+			await press("interact")
+		var pen = ship.get_node("EnclosureA" if i == 0 else "EnclosureB")
+		await goto(pen.global_position + Vector3(0, 0.2, 1.1), 0)
+		await press("interact")
+		check(c.enclosure == pen, "drop")
+		for setting in ["food", "nook", "basin", "lamp"]:
+			var need_id = SpeciesDB.need_for_setting(ids[i], setting)
+			var desired = SpeciesDB.need(ids[i], need_id).value
+			for turn in pen.OPTIONS[setting].size():
+				if pen.settings[setting] == desired:
+					break
+				pen.use_station("food_type" if setting == "food" else setting)
+		pen.use_station("food")
+		check(c.needs_met().size() == 4, "all needs")
+	Clock.skip_to_hour(7)
+	await frames(4)
+	save_game.save()
+	save_game.load_into(scene)
+	await frames(6)
+	for id in ids:
+		var c = creature(id)
+		check(c.recovery == 51 and c.enclosure != null and Ar.knows(id, "shelter"), "saved health, pen and archive")
+		c.enclosure.use_station("food")
+	Clock.skip_to_hour(7)
+	await frames(5)
+	for id in ids:
+		var c = creature(id)
+		check(c.recovery == 100, "ready")
+		await goto(c.global_position + Vector3(0, 0.3, 1.2), 0)
+		await press("interact")
+		await goto(c.found_position + Vector3(1, 0.3, 0), 0)
+		await press("interact")
+		check(Ar.data[id].rescues == 1, "release " + id)
+	check(progress.reputation == 8 and progress.supplies == 6, "rewards")
+	Clock.skip_to_hour(7)
+	await frames(8)
+	check(creature(ids[0]) != null and creature(ids[1]) != null, "return visits")
+	await check_expedition("redrock", "Redrock")
+	check(progress.reputation >= 10, "earned plating reputation from rescues")
+	check(progress.build("brass_plating"), "build plating with earned supplies")
+	await check_expedition("frostbell", "Frostbell")
+	check(Ar.species_seen().size() == 10, "ten species recorded")
+	var saves = root.get_node("SaveGame")
+	saves.save()
+	saves.load_into(scene)
+	await frames(5)
+	check(ship.current_anchor.island_id == "frostbell" and Ar.data.cragling.rescues == 1, "final island and release saved")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
+	print("FAILURES ", failures)
+	quit(failures)
+
+
+func check_expedition(id: String, node_name: String):
+	var island = scene.get_node(node_name)
+	var destination = ship.find_anchor(id)
+	if id == "redrock":
+		check(not ship.find_anchor("frostbell").is_reachable(), "Ice Gate closed")
+	await goto(ship.global_position + Vector3(-2, 8.2, 0), 0)
+	hud._open_map()
+	await frames(3)
+	Engine.time_scale = 8
+	for button in hud._map_list.find_children("*", "Button", true, false):
+		if button.text.begins_with("Fly to " + destination.island_name) and not button.disabled:
+			button.pressed.emit()
+	check(ship.traveling, "depart for " + id)
+	if not ship.traveling:
+		Engine.time_scale = 1
+		return
+	await ship.voyage_finished
+	Engine.time_scale = 1
+	await frames(20)
+	check(ship.current_anchor == destination and ship.is_aboard(player), "arrive at " + id)
+	await goto(ship.global_position + Vector3(0, 8.2, -17), 0)
+	player.camera_pivot.global_rotation = Vector3.ZERO
+	Input.action_press("move_forward")
+	for tick in 380:
+		await physics_frame
+		if player.global_position.z < island.global_position.z + 36:
+			break
+	Input.action_release("move_forward")
+	check(player.global_position.distance_to(island.global_position + Vector3(0, 1.5, 36)) < 1.0, "walk ashore at " + id)
+	for landmark in ["Guide", "Stores"]:
+		await inspect_site(island.get_node(landmark))
+	for spawner in island.spawners:
+		var species = spawner.species_id
+		var route = spawner.get_child(-1)
+		check(route.visible, species + " trail")
+		await inspect_site(route.first)
+		await inspect_site(route.second)
+		var patient = creature(species)
+		await goto(patient.global_position + Vector3(0, 0.25, 1.1), 0)
+		await press("interact")
+		check(player.carried == patient, species + " pickup")
+		await inspect_site(ship.get_node("Archivist"), Vector3(-1.8, 0.2, 0), -PI / 2)
+		check(patient.registered, species + " registered")
+		var pen = ship.get_node("EnclosureA")
+		await goto(pen.global_position + Vector3(0, 0.2, 1.1), 0)
+		await press("interact")
+		check(patient.enclosure == pen, species + " placed")
+		for need_id in SpeciesDB.need_ids(species):
+			var need = SpeciesDB.need(species, need_id)
+			if not need.known_at_start:
+				var site = island.get_node(species + "_" + need_id)
+				if site.active_from >= 0:
+					Clock.time_of_day = 9
+					check(not site.is_active(), species + " clue hidden")
+					Clock.time_of_day = site.active_from + 0.5
+				await inspect_site(site)
+				check(Ar.has_note(species, need_id), species + " observed " + need_id)
+			for turn in pen.OPTIONS[need.setting].size():
+				if pen.settings[need.setting] == need.value:
+					break
+				pen.use_station("food_type" if need.setting == "food" else need.setting)
+		pen.use_station("food")
+		check(patient.needs_met().size() == 4, species + " care")
+		Clock.skip_to_hour(7)
+		await frames(4)
+		var saves = root.get_node("SaveGame")
+		saves.save()
+		saves.load_into(scene)
+		await frames(18)
+		patient = creature(species)
+		check(patient.enclosure == pen and patient.recovery == 51, species + " save")
+		check(Ar.unknown_needs(species).is_empty() and Ar.knows(species, "bedtime"), species + " archive")
+		pen.use_station("food")
+		Clock.skip_to_hour(7)
+		await frames(3)
+		await goto(patient.global_position + Vector3(0, 0.3, 1.2), 0)
+		await press("interact")
+		await goto(patient.found_position + Vector3(1, 0.3, 0), 0)
+		await press("interact")
+		check(Ar.data[species].rescues == 1, species + " released")
+
+
+func inspect_site(site, offset := Vector3(0, 0.2, 1.1), yaw := 0.0):
+	await goto(site.global_position + offset, yaw)
+	check(player._focused == site, "inspect " + site.name)
+	await press("interact")
+	await close_dialogue()

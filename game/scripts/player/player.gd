@@ -80,9 +80,10 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Fell into the sea or off the world: back to the spawn point.
+	# Return to the ship at the current island, including after loading a voyage.
 	if global_position.y < -15.0:
-		global_position = _spawn_point
+		var ship := get_tree().get_first_node_in_group("ship")
+		global_position = ship.to_global(Vector3(-2, 8.3, 0)) if ship else _spawn_point
 		velocity = Vector3.ZERO
 
 	# Turn the body to face the way we walk (third person),

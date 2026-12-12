@@ -4,7 +4,7 @@ extends Node
 ## Autosaves every in-game hour and when the window closes. Loads the save
 ## when the island scene starts. F9 deletes the save and starts fresh.
 
-const PATH := "user://pelicarn_save.json"
+var save_path := "user://pelicarn_save.json"
 
 
 func _ready() -> void:
@@ -22,12 +22,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(PATH)
+	return FileAccess.file_exists(save_path)
 
 
 func new_game() -> void:
 	if has_save():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	GameClock.day = 1
 	GameClock.time_of_day = GameClock.start_hour
 	Archive.data = {}
@@ -72,7 +72,7 @@ func save() -> void:
 			"position": _vec(c.global_position),
 			"enclosure": enclosures.find(c.enclosure),
 		})
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "  "))
 
@@ -81,7 +81,7 @@ func save() -> void:
 func load_into(world: Node) -> void:
 	if not has_save():
 		return
-	var f := FileAccess.open(PATH, FileAccess.READ)
+	var f := FileAccess.open(save_path, FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f else null
 	if typeof(data) != TYPE_DICTIONARY or int(data.get("version", 0)) < 2:
 		return

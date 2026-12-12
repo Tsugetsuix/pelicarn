@@ -12,6 +12,7 @@ Last updated: 2026-12-12
 - **Crew as guide.** Crewmates consult the archive, and their advice grows with the player's discoveries.
 - **Hands-on care.** The player gives care personally, combining habitat clues with observation aboard.
 - **World.** A world map with towns, cities, sky islands and ocean islands. Settlements provide supplies.
+- **World map layout.** Several separate seas, each with its own regions, islands and creatures, plus the sky above them (inspired by the sea-by-sea world of One Piece, with original names). See "World map" below and "Pelicarn creature catalogue.md" (56 creatures).
 - **Voyage.** Players can simply watch the journey to feel the scale. Magic may explain how the ship holds its course.
 - **Life aboard.** Walk the outside deck and interior, meet and work alongside the people and creatures aboard.
 - **Engine.** Godot (preferred).
@@ -29,6 +30,22 @@ Last updated: 2026-12-12
 - **Tools.** Godot 4.8 stable (in `godot/`), code on GitHub.
 - **Next milestone.** After the first playable: a second island and creature (chosen 2026-12-12); see "Pelicarn milestone 2.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
+
+## World map
+
+Decided 2026-12-12 (Romke: take inspiration from One Piece's geography of different oceans, each with its own regions and creatures). Names and lore are our own.
+
+Each sea is closed off by a natural barrier, and Pelicarn crosses it once the ship has the right upgrade, so new seas come from upgrading the ship plus a little reputation. Regions inside a sea unlock one after another, and every region has its own creatures. A region can hold several islands.
+
+| Unlock | Sea | Feel | Regions | Barrier and upgrade |
+| - | - | - | - | - |
+| 1 | Hearthwater Sea | Cool home waters | Northern sea cliffs (Puffin Isle), Harbour town | Open from the start |
+| 2 | Greenmantle Sea | Mild, misty, wooded | Woodland isle (Bramble Isle), Reedmarsh flats | The Mistbank (fog): fog lantern on the beak |
+| 3 | Sunspill Sea | Warm, tropical and desert | Coral reef isles, Red badlands | The Stillwater (no wind): steam boiler for the propellers |
+| 4 | Frostcrown Sea | Cold, snowy mountains | High peaks | The Ice Gate (drifting ice): brass hull plating, warm boiler room |
+| 5 | The Skyreach | Floating islands above all seas | Sky islands | The Cloudwall (storm front): bigger gasbag, storm sails |
+
+For now the helm lets the player fly to any known island; the barriers arrive when ship upgrades are built. Each sea has room for more regions later (listed in the catalogue).
 
 ## Open (from the original plan)
 

@@ -2,7 +2,10 @@ extends Node3D
 ## Places a new injured creature at one of its Marker3D children each
 ## morning when there is none of its species around, so you can rescue again.
 
+const RescueTrail := preload("res://scripts/world/rescue_trail.gd")
+
 @export var creature_scene: PackedScene
+@export var sea_id := "hearthwater"
 @export var spawn_hour: int = 7
 ## Only spawns when no creature of this species exists anywhere.
 @export var species_id: String = "puffin"
@@ -10,10 +13,17 @@ extends Node3D
 
 func _ready() -> void:
 	GameClock.hour_changed.connect(_on_hour_changed)
+	if RescueTrail.ROUTES.has(species_id):
+		add_child(RescueTrail.new())
 
 
 func _on_hour_changed(hour: int) -> void:
-	if hour != spawn_hour or creature_scene == null:
+	if hour == spawn_hour:
+		spawn_if_missing()
+
+
+func spawn_if_missing() -> void:
+	if creature_scene == null or not Progress.can_enter_sea(sea_id):
 		return
 	for c in get_tree().get_nodes_in_group("creature"):
 		if c.species_id == species_id:

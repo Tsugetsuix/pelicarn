@@ -21,8 +21,8 @@ const RELEASE_RADIUS := 10.0
 const SLEEP_HOURS := {
 	"dusk": [[20.0, 6.0]],
 	"day": [[7.0, 18.0]],
-	"shade_at_noon": [[11.5, 15.5], [0.0, 4.0]],
-	"early_nights": [[17.0, 8.0]],
+	"shade_at_noon": [[11.0, 16.0], [0.0, 4.0]],
+	"early_nights": [[16.0, 8.0]],
 	"late_dark": [[9.0, 17.0]],
 	"early_dawn": [[16.0, 4.0]],
 }
@@ -113,6 +113,9 @@ func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 	super.on_dropped(world, spot, facing_y)
 	for e in get_tree().get_nodes_in_group("enclosure"):
 		if e.contains(global_position):
+			if e.patient() != null:
+				Events.notify("This enclosure is occupied. Pick the basket back up and use a free enclosure.")
+				return
 			enclosure = e
 			if state == State.WILD:
 				state = State.IN_CARE
@@ -255,7 +258,7 @@ func _mood_text() -> String:
 		State.WILD:
 			return name + "\nHurt, needs help"
 		State.READY:
-			return name + "\nReady to fly!"
+			return name + "\nReady to go home!"
 	var met := needs_met().size()
 	var total := SpeciesDB.need_ids(species_id).size()
 	var mood := "Uneasy"

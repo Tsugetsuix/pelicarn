@@ -57,7 +57,8 @@ func is_aboard(player: Node3D) -> bool:
 func _inside(point: Vector3) -> bool:
 	var half: Vector3 = (_aboard_box.shape as BoxShape3D).size * 0.5
 	var p := _aboard_box.global_transform.affine_inverse() * point
-	return absf(p.x) <= half.x and absf(p.y) <= half.y and absf(p.z) <= half.z
+	# A character resting on the deck may settle a few millimetres below its surface.
+	return absf(p.x) <= half.x and absf(p.y) <= half.y + 0.05 and absf(p.z) <= half.z
 
 
 func anchors() -> Array:

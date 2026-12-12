@@ -6,13 +6,18 @@ extends Node3D
 ## species (see species_db.gd).
 
 const OPTIONS := {
-	"food": ["fish", "insects", "berries"],
-	"nook": ["none", "burrow", "leaves"],
-	"basin": ["empty", "fresh", "sea"],
-	"lamp": ["bright", "dusk", "day"],
+	"food": ["fish", "insects", "berries", "whole_fish", "fresh_greens", "lichen"],
+	"nook": ["none", "burrow", "leaves", "high_branch", "spare_shells", "rock_ledge", "rock_den"],
+	"basin": ["empty", "fresh", "sea", "dust_bath", "shallow_dish", "snow_bank"],
+	"lamp": ["bright", "dusk", "day", "early_nights", "shade_at_noon"],
 }
 const LABELS := {
-	"fish": "sand eels", "insects": "beetles and worms", "berries": "berries",
+	"fresh_greens": "fresh greens", "lichen": "rock lichen",
+	"rock_ledge": "a high rock ledge", "rock_den": "a rocky den",
+	"dust_bath": "a dust bath", "shallow_dish": "shallow water", "snow_bank": "a snow bank",
+	"early_nights": "dim from 16:00 to 08:00", "shade_at_noon": "dim at midday and after midnight",
+	"whole_fish": "whole oily fish", "high_branch": "a high branch", "spare_shells": "spare shells",
+	"fish": "sand eels", "insects": "insects and worms", "berries": "berries",
 	"none": "no nook", "burrow": "a dark burrow nook", "leaves": "a pile of dry leaves",
 	"empty": "empty", "fresh": "fresh water", "sea": "seawater",
 	"bright": "always bright", "dusk": "dim at dusk", "day": "dim by day",
@@ -54,6 +59,10 @@ func is_dimmed() -> bool:
 	var t := GameClock.time_of_day
 	var night := t >= 18.0 or t < 6.0
 	match settings.lamp:
+		"early_nights":
+			return t >= 16 or t < 8
+		"shade_at_noon":
+			return (t >= 11 and t < 16) or t < 4
 		"dusk":
 			return night
 		"day":
@@ -71,12 +80,21 @@ func refresh() -> void:
 
 
 func _update_visuals() -> void:
+	$Ledge.visible = settings.nook == "rock_ledge"
+	$Den.visible = settings.nook == "rock_den"
+	$Perch.visible = settings.nook == "high_branch"
+	$ShellTray.visible = settings.nook == "spare_shells"
 	burrow_visual.visible = settings.nook == "burrow"
 	leaves_visual.visible = settings.nook == "leaves"
 	water_visual.visible = settings.basin != "empty"
 	var mat := water_visual.material_override as StandardMaterial3D
 	if mat:
-		mat.albedo_color = Color(0.55, 0.85, 0.95) if settings.basin == "fresh" else Color(0.1, 0.45, 0.6)
+		match settings.basin:
+			"dust_bath": mat.albedo_color = Color("d59950")
+			"snow_bank": mat.albedo_color = Color("e1f7ff")
+			"shallow_dish", "fresh": mat.albedo_color = Color("87d9ef")
+			_: mat.albedo_color = Color("19619b")
+	water_visual.scale = Vector3(0.65, 1, 0.65) if settings.basin == "shallow_dish" else Vector3.ONE
 
 
 func _next(setting: String) -> String:
