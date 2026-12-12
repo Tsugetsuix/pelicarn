@@ -37,3 +37,12 @@ same for a creature placed in the real game world.
 `scripts/creatures/creature.gd` plays `sleep` during the species' sleeping
 hours (from its bedtime need, see `SLEEP_HOURS`), `idle` otherwise, `walk`
 when it is ready for release, and `fly` (or `walk` for walkers) when released.
+
+## Check all models
+
+    godot --headless --path game --script res://tests/creature_models_check.gd
+
+loads every model and checks for `idle`, `walk`, `sleep` and `Bandage`.
+All 56 catalogue creatures have a model; only puffin and hedgehog are in the
+game so far (the others need a species entry and an injured_<id>.tscn scene,
+copying injured_puffin.tscn).
