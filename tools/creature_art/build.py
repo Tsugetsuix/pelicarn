@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import kit  # noqa: E402
 
-OUT = os.path.join(HERE, "..", "..", "game", "assets", "creatures")
+OUT = os.environ.get("CREATURE_OUT") or os.path.join(HERE, "..", "..", "game", "assets", "creatures")
 
 
 def main(ids):
