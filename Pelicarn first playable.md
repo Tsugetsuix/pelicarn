@@ -34,8 +34,8 @@ World map and voyage, more islands, more crew, ship upgrades, settlements and su
 
 1. Third-person character walking on a test island. **Done 2026-12-12**: `game/` project with test island, Pelicarn placeholder in the sky, first/third person toggle (V), day/night cycle (`GameClock`, 20 real minutes per day, T skips an hour).
 2. Pick up and carry an object; enter the ship through the beak. **Done 2026-12-12**: E picks up and puts down; a placeholder injured puffin in a basket waits by the rock pools; Pelicarn now hovers by the beach with its beak lowered as a ramp into the head room and onto the deck; the HUD shows "Aboard Pelicarn".
-3. Archivist dialogue and archive screen.
-4. Clue objects on the island, and the fisher's story.
-5. Enclosure with care settings, creature reactions and a day counter.
-6. Recovery, release, archive update.
+3. Archivist dialogue and archive screen. **Done 2026-12-12**: Archivist Wren in the head room registers rescues and gives advice; Tab opens the archive (known / field note / unknown per need).
+4. Clue objects on the island, and the fisher's story. **Done 2026-12-12**: sparkles mark clues at the burrows on the hill, by the far rocks, and on the hilltop at dusk (18:00 to 21:00 only); Old Maren the fisher hints at two of them.
+5. Enclosure with care settings, creature reactions and a day counter. **Done 2026-12-12**: enclosure at the back of the deck with feeding bowl, burrow nook, basin (empty / fresh / sea) and evening lamp; mood and recovery shown above the puffin.
+6. Recovery, release, archive update. **Done 2026-12-12**: care is scored at midnight (fed: +15%, +12% per other need met); at 100% the puffin flaps and can be released within 10 m of where it was found; needs that worked become archive entries; two days without food and it passes away; a new puffin appears at 07:00 when none is around; hammock on deck sleeps until 07:00.
 7. First art pass: ship slice, island, creature, character.

@@ -39,6 +39,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Events.ui_open:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		camera_pivot.rotation.y -= event.relative.x * mouse_sensitivity
 		camera_pivot.rotation.x = clampf(
@@ -56,6 +58,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var input := _read_input()
+	if Events.ui_open:
+		input = {"move": Vector2.ZERO, "jump": false, "sprint": false}
 
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
@@ -100,37 +104,44 @@ func _read_input() -> Dictionary:
 func _update_focus() -> void:
 	var best: Node3D = null
 	var best_dist := reach
-	if carried == null:
-		var forward := -visual.global_basis.z
-		for node in get_tree().get_nodes_in_group("interactable"):
-			var n := node as Node3D
-			if n == null or not n.is_inside_tree():
-				continue
-			if n.has_method("can_interact") and not n.can_interact(self):
-				continue
-			var to := n.global_position - global_position
-			to.y = 0.0
-			var dist := to.length()
-			if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
-				best = n
-				best_dist = dist
+	if carried and not is_instance_valid(carried):
+		carried = null
+	var forward := -visual.global_basis.z
+	for node in get_tree().get_nodes_in_group("interactable"):
+		var n := node as Node3D
+		if n == null or not n.is_inside_tree() or n == carried:
+			continue
+		# While carrying, only things like people can still be used.
+		if carried and not (n.has_method("usable_while_carrying") and n.usable_while_carrying()):
+			continue
+		if n.has_method("can_interact") and not n.can_interact(self):
+			continue
+		var to := n.global_position - global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
+			best = n
+			best_dist = dist
 	_focused = best
 
 	var text := ""
-	if carried:
-		text = "E: Put down " + str(carried.get("display_name"))
-	elif _focused and _focused.has_method("get_prompt"):
+	if _focused and _focused.has_method("get_prompt"):
 		text = _focused.get_prompt()
+	elif carried:
+		if carried.has_method("get_carry_prompt"):
+			text = carried.get_carry_prompt(self)
+		else:
+			text = "E: Put down " + str(carried.get("display_name"))
 	if text != _prompt:
 		_prompt = text
 		prompt_changed.emit(text)
 
 
 func _on_interact_pressed() -> void:
-	if carried:
-		drop()
-	elif _focused:
+	if _focused:
 		_focused.interact(self)
+	elif carried:
+		drop()
 
 
 func pick_up(item: Node3D) -> void:
@@ -145,6 +156,8 @@ func drop() -> void:
 		return
 	var item := carried
 	carried = null
+	if item.has_method("try_release") and item.try_release(self):
+		return
 	var spot := global_position - visual.global_basis.z * 1.1
 	item.on_dropped(get_parent(), spot, visual.global_rotation.y)
 

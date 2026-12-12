@@ -19,4 +19,13 @@ A cozy wildlife care game aboard a pelican-shaped airship. Built solo with AI he
 
 ## Controls (test island)
 
-WASD move, mouse look, Space jump, Shift sprint, V switch first/third person, T skip one hour, Esc free the mouse (click to capture it again).
+WASD move, mouse look, Space jump, Shift sprint, E use / talk / pick up / put down, Tab archive, V switch first/third person, T skip one hour, Esc free the mouse (click to capture it again).
+
+## How to play the first rescue
+
+1. Find the injured puffin in its basket near the rock pools and pick it up (E).
+2. Walk up Pelicarn's beak and talk to Archivist Wren in the head room.
+3. Put the puffin down inside the fenced enclosure at the back of the deck.
+4. Explore the island for sparkles (one only appears at dusk) and talk to Old Maren the fisher.
+5. Set up the enclosure and feed the puffin every day. Sleep in the hammock to skip the night.
+6. When it's ready to fly, carry it back to where you found it and release it.

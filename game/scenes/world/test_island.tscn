@@ -1,10 +1,13 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/day_night.gd" id="1_daynight"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/world/hud.gd" id="3_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ship/pelicarn_ship.tscn" id="4_ship"]
 [ext_resource type="PackedScene" path="res://scenes/props/injured_puffin.tscn" id="5_puffin"]
+[ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="6_npc"]
+[ext_resource type="PackedScene" path="res://scenes/world/clue_spot.tscn" id="7_clue"]
+[ext_resource type="Script" path="res://scripts/world/creature_spawner.gd" id="8_spawner"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.32, 0.6, 0.95, 1)
@@ -50,6 +53,14 @@ roughness = 1.0
 albedo_color = Color(0.35, 0.75, 0.85, 1)
 metallic = 0.3
 roughness = 0.05
+
+[sub_resource type="StandardMaterial3D" id="Mat_burrow"]
+albedo_color = Color(0.12, 0.09, 0.06, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_puffin"]
+albedo_color = Color(0.08, 0.08, 0.1, 1)
+roughness = 0.7
 
 [node name="TestIsland" type="Node3D" node_paths=PackedStringArray("sun", "world_environment")]
 script = ExtResource("1_daynight")
@@ -136,6 +147,88 @@ height = 0.05
 sides = 20
 material = SubResource("Mat_pool")
 
+[node name="Burrow1" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 12, 2.79, -4)
+radius = 0.45
+material = SubResource("Mat_burrow")
+
+[node name="Burrow2" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 16, 2.77, -7)
+radius = 0.45
+material = SubResource("Mat_burrow")
+
+[node name="Burrow3" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 13, 2.93, -8)
+radius = 0.45
+material = SubResource("Mat_burrow")
+
+[node name="Burrow4" type="CSGSphere3D" parent="Island"]
+transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 14, 2.82, -5.5)
+radius = 0.45
+material = SubResource("Mat_burrow")
+
+[node name="Fisher" parent="." instance=ExtResource("6_npc")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -22, 1.5, 30)
+display_name = "Old Maren, fisher"
+lines = Array[String](["Ahoy, airship folk. Come for the puffins, have you?", "Cheeky little things. They bob about in the waves by the far rocks all day long.", "And every evening, right as the sun goes down, they all come home to the hill at once. Quite a sight. Worth a look around dusk."])
+coat_color = Color(0.75, 0.55, 0.15, 1)
+
+[node name="Clues" type="Node3D" parent="."]
+
+[node name="ShelterClue" parent="Clues" instance=ExtResource("7_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 2.82, -5.5)
+need_id = "shelter"
+
+[node name="BathClue" parent="Clues" instance=ExtResource("7_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38, 1.5, -18)
+need_id = "bath"
+
+[node name="BobbingPuffin1" type="CSGSphere3D" parent="Clues/BathClue"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -1.45, -4)
+radius = 0.2
+material = SubResource("Mat_puffin")
+
+[node name="BobbingPuffin2" type="CSGSphere3D" parent="Clues/BathClue"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, -1.45, -2)
+radius = 0.2
+material = SubResource("Mat_puffin")
+
+[node name="BedtimeClue" parent="Clues" instance=ExtResource("7_clue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 3, -10)
+need_id = "bedtime"
+active_from = 18.0
+active_to = 21.0
+
+[node name="OnlyWhenActive" type="Node3D" parent="Clues/BedtimeClue"]
+
+[node name="HomecomingPuffin1" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.1, 5)
+radius = 0.2
+material = SubResource("Mat_puffin")
+
+[node name="HomecomingPuffin2" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 3)
+radius = 0.2
+material = SubResource("Mat_puffin")
+
+[node name="HomecomingPuffin3" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 4, 1)
+radius = 0.2
+material = SubResource("Mat_puffin")
+
+[node name="CreatureSpawner" type="Node3D" parent="."]
+script = ExtResource("8_spawner")
+creature_scene = ExtResource("5_puffin")
+
+[node name="Spot1" type="Marker3D" parent="CreatureSpawner"]
+transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, -16.5, 1.5, 22)
+
+[node name="Spot2" type="Marker3D" parent="CreatureSpawner"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 1.5, 28)
+
+[node name="Spot3" type="Marker3D" parent="CreatureSpawner"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1.5, -15)
+
 [node name="Pelicarn" parent="." instance=ExtResource("4_ship")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)
 
@@ -199,4 +292,4 @@ grow_vertical = 0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 18
-text = "WASD move   Mouse look   Space jump   Shift sprint   E pick up / put down   V first/third person   T skip 1 hour   Esc free mouse"
+text = "WASD move   Mouse look   Space jump   Shift sprint   E use / talk / pick up   Tab archive   V first/third person   T skip 1 hour   Esc free mouse"

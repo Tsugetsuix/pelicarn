@@ -38,17 +38,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		advance_hours(1.0)
 
 
-## Moves the clock forward, firing hour and day signals along the way.
+## Moves the clock forward one hour boundary at a time, so every hour and
+## day signal fires even when skipping ahead (for example when sleeping).
 func advance_hours(hours: float) -> void:
-	time_of_day += hours
-	while time_of_day >= 24.0:
-		time_of_day -= 24.0
-		day += 1
-		day_started.emit(day)
-	var hour := int(time_of_day)
-	if hour != _last_hour:
-		_last_hour = hour
-		hour_changed.emit(hour)
+	while hours > 0.0:
+		var to_next_hour: float = floor(time_of_day) + 1.0 - time_of_day
+		var step: float = minf(hours, to_next_hour)
+		time_of_day += step
+		hours -= step
+		if time_of_day >= 24.0 - 0.00001:
+			time_of_day = 0.0
+			day += 1
+			day_started.emit(day)
+		var hour := int(time_of_day + 0.00001)
+		if hour != _last_hour:
+			_last_hour = hour
+			hour_changed.emit(hour)
+
+
+## Skips ahead to the next time the clock shows this hour.
+func skip_to_hour(hour: float) -> void:
+	var diff := hour - time_of_day
+	if diff <= 0.0:
+		diff += 24.0
+	advance_hours(diff)
 
 
 ## 0.0 at midnight, 0.5 at noon.
