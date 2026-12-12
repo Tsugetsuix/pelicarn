@@ -206,10 +206,18 @@ func is_sleep_time(hour: float) -> bool:
 func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
 	enclosure = null
 	super.on_picked_up(by, carry_point)
+	# A startled little hop in the basket (looks only).
+	InteractFX.hop(body_visual, 0.14, 0.36)
 
 
 func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 	super.on_dropped(world, spot, facing_y)
+	# Settles in with a soft squash once it lands (looks only).
+	var settle := create_tween()
+	settle.tween_interval(0.16)
+	var squashed: Array[Node3D] = [body_visual]
+	settle.tween_callback(func() -> void:
+		InteractFX.squash(squashed, Vector3(1.12, 0.86, 1.12), 0.3))
 	for e in get_tree().get_nodes_in_group("enclosure"):
 		if e.contains(global_position):
 			if e.patient() != null:
@@ -226,6 +234,11 @@ func get_carry_prompt(player: Node3D) -> String:
 	if _can_release(player):
 		return "E: Release the " + species_short_name()
 	return "E: Put down " + display_name
+
+
+## True if putting it down here would set it free (used for the drop marker).
+func can_release(player: Node3D) -> bool:
+	return _can_release(player)
 
 
 ## Called by the player instead of a normal drop. Returns true if released.

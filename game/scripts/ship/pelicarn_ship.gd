@@ -63,6 +63,10 @@ func _apply_upgrades() -> void:
 		Progress.set_node_active($AftDeck, aft)
 	if has_node("Deck/RailBack"):
 		Progress.set_node_active($Deck/RailBack, not aft)
+	# The art pass's visual rail across the back of the main deck.
+	var rail_visual := get_node_or_null("Model/RailBackVisual") as Node3D
+	if rail_visual:
+		rail_visual.visible = not aft
 	var box := _aboard_box.shape as BoxShape3D
 	if not _aboard_box.has_meta("base_size"):
 		_aboard_box.shape = box.duplicate()
@@ -100,6 +104,29 @@ func _build_extra_rooms() -> void:
 	_cabin("MapRoom", Vector3(4, 8, 78), "Map room", Color(0.45, 0.35, 0.55), "juno", "Juno, cartographer",
 		Color(0.35, 0.45, 0.3), Color(0.2, 0.25, 0.45), ["Look at the helm's map: I've marked which islands still hide species missing from the archive."])
 	_box(get_node("MapRoom"), "ChartTable", Vector3(-1.5, 0.45, 1.5), Vector3(1.6, 0.9, 1.2), _plain(Color(0.9, 0.85, 0.65)), true)
+	_dress(aft, "aft_deck", aft.get_children())
+	for room in ["SickBay", "MapRoom"]:
+		var r := get_node(room) as Node3D
+		_dress(r, "sick_bay" if room == "SickBay" else "map_room", [r])
+
+
+## Swaps a room's placeholder look for the art pass model when it exists
+## (res://assets/ship/<file>.glb, origin at the room's origin). The CSG stays
+## for collision but is hidden.
+func _dress(room: Node3D, file: String, csg: Array) -> void:
+	var path := "res://assets/ship/%s.glb" % file
+	if not ResourceLoader.exists(path):
+		return
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return
+	var model := scene.instantiate() as Node3D
+	model.name = "Model"
+	room.add_child(model)
+	for n in csg:
+		var g := n as GeometryInstance3D
+		if g:
+			g.layers = 0
 
 
 func _cabin(node_name: String, at: Vector3, sign_text: String, wall: Color, crew_id: String,

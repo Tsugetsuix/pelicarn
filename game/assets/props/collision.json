@@ -1,0 +1,615 @@
+{
+ "alpine_flowers": {
+  "note": "none",
+  "shape": "none"
+ },
+ "barrel": {
+  "height": 1.0,
+  "note": "cylinder r0.42 h1.0",
+  "radius": 0.42,
+  "shape": "cylinder"
+ },
+ "barrel_group": {
+  "note": "box 1.8 x 1.0 x 1.9",
+  "shape": "box",
+  "size": [
+   1.8,
+   1.9,
+   1.0
+  ]
+ },
+ "beach_rock": {
+  "note": "box 3.0 x 1.6 x 2.4",
+  "shape": "box",
+  "size": [
+   3.0,
+   2.4,
+   1.6
+  ]
+ },
+ "beehive": {
+  "note": "box 0.9 x 1.0 x 0.9",
+  "shape": "box",
+  "size": [
+   0.9,
+   0.9,
+   1.0
+  ]
+ },
+ "boardwalk": {
+  "note": "walkable box 1.3 x 0.1 x 3.0 at z 0.3; tile along z every 3 m",
+  "shape": "trimesh"
+ },
+ "bones": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "bridge_small": {
+  "note": "walkable: trimesh, or 3 boxes along the arch",
+  "shape": "trimesh"
+ },
+ "bush_a": {
+  "note": "none (walk-through) or sphere r1.1",
+  "shape": "convex"
+ },
+ "bush_b": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "bush_berry": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "cactus_pads": {
+  "height": 1.6,
+  "note": "cylinder r0.5 h1.6",
+  "radius": 0.5,
+  "shape": "cylinder"
+ },
+ "cactus_round": {
+  "height": 0.8,
+  "note": "cylinder r0.5 h0.8",
+  "radius": 0.5,
+  "shape": "cylinder"
+ },
+ "cactus_tall": {
+  "height": 5.0,
+  "note": "cylinder r0.55 h5",
+  "radius": 0.55,
+  "shape": "cylinder"
+ },
+ "campfire": {
+  "height": 0.3,
+  "note": "cylinder r0.6 h0.3",
+  "radius": 0.6,
+  "shape": "cylinder"
+ },
+ "cattails": {
+  "note": "none",
+  "shape": "none"
+ },
+ "cliff_block_grassy": {
+  "height": 8.0,
+  "note": "cylinder r6 h8 (walkable top: trimesh)",
+  "radius": 6.0,
+  "shape": "cylinder"
+ },
+ "cliff_column": {
+  "height": 9.0,
+  "note": "cylinder r3.2 h9 (or trimesh)",
+  "radius": 3.2,
+  "shape": "cylinder"
+ },
+ "cliff_column_tall": {
+  "height": 14.0,
+  "note": "cylinder r3.6 h14",
+  "radius": 3.6,
+  "shape": "cylinder"
+ },
+ "cloud_lump_large": {
+  "note": "none",
+  "shape": "none"
+ },
+ "cloud_lump_small": {
+  "note": "none",
+  "shape": "none"
+ },
+ "clue_burrow": {
+  "note": "none",
+  "shape": "none"
+ },
+ "clue_feather": {
+  "note": "none",
+  "shape": "none"
+ },
+ "clue_fish_scraps": {
+  "note": "none",
+  "shape": "none"
+ },
+ "clue_footprints_bird": {
+  "note": "none (flat decal-like, 3 cm)",
+  "shape": "none"
+ },
+ "clue_footprints_paw": {
+  "note": "none (flat decal-like, 3 cm)",
+  "shape": "none"
+ },
+ "clue_leaf_pile": {
+  "note": "none",
+  "shape": "none"
+ },
+ "clue_nest": {
+  "note": "none",
+  "shape": "none"
+ },
+ "clue_shell_trail": {
+  "note": "none",
+  "shape": "none"
+ },
+ "coral_brain": {
+  "height": 0.9,
+  "note": "cylinder r1.1 h0.9",
+  "radius": 1.1,
+  "shape": "cylinder"
+ },
+ "coral_branch": {
+  "note": "none",
+  "shape": "none"
+ },
+ "coral_fan": {
+  "note": "none",
+  "shape": "none"
+ },
+ "coral_tubes": {
+  "note": "none",
+  "shape": "none"
+ },
+ "crate": {
+  "note": "box 0.9 x 0.9 x 0.9 (same as _crate)",
+  "shape": "box",
+  "size": [
+   0.9,
+   0.9,
+   0.9
+  ]
+ },
+ "crystal_cluster_a": {
+  "height": 5.0,
+  "note": "cylinder r0.9 h5",
+  "radius": 0.9,
+  "shape": "cylinder"
+ },
+ "crystal_cluster_b": {
+  "height": 2.0,
+  "note": "cylinder r0.4 h2",
+  "radius": 0.4,
+  "shape": "cylinder"
+ },
+ "driftwood": {
+  "note": "none (or box 3 x 0.4 x 0.5)",
+  "shape": "convex"
+ },
+ "dry_shrub": {
+  "note": "none",
+  "shape": "none"
+ },
+ "fence_post": {
+  "height": 1.2,
+  "note": "cylinder r0.1 h1.2",
+  "radius": 0.1,
+  "shape": "cylinder"
+ },
+ "fence_section": {
+  "note": "box 2.2 x 1.1 x 0.2",
+  "shape": "box",
+  "size": [
+   2.2,
+   0.2,
+   1.1
+  ]
+ },
+ "fern": {
+  "note": "none",
+  "shape": "none"
+ },
+ "fishing_net": {
+  "note": "box 2.8 x 2.2 x 0.4",
+  "shape": "box",
+  "size": [
+   2.8,
+   0.4,
+   2.2
+  ]
+ },
+ "floating_rock": {
+  "height": 1.0,
+  "note": "cylinder r1.9 h1 at the top, z 2.4-3.4 (walkable) or none",
+  "radius": 1.9,
+  "shape": "cylinder"
+ },
+ "flowers_a": {
+  "note": "none",
+  "shape": "none"
+ },
+ "flowers_b": {
+  "note": "none",
+  "shape": "none"
+ },
+ "grass_tuft_a": {
+  "note": "none",
+  "shape": "none"
+ },
+ "grass_tuft_b": {
+  "note": "none",
+  "shape": "none"
+ },
+ "hoodoo": {
+  "height": 6.0,
+  "note": "cylinder r1.1 h6",
+  "radius": 1.1,
+  "shape": "cylinder"
+ },
+ "house_a": {
+  "note": "box 5.4 x 5.4 x 8 (walls only)",
+  "shape": "box",
+  "size": [
+   5.4,
+   8.0,
+   5.4
+  ]
+ },
+ "house_b": {
+  "note": "box 5.4 x 5.4 x 8",
+  "shape": "box",
+  "size": [
+   5.4,
+   8.0,
+   5.4
+  ]
+ },
+ "house_c": {
+  "note": "box 5.4 x 5.4 x 5.5 (one storey)",
+  "shape": "box",
+  "size": [
+   5.4,
+   5.5,
+   5.4
+  ]
+ },
+ "ice_chunk": {
+  "note": "box 2.0 x 1.5 x 1.8",
+  "shape": "box",
+  "size": [
+   2.0,
+   1.8,
+   1.5
+  ]
+ },
+ "ice_shard": {
+  "height": 5.0,
+  "note": "cylinder r1.9 h5",
+  "radius": 1.9,
+  "shape": "cylinder"
+ },
+ "jetty_section": {
+  "note": "walkable box 2.4 x 0.2 x 4.0 at deck (top z 0.2); tile along z every 4 m",
+  "shape": "trimesh"
+ },
+ "lamp_post": {
+  "height": 3.9,
+  "note": "cylinder r0.15 h3.9",
+  "radius": 0.15,
+  "shape": "cylinder"
+ },
+ "lighthouse": {
+  "height": 11.0,
+  "note": "cylinder r2.1 h11",
+  "radius": 2.1,
+  "shape": "cylinder"
+ },
+ "lily_pads": {
+  "note": "none",
+  "shape": "none"
+ },
+ "lily_pads_small": {
+  "note": "none",
+  "shape": "none"
+ },
+ "lobster_pot": {
+  "note": "none (or box 0.8 x 0.5 x 1.0)",
+  "shape": "convex"
+ },
+ "log": {
+  "note": "box 4.0 x 0.9 x 0.9 (or capsule r0.45 along x)",
+  "shape": "box",
+  "size": [
+   4.0,
+   0.9,
+   0.9
+  ]
+ },
+ "marsh_tussock": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "mesa_large": {
+  "height": 8.5,
+  "note": "cylinder r4.4 h8.5 (or trimesh)",
+  "radius": 4.4,
+  "shape": "cylinder"
+ },
+ "mesa_small": {
+  "height": 4.8,
+  "note": "cylinder r2.6 h4.8",
+  "radius": 2.6,
+  "shape": "cylinder"
+ },
+ "mooring_post": {
+  "height": 0.7,
+  "note": "cylinder r0.25 h0.7",
+  "radius": 0.25,
+  "shape": "cylinder"
+ },
+ "mushroom_cluster": {
+  "note": "none",
+  "shape": "none"
+ },
+ "mushroom_red": {
+  "note": "none",
+  "shape": "none"
+ },
+ "nesting_rock": {
+  "height": 3.0,
+  "note": "cylinder r1.4 h3",
+  "radius": 1.4,
+  "shape": "cylinder"
+ },
+ "palm_a": {
+  "height": 7.0,
+  "note": "cylinder r0.4 h7 (trunk only)",
+  "radius": 0.4,
+  "shape": "cylinder"
+ },
+ "palm_b": {
+  "height": 5.0,
+  "note": "cylinder r0.4 h5 (trunk leans; or none)",
+  "radius": 0.4,
+  "shape": "cylinder"
+ },
+ "peak_snowy": {
+  "height": 14.0,
+  "note": "cone/cylinder r7 h14 (or trimesh)",
+  "radius": 7.0,
+  "shape": "cylinder"
+ },
+ "pine_snow": {
+  "height": 4.0,
+  "note": "cylinder r0.45 h4 (trunk only)",
+  "radius": 0.45,
+  "shape": "cylinder"
+ },
+ "pine_snow_small": {
+  "height": 2.5,
+  "note": "cylinder r0.3 h2.5",
+  "radius": 0.3,
+  "shape": "cylinder"
+ },
+ "reed_bed": {
+  "note": "none",
+  "shape": "none"
+ },
+ "reeds_clump": {
+  "note": "none",
+  "shape": "none"
+ },
+ "rock_arch": {
+  "note": "2 cylinders r1.4 h4.5 at x=+-3.4 + box 9 x 2.4 x 2 at y 5.2",
+  "shape": "box",
+  "size": [
+   9.0,
+   2.0,
+   2.4
+  ]
+ },
+ "rock_large_a": {
+  "note": "box 3.6 x 2.3 x 3.0",
+  "shape": "box",
+  "size": [
+   3.6,
+   3.0,
+   2.3
+  ]
+ },
+ "rock_large_b": {
+  "height": 2.8,
+  "note": "cylinder r1.7 h2.8",
+  "radius": 1.7,
+  "shape": "cylinder"
+ },
+ "rock_medium_a": {
+  "note": "box 2.2 x 1.5 x 1.8",
+  "shape": "box",
+  "size": [
+   2.2,
+   1.8,
+   1.5
+  ]
+ },
+ "rock_medium_b": {
+  "note": "box 2.0 x 1.3 x 2.0",
+  "shape": "box",
+  "size": [
+   2.0,
+   2.0,
+   1.3
+  ]
+ },
+ "rock_small_a": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "rock_small_b": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "rock_snowy_a": {
+  "note": "box 2.2 x 1.5 x 1.8",
+  "shape": "box",
+  "size": [
+   2.2,
+   1.8,
+   1.5
+  ]
+ },
+ "rock_snowy_b": {
+  "note": "box 3.8 x 2.7 x 3.0",
+  "shape": "box",
+  "size": [
+   3.8,
+   3.0,
+   2.7
+  ]
+ },
+ "rowboat": {
+  "note": "box 1.5 x 0.8 x 3.4",
+  "shape": "box",
+  "size": [
+   1.5,
+   3.4,
+   0.8
+  ]
+ },
+ "sea_stack": {
+  "height": 11.0,
+  "note": "cylinder r2.0 h11",
+  "radius": 2.0,
+  "shape": "cylinder"
+ },
+ "sea_thrift": {
+  "note": "none",
+  "shape": "none"
+ },
+ "shell_conch": {
+  "note": "none",
+  "shape": "convex"
+ },
+ "shell_scallop": {
+  "note": "none",
+  "shape": "none"
+ },
+ "signpost": {
+  "height": 2.0,
+  "note": "cylinder r0.1 h2",
+  "radius": 0.1,
+  "shape": "cylinder"
+ },
+ "sky_bells": {
+  "note": "none",
+  "shape": "none"
+ },
+ "sky_flower": {
+  "note": "none",
+  "shape": "none"
+ },
+ "sky_puffball": {
+  "note": "none",
+  "shape": "none"
+ },
+ "snow_mound": {
+  "note": "none or box 5 x 1 x 3.5",
+  "shape": "convex"
+ },
+ "starfish": {
+  "note": "none",
+  "shape": "none"
+ },
+ "stump": {
+  "height": 0.8,
+  "note": "cylinder r0.55 h0.8",
+  "radius": 0.55,
+  "shape": "cylinder"
+ },
+ "supply_crates": {
+  "note": "box 2.4 x 1.2 x 1.0",
+  "shape": "box",
+  "size": [
+   2.4,
+   1.0,
+   1.2
+  ]
+ },
+ "supply_planks": {
+  "note": "box 0.9 x 0.6 x 1.8",
+  "shape": "box",
+  "size": [
+   0.9,
+   1.8,
+   0.6
+  ]
+ },
+ "tent": {
+  "note": "box 2.6 x 1.7 x 3.0",
+  "shape": "box",
+  "size": [
+   2.6,
+   3.0,
+   1.7
+  ]
+ },
+ "tide_pool": {
+  "note": "none (rim rocks are knee-high)",
+  "shape": "none"
+ },
+ "tree_birch": {
+  "height": 4.0,
+  "note": "cylinder r0.3 h4",
+  "radius": 0.3,
+  "shape": "cylinder"
+ },
+ "tree_oak_big": {
+  "height": 4.0,
+  "note": "cylinder r0.9 h4 (trunk only)",
+  "radius": 0.9,
+  "shape": "cylinder"
+ },
+ "tree_pine": {
+  "height": 4.0,
+  "note": "cylinder r0.45 h4",
+  "radius": 0.45,
+  "shape": "cylinder"
+ },
+ "tree_round_a": {
+  "height": 5.0,
+  "note": "cylinder r0.5 h5 (trunk only)",
+  "radius": 0.5,
+  "shape": "cylinder"
+ },
+ "tree_round_b": {
+  "height": 5.0,
+  "note": "cylinder r0.45 h5 (trunk only)",
+  "radius": 0.45,
+  "shape": "cylinder"
+ },
+ "tree_round_c": {
+  "height": 3.0,
+  "note": "cylinder r0.3 h3 (trunk only)",
+  "radius": 0.3,
+  "shape": "cylinder"
+ },
+ "tumbleweed": {
+  "note": "none",
+  "shape": "none"
+ },
+ "water_basin": {
+  "height": 0.8,
+  "note": "cylinder r1.6 h0.8",
+  "radius": 1.6,
+  "shape": "cylinder"
+ },
+ "willow": {
+  "height": 3.0,
+  "note": "cylinder r0.6 h3 (trunk only)",
+  "radius": 0.6,
+  "shape": "cylinder"
+ }
+}

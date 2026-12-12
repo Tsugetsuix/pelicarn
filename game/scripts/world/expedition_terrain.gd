@@ -295,8 +295,74 @@ func _place(prop_name: String, p: Vector3, s: Variant = 1.0, yaw: Variant = null
 	if not _batches.has(key):
 		_batches[key] = {"info": info, "xforms": [], "name": prop_name}
 	_batches[key].xforms.append(Transform3D(basis, pos) * (info[1] as Transform3D))
+	if col.is_empty():
+		col = _default_collision(prop_name)
 	if not col.is_empty():
-		_collider(pos, ry, sc, col)
+		if col[0] == "mesh":
+			_mesh_collider(info[0], Transform3D(basis, pos) * (info[1] as Transform3D), col[1])
+		else:
+			_collider(pos, ry, sc, col)
+
+
+static var _collision_data: Dictionary = {}
+
+
+## Collision for a prop from res://assets/props/collision.json (built by
+## tools/art/props/collision_json.py): ["cyl", r, h], ["box", size],
+## ["mesh", convex?] or [] for walk-through decoration.
+static func _default_collision(prop_name: String) -> Array:
+	if _collision_data.is_empty():
+		var f := FileAccess.open("res://assets/props/collision.json", FileAccess.READ)
+		if f:
+			_collision_data = JSON.parse_string(f.get_as_text())
+		if _collision_data.is_empty():
+			_collision_data = {"_": {}}
+	var e: Dictionary = _collision_data.get(prop_name, {})
+	match e.get("shape", "none"):
+		"cylinder":
+			return ["cyl", float(e.radius), float(e.height)]
+		"sphere":
+			return ["cyl", float(e.radius), float(e.radius) * 2.0]
+		"box":
+			return ["box", Vector3(e.size[0], e.size[1], e.size[2])]
+		"convex":
+			return ["mesh", true]
+		"trimesh":
+			return ["mesh", false]
+	return []
+
+
+func _mesh_collider(mesh: Mesh, xform: Transform3D, convex: bool) -> void:
+	# The prop's scale and rotation are baked into the shape's points so the
+	# physics body itself stays unscaled.
+	if mesh == null:
+		return
+	var key := "%s|%s" % [mesh.get_rid(), convex]
+	if not _shape_cache.has(key):
+		_shape_cache[key] = mesh.create_convex_shape(true, true) if convex else mesh.create_trimesh_shape()
+	var src: Shape3D = _shape_cache[key]
+	var shape: Shape3D
+	if convex:
+		var pts := PackedVector3Array()
+		for v in (src as ConvexPolygonShape3D).points:
+			pts.append(xform.basis * v)
+		shape = ConvexPolygonShape3D.new()
+		shape.points = pts
+	else:
+		var faces := PackedVector3Array()
+		for v in (src as ConcavePolygonShape3D).get_faces():
+			faces.append(xform.basis * v)
+		shape = ConcavePolygonShape3D.new()
+		shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.position = xform.origin
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+
+var _shape_cache := {}
 
 
 func _collider(pos: Vector3, ry: float, sc: Vector3, col: Array) -> void:
