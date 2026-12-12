@@ -118,3 +118,7 @@ Answers:
 1. Progression: a mix of all of them (ship rooms and enclosures, crew, tools, reputation, regions), unlocked in steps.
 2. Story: open-ended. The game counts as finished once every creature has been found and every zone unlocked.
 3. Building: yes. Godot 4.8 (stable, win64) is in `godot/`. A GitHub repository may be created.
+
+## Road to sale (2026-12-12)
+
+Romke asked for the game to become something a 15 to 25 year old would pay for. The prioritised design plan is in "Pelicarn road to sale.md": solid world first, then hands-on rescue and care, then the airship as the star, then sale readiness. No new species, islands or seas until those are in.
