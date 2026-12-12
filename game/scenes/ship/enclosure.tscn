@@ -1,7 +1,20 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://scripts/ship/enclosure.gd" id="1_enclosure"]
 [ext_resource type="Script" path="res://scripts/interaction/station.gd" id="2_station"]
+[ext_resource type="PackedScene" path="res://assets/stations/fence_10.glb" id="st_fence_10"]
+[ext_resource type="PackedScene" path="res://assets/stations/fence_3.glb" id="st_fence_3"]
+[ext_resource type="PackedScene" path="res://assets/stations/feeding_bowl.glb" id="st_feeding_bowl"]
+[ext_resource type="PackedScene" path="res://assets/stations/food_crate.glb" id="st_food_crate"]
+[ext_resource type="PackedScene" path="res://assets/stations/basin.glb" id="st_basin"]
+[ext_resource type="PackedScene" path="res://assets/stations/nook_planks.glb" id="st_nook_planks"]
+[ext_resource type="PackedScene" path="res://assets/stations/burrow.glb" id="st_burrow"]
+[ext_resource type="PackedScene" path="res://assets/stations/leaf_pile.glb" id="st_leaf_pile"]
+[ext_resource type="PackedScene" path="res://assets/stations/lamp_post.glb" id="st_lamp_post"]
+[ext_resource type="PackedScene" path="res://assets/stations/perch.glb" id="st_perch"]
+[ext_resource type="PackedScene" path="res://assets/stations/shell_tray.glb" id="st_shell_tray"]
+[ext_resource type="PackedScene" path="res://assets/stations/ledge.glb" id="st_ledge"]
+[ext_resource type="PackedScene" path="res://assets/stations/den.glb" id="st_den"]
 
 [sub_resource type="BoxShape3D" id="Shape_station"]
 size = Vector3(0.9, 1, 0.9)
@@ -51,34 +64,56 @@ albedo_color = Color(0.32, 0.33, 0.39, 1)
 script = ExtResource("1_enclosure")
 
 [node name="FenceL" type="CSGBox3D" parent="."]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.3, 0)
 use_collision = true
 size = Vector3(0.2, 0.6, 10)
 material = SubResource("Mat_wood")
 
 [node name="FenceR" type="CSGBox3D" parent="."]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.3, 0)
 use_collision = true
 size = Vector3(0.2, 0.6, 10)
 material = SubResource("Mat_wood")
 
 [node name="FenceBack" type="CSGBox3D" parent="."]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 5)
 use_collision = true
 size = Vector3(10, 0.6, 0.2)
 material = SubResource("Mat_wood")
 
 [node name="FenceFrontL" type="CSGBox3D" parent="."]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0.3, -5)
 use_collision = true
 size = Vector3(3, 0.6, 0.2)
 material = SubResource("Mat_wood")
 
 [node name="FenceFrontR" type="CSGBox3D" parent="."]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.3, -5)
 use_collision = true
 size = Vector3(3, 0.6, 0.2)
 material = SubResource("Mat_wood")
+
+[node name="FenceModels" type="Node3D" parent="."]
+
+[node name="Left" parent="FenceModels" instance=ExtResource("st_fence_10")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -5, 0, 0)
+
+[node name="Right" parent="FenceModels" instance=ExtResource("st_fence_10")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5, 0, 0)
+
+[node name="Back" parent="FenceModels" instance=ExtResource("st_fence_10")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 5)
+
+[node name="FrontL" parent="FenceModels" instance=ExtResource("st_fence_3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -5)
+
+[node name="FrontR" parent="FenceModels" instance=ExtResource("st_fence_3")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3.5, 0, -5)
 
 [node name="FeedingBowl" type="StaticBody3D" parent="." node_paths=PackedStringArray("enclosure")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -3)
@@ -91,10 +126,13 @@ transform = Transform3D(1, 0, 0, 0, 0.3, 0, 0, 0, 1, 0, 0.15, 0)
 shape = SubResource("Shape_station")
 
 [node name="Bowl" type="CSGCylinder3D" parent="FeedingBowl"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 radius = 0.4
 height = 0.2
 material = SubResource("Mat_brass")
+
+[node name="Model" parent="FeedingBowl" instance=ExtResource("st_feeding_bowl")]
 
 [node name="FoodCrate" type="StaticBody3D" parent="." node_paths=PackedStringArray("enclosure")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, 0, -3)
@@ -107,9 +145,12 @@ transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1, 0, 0.35, 0)
 shape = SubResource("Shape_station")
 
 [node name="Crate" type="CSGBox3D" parent="FoodCrate"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
 size = Vector3(0.9, 0.7, 0.9)
 material = SubResource("Mat_crate")
+
+[node name="Model" parent="FoodCrate" instance=ExtResource("st_food_crate")]
 
 [node name="Basin" type="StaticBody3D" parent="." node_paths=PackedStringArray("enclosure")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, 3)
@@ -122,13 +163,16 @@ transform = Transform3D(1.6, 0, 0, 0, 0.4, 0, 0, 0, 1.6, 0, 0.2, 0)
 shape = SubResource("Shape_station")
 
 [node name="Rim" type="CSGCylinder3D" parent="Basin"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
 radius = 0.7
 height = 0.4
 material = SubResource("Mat_wood")
 
+[node name="Model" parent="Basin" instance=ExtResource("st_basin")]
+
 [node name="Water" type="MeshInstance3D" parent="Basin"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.41, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.385, 0)
 material_override = SubResource("Mat_water")
 mesh = SubResource("Mesh_water")
 
@@ -143,19 +187,23 @@ transform = Transform3D(1, 0, 0, 0, 0.3, 0, 0, 0, 1, 0, 0.15, 0)
 shape = SubResource("Shape_station")
 
 [node name="Planks" type="CSGBox3D" parent="NookSpot"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 size = Vector3(0.8, 0.2, 0.8)
 material = SubResource("Mat_wood")
 
-[node name="Burrow" type="CSGSphere3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1, 3.5, 0, 3.6)
-radius = 1.0
-material = SubResource("Mat_dark")
+[node name="Model" parent="NookSpot" instance=ExtResource("st_nook_planks")]
 
-[node name="Leaves" type="CSGSphere3D" parent="."]
-transform = Transform3D(1.2, 0, 0, 0, 0.45, 0, 0, 0, 1.2, 3.5, 0, 3.6)
-radius = 1.0
-material = SubResource("Mat_leaves")
+[node name="Burrow" type="Node3D" parent="."]
+position = Vector3(3.5, 0, 3.6)
+
+[node name="Model" parent="Burrow" instance=ExtResource("st_burrow")]
+
+[node name="Leaves" type="Node3D" parent="."]
+position = Vector3(3.5, 0, 3.6)
+
+[node name="Model" parent="Leaves" instance=ExtResource("st_leaf_pile")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
 
 [node name="LampPost" type="StaticBody3D" parent="." node_paths=PackedStringArray("enclosure")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -3)
@@ -168,15 +216,19 @@ transform = Transform3D(0.4, 0, 0, 0, 2.2, 0, 0, 0, 0.4, 0, 1.1, 0)
 shape = SubResource("Shape_station")
 
 [node name="Post" type="CSGCylinder3D" parent="LampPost"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
 radius = 0.1
 height = 2.2
 material = SubResource("Mat_brass")
 
 [node name="Globe" type="CSGSphere3D" parent="LampPost"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
 radius = 0.25
 material = SubResource("Mat_lamp")
+
+[node name="Model" parent="LampPost" instance=ExtResource("st_lamp_post")]
 
 [node name="Light" type="OmniLight3D" parent="LampPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
@@ -188,67 +240,87 @@ omni_range = 8.0
 position = Vector3(3.5, 0, 3.6)
 
 [node name="Trunk" type="CSGCylinder3D" parent="Perch"]
+visible = false
 position = Vector3(0, 0.85, 0)
 radius = 0.11
 height = 1.7
 material = SubResource("Mat_wood")
 
 [node name="Branch" type="CSGCylinder3D" parent="Perch"]
+visible = false
 position = Vector3(0, 1.65, 0)
 rotation = Vector3(0, 0, 1.48)
 radius = 0.09
 height = 1.9
 material = SubResource("Mat_wood")
 
+[node name="Model" parent="Perch" instance=ExtResource("st_perch")]
+
 [node name="ShellTray" type="Node3D" parent="."]
 position = Vector3(3.5, 0, 3.6)
 
 [node name="Tray" type="CSGBox3D" parent="ShellTray"]
+visible = false
 position = Vector3(0, 0.11, 0)
 size = Vector3(1.6, 0.22, 0.8)
 material = SubResource("Mat_wood")
 
 [node name="Shell0" type="CSGSphere3D" parent="ShellTray"]
+visible = false
 position = Vector3(-0.48, 0.26, 0)
 radius = 0.16
 material = SubResource("Mat_lamp")
 
 [node name="Shell1" type="CSGSphere3D" parent="ShellTray"]
+visible = false
 position = Vector3(0, 0.26, 0)
 radius = 0.2
 material = SubResource("Mat_lamp")
 
 [node name="Shell2" type="CSGSphere3D" parent="ShellTray"]
+visible = false
 position = Vector3(0.48, 0.26, 0)
 radius = 0.24
 material = SubResource("Mat_lamp")
+
+[node name="Model" parent="ShellTray" instance=ExtResource("st_shell_tray")]
+
 [node name="Ledge" type="Node3D" parent="."]
 position = Vector3(3.5, 0, 3.6)
 
 [node name="Stone0" type="CSGBox3D" parent="Ledge"]
+visible = false
 position = Vector3(0, 0.65, 0)
 size = Vector3(0.76, 1.3, 1.25)
 material = SubResource("Mat_rock")
 
 [node name="Stone1" type="CSGBox3D" parent="Ledge"]
+visible = false
 position = Vector3(0, 1.4, 0)
 size = Vector3(1.8, 0.32, 1.25)
 material = SubResource("Mat_rock")
+
+[node name="Model" parent="Ledge" instance=ExtResource("st_ledge")]
 
 [node name="Den" type="Node3D" parent="."]
 position = Vector3(3.5, 0, 3.6)
 
 [node name="Stone0" type="CSGBox3D" parent="Den"]
+visible = false
 position = Vector3(-0.6, 0.45, 0)
 size = Vector3(0.48, 0.9, 1.25)
 material = SubResource("Mat_rock")
 
 [node name="Stone1" type="CSGBox3D" parent="Den"]
+visible = false
 position = Vector3(0.6, 0.45, 0)
 size = Vector3(0.48, 0.9, 1.25)
 material = SubResource("Mat_rock")
 
 [node name="Stone2" type="CSGBox3D" parent="Den"]
+visible = false
 position = Vector3(0, 1, 0)
 size = Vector3(1.7, 0.35, 1.25)
 material = SubResource("Mat_rock")
+
+[node name="Model" parent="Den" instance=ExtResource("st_den")]

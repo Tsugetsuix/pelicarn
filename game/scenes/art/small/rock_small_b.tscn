@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/props/rock_small_b.glb" id="1_prop"]
+
+[node name="rock_small_b" instance=ExtResource("1_prop")]
+
+[node name="rock_small_b" parent="." index="0"]
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0

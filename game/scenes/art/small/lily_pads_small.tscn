@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/props/lily_pads_small.glb" id="1_prop"]
+
+[node name="lily_pads_small" instance=ExtResource("1_prop")]
+
+[node name="lily_pads_small" parent="." index="0"]
+cast_shadow = 0
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0

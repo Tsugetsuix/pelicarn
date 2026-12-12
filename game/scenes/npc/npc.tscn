@@ -1,28 +1,12 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/npc/npc.gd" id="1_npc"]
+[ext_resource type="PackedScene" path="res://assets/characters/npc/npc.glb" id="2_model"]
+[ext_resource type="Script" path="res://scripts/art/npc_look.gd" id="3_look"]
 
 [sub_resource type="CapsuleShape3D" id="Shape"]
 radius = 0.4
 height = 1.75
-
-[sub_resource type="CapsuleMesh" id="Mesh_body"]
-radius = 0.4
-height = 1.75
-
-[sub_resource type="StandardMaterial3D" id="Mat_skin"]
-albedo_color = Color(0.95, 0.78, 0.62, 1)
-roughness = 0.8
-
-[sub_resource type="SphereMesh" id="Mesh_face"]
-material = SubResource("Mat_skin")
-radius = 0.22
-height = 0.44
-
-[sub_resource type="CylinderMesh" id="Mesh_hat"]
-top_radius = 0.22
-bottom_radius = 0.55
-height = 0.22
 
 [node name="NPC" type="StaticBody3D"]
 script = ExtResource("1_npc")
@@ -33,16 +17,16 @@ shape = SubResource("Shape")
 
 [node name="Body" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
-mesh = SubResource("Mesh_body")
 
 [node name="Face" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, -0.28)
-mesh = SubResource("Mesh_face")
 
 [node name="Hat" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.78, 0)
 visible = false
-mesh = SubResource("Mesh_hat")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+script = ExtResource("3_look")
 
 [node name="NameLabel" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.15, 0)

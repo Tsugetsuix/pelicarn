@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/props/mushroom_red.glb" id="1_prop"]
+
+[node name="mushroom_red" instance=ExtResource("1_prop")]
+
+[node name="mushroom_red" parent="." index="0"]
+visibility_range_end = 75.0
+visibility_range_end_margin = 10.0

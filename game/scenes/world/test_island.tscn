@@ -14,36 +14,91 @@
 [ext_resource type="PackedScene" path="res://scenes/world/shell_cay.tscn" id="12_reef"]
 [ext_resource type="Script" uid="uid://b6qxp8h74etrw" path="res://scripts/world/expedition_island.gd" id="13_expedition"]
 [ext_resource type="Script" path="res://scripts/world/wild_island.gd" id="14_wild"]
+[ext_resource type="Shader" path="res://shaders/stylized_sky.gdshader" id="20_sky_shader"]
+[ext_resource type="Shader" path="res://shaders/stylized_water.gdshader" id="21_water_shader"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
-sky_top_color = Color(0.32, 0.6, 0.95, 1)
-sky_horizon_color = Color(0.75, 0.88, 1, 1)
-ground_bottom_color = Color(0.1, 0.25, 0.4, 1)
-ground_horizon_color = Color(0.75, 0.88, 1, 1)
+[ext_resource type="PackedScene" path="res://assets/creatures/puffin/puffin.glb" id="c_puffin"]
+[ext_resource type="Script" path="res://scripts/art/ambient_creature.gd" id="s_ambient"]
+[ext_resource type="Shader" path="res://shaders/toon_surface.gdshader" id="s_toon"]
+[ext_resource type="PackedScene" path="res://assets/props/cliff_block_grassy.glb" id="p_cliff_block_grassy"]
+[ext_resource type="PackedScene" path="res://assets/props/rock_large_a.glb" id="p_rock_large_a"]
+[ext_resource type="PackedScene" path="res://assets/props/rock_medium_a.glb" id="p_rock_medium_a"]
+[ext_resource type="PackedScene" path="res://assets/props/rock_large_b.glb" id="p_rock_large_b"]
+[ext_resource type="PackedScene" path="res://assets/props/tide_pool.glb" id="p_tide_pool"]
+[ext_resource type="PackedScene" path="res://assets/props/clue_burrow.glb" id="p_clue_burrow"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/grass_tuft_b.tscn" id="p_grass_tuft_b"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/sea_thrift.tscn" id="p_sea_thrift"]
+[ext_resource type="PackedScene" path="res://assets/props/nesting_rock.glb" id="p_nesting_rock"]
+[ext_resource type="PackedScene" path="res://assets/props/clue_nest.glb" id="p_clue_nest"]
+[ext_resource type="PackedScene" path="res://assets/props/bush_a.glb" id="p_bush_a"]
+[ext_resource type="PackedScene" path="res://assets/props/bush_b.glb" id="p_bush_b"]
+[ext_resource type="PackedScene" path="res://assets/props/bush_berry.glb" id="p_bush_berry"]
+[ext_resource type="PackedScene" path="res://assets/props/tree_round_c.glb" id="p_tree_round_c"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/grass_tuft_a.tscn" id="p_grass_tuft_a"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/flowers_a.tscn" id="p_flowers_a"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/flowers_b.tscn" id="p_flowers_b"]
+[ext_resource type="PackedScene" path="res://assets/props/fence_section.glb" id="p_fence_section"]
+[ext_resource type="PackedScene" path="res://assets/props/rowboat.glb" id="p_rowboat"]
+[ext_resource type="PackedScene" path="res://assets/props/lobster_pot.glb" id="p_lobster_pot"]
+[ext_resource type="PackedScene" path="res://assets/props/barrel.glb" id="p_barrel"]
+[ext_resource type="PackedScene" path="res://assets/props/crate.glb" id="p_crate"]
+[ext_resource type="PackedScene" path="res://assets/props/fishing_net.glb" id="p_fishing_net"]
+[ext_resource type="PackedScene" path="res://assets/props/mooring_post.glb" id="p_mooring_post"]
+[ext_resource type="PackedScene" path="res://assets/props/campfire.glb" id="p_campfire"]
+[ext_resource type="PackedScene" path="res://assets/props/signpost.glb" id="p_signpost"]
+[ext_resource type="PackedScene" path="res://assets/props/lamp_post.glb" id="p_lamp_post"]
+[ext_resource type="PackedScene" path="res://assets/props/beach_rock.glb" id="p_beach_rock"]
+[ext_resource type="PackedScene" path="res://assets/props/rock_medium_b.glb" id="p_rock_medium_b"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/rock_small_b.tscn" id="p_rock_small_b"]
+[ext_resource type="PackedScene" path="res://assets/props/driftwood.glb" id="p_driftwood"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/shell_scallop.tscn" id="p_shell_scallop"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/starfish.tscn" id="p_starfish"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/rock_small_a.tscn" id="p_rock_small_a"]
+[ext_resource type="PackedScene" path="res://scenes/art/small/clue_feather.tscn" id="p_clue_feather"]
+
+[sub_resource type="ShaderMaterial" id="SkyMat"]
+shader = ExtResource("20_sky_shader")
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMat")
+process_mode = 2
+radiance_size = 1
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 2
 sky = SubResource("Sky")
-ambient_light_source = 3
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.7, 0.86, 1)
+reflected_light_source = 2
 tonemap_mode = 2
+tonemap_white = 6.0
 ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.2
+ssao_light_affect = 0.1
 glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.03
+glow_blend_mode = 1
+glow_hdr_threshold = 1.1
 fog_enabled = true
-fog_light_color = Color(0.72, 0.84, 0.97, 1)
-fog_density = 0.0007
-fog_sky_affect = 0.2
+fog_light_color = Color(0.74, 0.86, 0.97, 1)
+fog_density = 0.0011
+fog_aerial_perspective = 0.35
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_contrast = 1.05
+adjustment_saturation = 1.12
 
-[sub_resource type="StandardMaterial3D" id="Mat_sea"]
-albedo_color = Color(0.15, 0.5, 0.7, 1)
-metallic = 0.2
-roughness = 0.1
+[sub_resource type="ShaderMaterial" id="Mat_sea"]
+render_priority = -1
+shader = ExtResource("21_water_shader")
 
 [sub_resource type="PlaneMesh" id="Mesh_sea"]
 material = SubResource("Mat_sea")
 size = Vector2(3400, 3400)
+subdivide_width = 220
+subdivide_depth = 220
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
 albedo_color = Color(0.93, 0.82, 0.55, 1)
@@ -64,9 +119,25 @@ roughness = 0.05
 [sub_resource type="StandardMaterial3D" id="Mat_burrow"]
 albedo_color = Color(0.12, 0.09, 0.06, 1)
 
-[sub_resource type="StandardMaterial3D" id="Mat_puffin"]
-albedo_color = Color(0.08, 0.08, 0.1, 1)
-roughness = 0.7
+[sub_resource type="ShaderMaterial" id="Art_sand"]
+shader = ExtResource("s_toon")
+shader_parameter/albedo = Color(0.9412, 0.8353, 0.5882, 1)
+shader_parameter/side_color = Color(0.7341, 0.6012, 0.4175, 1)
+shader_parameter/two_tone = 1
+shader_parameter/noise_strength = 0.08
+shader_parameter/noise_scale = 0.07
+shader_parameter/rim_strength = 0.08
+
+[sub_resource type="ShaderMaterial" id="Art_grass"]
+shader = ExtResource("s_toon")
+shader_parameter/albedo = Color(0.4235, 0.7608, 0.2902, 1)
+shader_parameter/noise_strength = 0.14
+shader_parameter/noise_scale = 0.06
+shader_parameter/rim_strength = 0.1
+
+[sub_resource type="CylinderShape3D" id="Shape_trunk_0"]
+radius = 0.3
+height = 3
 
 [node name="TestIsland" type="Node3D" unique_id=237571219 node_paths=PackedStringArray("sun", "world_environment")]
 script = ExtResource("1_daynight")
@@ -79,7 +150,10 @@ environment = SubResource("Env")
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=797114072]
 transform = Transform3D(0.87758255, 0.37554693, -0.2980157, 0, 0.62161, 0.7833269, 0.47942555, -0.687434, 0.54551405, 0, 0, 0)
 shadow_enabled = true
-directional_shadow_max_distance = 150.0
+shadow_bias = 0.05
+shadow_blur = 1.5
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 160.0
 
 [node name="Sea" type="MeshInstance3D" parent="." unique_id=144809244]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -260)
@@ -92,7 +166,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 use_collision = true
 radius = 45.0
 sides = 48
-material = SubResource("Mat_sand")
+material = SubResource("Art_sand")
 
 [node name="GrassHill" type="CSGSphere3D" parent="Island" unique_id=1392743730]
 transform = Transform3D(1, 0, 0, 0, 0.2, 0, 0, 0, 1, 10, -1, -10)
@@ -100,9 +174,10 @@ use_collision = true
 radius = 20.0
 radial_segments = 32
 rings = 16
-material = SubResource("Mat_grass")
+material = SubResource("Art_grass")
 
 [node name="Cliff" type="CSGCylinder3D" parent="Island" unique_id=1136249624]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26, 5, 14)
 use_collision = true
 radius = 9.0
@@ -118,24 +193,28 @@ sides = 10
 material = SubResource("Mat_grass")
 
 [node name="Rock1" type="CSGBox3D" parent="Island" unique_id=667321065]
+visible = false
 transform = Transform3D(0.83241147, 0.02922064, 0.5533872, 0.0978434, 0.9751704, -0.19866933, -0.54545206, 0.21951991, 0.80888385, 18, 2, 22)
 use_collision = true
 size = Vector3(3, 2, 2.5)
 material = SubResource("Mat_rock")
 
 [node name="Rock2" type="CSGBox3D" parent="Island" unique_id=1997640959]
+visible = false
 transform = Transform3D(0.32807228, -0.17980471, 0.92738277, 0.24616797, 0.9640719, 0.09983342, -0.9120142, 0.19553936, 0.36054742, -10, 1.8, 30)
 use_collision = true
 size = Vector3(2, 1.5, 2)
 material = SubResource("Mat_rock")
 
 [node name="Rock3" type="CSGBox3D" parent="Island" unique_id=577597054]
+visible = false
 transform = Transform3D(0.9142624, 0.12595263, -0.3850456, -0.19643849, 0.9690615, -0.14943814, 0.35431072, 0.21226346, 0.91071844, 30, 1.9, -12)
 use_collision = true
 size = Vector3(4, 2, 3)
 material = SubResource("Mat_rock")
 
 [node name="RockPool1" type="CSGCylinder3D" parent="Island" unique_id=857142916]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.52, 24)
 radius = 2.0
 height = 0.05
@@ -143,6 +222,7 @@ sides = 20
 material = SubResource("Mat_pool")
 
 [node name="RockPool2" type="CSGCylinder3D" parent="Island" unique_id=915887332]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 1.52, 21)
 radius = 1.3
 height = 0.05
@@ -150,24 +230,1518 @@ sides = 20
 material = SubResource("Mat_pool")
 
 [node name="Burrow1" type="CSGSphere3D" parent="Island" unique_id=1718978540]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 12, 2.79, -4)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
 [node name="Burrow2" type="CSGSphere3D" parent="Island" unique_id=1532723113]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 16, 2.77, -7)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
 [node name="Burrow3" type="CSGSphere3D" parent="Island" unique_id=1325244986]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 13, 2.93, -8)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
 [node name="Burrow4" type="CSGSphere3D" parent="Island" unique_id=934953537]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 14, 2.82, -5.5)
 radius = 0.45
 material = SubResource("Mat_burrow")
+
+[node name="CliffModel" parent="Island" instance=ExtResource("p_cliff_block_grassy")]
+transform = Transform3D(1.4095, 0, -0.513, 0, 1.25, 0, 0.513, 0, 1.4095, -26, 0.2, 14)
+
+[node name="Rock1Model" parent="Island" instance=ExtResource("p_rock_large_a")]
+transform = Transform3D(0.7047, 0, -0.4753, 0, 0.85, 0, 0.4753, 0, 0.7047, 18, 1.25, 22)
+
+[node name="Rock2Model" parent="Island" instance=ExtResource("p_rock_medium_a")]
+transform = Transform3D(0.342, 0, -0.9397, 0, 1, 0, 0.9397, 0, 0.342, -10, 1.3, 30)
+
+[node name="Rock3Model" parent="Island" instance=ExtResource("p_rock_large_b")]
+transform = Transform3D(0.9735, 0, 0.3933, 0, 1.05, 0, -0.3933, 0, 0.9735, 30, 1.25, -12)
+
+[node name="RockPool1Model" parent="Island" instance=ExtResource("p_tide_pool")]
+transform = Transform3D(0.6106, 0, -0.1077, 0, 0.62, 0, 0.1077, 0, 0.6106, -14, 1.5, 24)
+
+[node name="RockPool2Model" parent="Island" instance=ExtResource("p_tide_pool")]
+transform = Transform3D(0.1436, 0, -0.3947, 0, 0.42, 0, 0.3947, 0, 0.1436, -19, 1.5, 21)
+
+[node name="Burrow1Model" parent="Island" instance=ExtResource("p_clue_burrow")]
+transform = Transform3D(0.7115, 0, -0.2372, 0, 0.75, 0, 0.2372, 0, 0.7115, 12, 2.8147, -4)
+
+[node name="Burrow2Model" parent="Island" instance=ExtResource("p_clue_burrow")]
+transform = Transform3D(0.3354, 0, -0.6708, 0, 0.75, 0, 0.6708, 0, 0.3354, 16, 2.7883, -7)
+
+[node name="Burrow3Model" parent="Island" instance=ExtResource("p_clue_burrow")]
+transform = Transform3D(0.416, 0, -0.624, 0, 0.75, 0, 0.624, 0, 0.416, 13, 2.9545, -8)
+
+[node name="Burrow4Model" parent="Island" instance=ExtResource("p_clue_burrow")]
+transform = Transform3D(0.5606, 0, -0.4983, 0, 0.75, 0, 0.4983, 0, 0.5606, 14, 2.8344, -5.5)
+
+[node name="Dressing" type="Node3D" parent="Island"]
+
+[node name="Cliff" type="Node3D" parent="Island/Dressing"]
+
+[node name="Top0" parent="Island/Dressing/Cliff" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, -29, 10.3, 16)
+
+[node name="Top1" parent="Island/Dressing/Cliff" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.8184, 0, -0.8776, 0, 1.2, 0, 0.8776, 0, 0.8184, -24, 10.3, 10)
+
+[node name="Top2" parent="Island/Dressing/Cliff" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.0837, 0, -1.1971, 0, 1.2, 0, 1.1971, 0, -0.0837, -22, 10.3, 17)
+
+[node name="Top3" parent="Island/Dressing/Cliff" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.9326, 0, -0.7552, 0, 1.2, 0, 0.7552, 0, -0.9326, -31, 10.3, 11)
+
+[node name="Top4" parent="Island/Dressing/Cliff" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.1883, 0, 0.167, 0, 1.2, 0, -0.167, 0, -1.1883, -26, 10.3, 19.5)
+
+[node name="Top5" parent="Island/Dressing/Cliff" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.6883, 0, 0.983, 0, 1.2, 0, -0.983, 0, -0.6883, -20.5, 10.3, 13)
+
+[node name="Top6" parent="Island/Dressing/Cliff" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.2495, 0, 1.1738, 0, 1.2, 0, -1.1738, 0, 0.2495, -28, 10.3, 8)
+
+[node name="Top7" parent="Island/Dressing/Cliff" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(1.0286, 0, 0.618, 0, 1.2, 0, -0.618, 0, 1.0286, -25, 10.3, 15)
+
+[node name="Nest" parent="Island/Dressing/Cliff" instance=ExtResource("p_nesting_rock")]
+transform = Transform3D(0.5196, 0, -0.3, 0, 0.6, 0, 0.3, 0, 0.5196, -30, 10.1, 13)
+
+[node name="NestTop" parent="Island/Dressing/Cliff" instance=ExtResource("p_clue_nest")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, -27.5, 10.3, 17)
+
+[node name="Hill" type="Node3D" parent="Island/Dressing"]
+
+[node name="Bush0" parent="Island/Dressing/Hill" instance=ExtResource("p_bush_a")]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, -3, 1.1891, -20)
+
+[node name="Bush1" parent="Island/Dressing/Hill" instance=ExtResource("p_bush_b")]
+transform = Transform3D(0.342, 0, -0.9397, 0, 1, 0, 0.9397, 0, 0.342, 22, 1.398, -20)
+
+[node name="Bush2" parent="Island/Dressing/Hill" instance=ExtResource("p_bush_berry")]
+transform = Transform3D(-0.8426, 0, -0.7071, 0, 1.1, 0, 0.7071, 0, -0.8426, 0, 1.9725, -2)
+
+[node name="Bush3" parent="Island/Dressing/Hill" instance=ExtResource("p_bush_a")]
+transform = Transform3D(-0.7794, 0, 0.45, 0, 0.9, 0, -0.45, 0, -0.7794, 24, 1.4923, -4)
+
+[node name="Bush4" parent="Island/Dressing/Hill" instance=ExtResource("p_bush_b")]
+transform = Transform3D(0.1736, 0, 0.9848, 0, 1, 0, -0.9848, 0, 0.1736, 6, 1.8326, -23)
+
+[node name="Tree0" parent="Island/Dressing/Hill" instance=ExtResource("p_tree_round_c")]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, -6, 1.4, -25)
+
+[node name="Trunk" type="StaticBody3D" parent="Island/Dressing/Hill/Tree0"]
+
+[node name="Shape" type="CollisionShape3D" parent="Island/Dressing/Hill/Tree0/Trunk"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("Shape_trunk_0")
+
+[node name="Tree1" parent="Island/Dressing/Hill" instance=ExtResource("p_tree_round_c")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 20, 1.4, -27)
+
+[node name="Trunk" type="StaticBody3D" parent="Island/Dressing/Hill/Tree1"]
+
+[node name="Shape" type="CollisionShape3D" parent="Island/Dressing/Hill/Tree1/Trunk"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("Shape_trunk_0")
+
+[node name="Tree2" parent="Island/Dressing/Hill" instance=ExtResource("p_tree_round_c")]
+transform = Transform3D(-0.75, 0, 0, 0, 0.75, 0, 0, 0, -0.75, 27, 1.4, -22)
+
+[node name="Trunk" type="StaticBody3D" parent="Island/Dressing/Hill/Tree2"]
+
+[node name="Shape" type="CollisionShape3D" parent="Island/Dressing/Hill/Tree2/Trunk"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("Shape_trunk_0")
+
+[node name="Grass0" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.9813, 0, 0.8933, 0, 1.3271, 0, -0.8933, 0, -0.9813, 3.4447, 2.6845, -12.8939)
+
+[node name="Grass1" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0255, 0, 0.3299, 0, 1.0772, 0, -0.3299, 0, 1.0255, 13.3357, 2.8682, -12.2498)
+
+[node name="Grass2" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4655, 0, 1.0388, 0, 1.1384, 0, -1.0388, 0, -0.4655, 7.6699, 2.7499, -4.2043)
+
+[node name="Grass3" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.097, 0, 0.8619, 0, 1.3951, 0, -0.8619, 0, 1.097, 8.5559, 2.0139, -22.7763)
+
+[node name="Grass4" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.1078, 0, 1.2554, 0, 1.26, 0, -1.2554, 0, 0.1078, 10.8027, 2.3465, 0.5331)
+
+[node name="Grass5" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.1046, 0, -1.4409, 0, 1.4447, 0, 1.4409, 0, -0.1046, 1.4981, 2.4029, -15.4449)
+
+[node name="Grass6" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.4418, 0, 0.2862, 0, 1.47, 0, -0.2862, 0, 1.4418, 5.1888, 2.7368, -5.716)
+
+[node name="Grass7" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.7332, 0, -1.1846, 0, 1.3932, 0, 1.1846, 0, -0.7332, 11.897, 2.2453, 1.1772)
+
+[node name="Grass8" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.6067, 0, 1.266, 0, 1.4039, 0, -1.266, 0, -0.6067, 18.0677, 2.5661, -7.1696)
+
+[node name="Grass9" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.3772, 0, 1.1104, 0, 1.1727, 0, -1.1104, 0, 0.3772, -4.4377, 1.4951, -15.4414)
+
+[node name="Grass10" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0893, 0, -0.8429, 0, 1.3774, 0, 0.8429, 0, -1.0893, 8.216, 2.0024, 2.8022)
+
+[node name="Grass11" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.6906, 0, 1.0103, 0, 1.2238, 0, -1.0103, 0, -0.6906, -0.5809, 2.3348, -11.2742)
+
+[node name="Grass12" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.6446, 0, 0.6551, 0, 0.9191, 0, -0.6551, 0, 0.6446, 16.8679, 2.1203, -20.0778)
+
+[node name="Grass13" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.1747, 0, -0.0991, 0, 1.1788, 0, 0.0991, 0, 1.1747, 1.5874, 2.3298, -3.3924)
+
+[node name="Grass14" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.1507, 0, -0.8068, 0, 1.4053, 0, 0.8068, 0, 1.1507, 22.3058, 1.9209, -4.7174)
+
+[node name="Grass15" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.2156, 0, -0.7518, 0, 1.4293, 0, 0.7518, 0, 1.2156, -2.6703, 1.8783, -15.0084)
+
+[node name="Grass16" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.1532, 0, -0.9684, 0, 0.9804, 0, 0.9684, 0, 0.1532, 14.9756, 2.368, -19.1197)
+
+[node name="Grass17" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.0308, 0, 1.3062, 0, 1.3066, 0, -1.3062, 0, 0.0308, 5.5029, 2.8475, -10.1407)
+
+[node name="Grass18" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.0636, 0, -0.6713, 0, 1.2577, 0, 0.6713, 0, -1.0636, 23.9671, 1.7944, -8.373)
+
+[node name="Grass19" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.3883, 0, 0.4806, 0, 1.4691, 0, -0.4806, 0, -1.3883, 13.9686, 2.4495, -18.8369)
+
+[node name="Grass20" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.2224, 0, 0.0581, 0, 1.2238, 0, -0.0581, 0, -1.2224, 15.7853, 2.7647, -11.6525)
+
+[node name="Grass21" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.1146, 0, -0.2711, 0, 1.1471, 0, 0.2711, 0, -1.1146, 10.2964, 2.7302, -16.5312)
+
+[node name="Grass22" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.3559, 0, 0.899, 0, 0.9669, 0, -0.899, 0, -0.3559, 20.138, 2.2553, -5.0915)
+
+[node name="Grass23" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.5168, 0, 1.3624, 0, 1.4572, 0, -1.3624, 0, -0.5168, 6.4209, 2.8609, -12.1948)
+
+[node name="Grass24" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.0857, 0, 1.2228, 0, 1.2258, 0, -1.2228, 0, 0.0857, 7.515, 2.688, -16.6716)
+
+[node name="Grass25" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.5801, 0, -0.7632, 0, 0.9586, 0, 0.7632, 0, -0.5801, 1.7177, 2.5833, -11.1767)
+
+[node name="Grass26" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0233, 0, -0.6707, 0, 1.2235, 0, 0.6707, 0, 1.0233, 9.5539, 1.6379, 4.805)
+
+[node name="Grass27" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.0355, 0, 0.9712, 0, 1.4197, 0, -0.9712, 0, 1.0355, 12.1961, 2.5342, -18.6034)
+
+[node name="Grass28" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5487, 0, -1.2329, 0, 1.3495, 0, 1.2329, 0, 0.5487, 0.3767, 2.4395, -11.7252)
+
+[node name="Grass29" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.4176, 0, 1.1122, 0, 1.188, 0, -1.1122, 0, 0.4176, 0.5767, 2.1557, -17.3686)
+
+[node name="Grass30" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.6367, 0, 0.7867, 0, 1.012, 0, -0.7867, 0, 0.6367, 13.0866, 2.841, -13.4612)
+
+[node name="Grass31" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.6188, 0, -1.0381, 0, 1.2085, 0, 1.0381, 0, -0.6188, 11.141, 2.8819, -6.5056)
+
+[node name="Grass32" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.1704, 0, 1.1568, 0, 1.1693, 0, -1.1568, 0, -0.1704, 11.8972, 2.6312, -2.4094)
+
+[node name="Grass33" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.4571, 0, -1.3446, 0, 1.4202, 0, 1.3446, 0, -0.4571, 5.9838, 2.7699, -14.3681)
+
+[node name="Grass34" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.8962, 0, -0.7235, 0, 1.1518, 0, 0.7235, 0, -0.8962, 23.6305, 1.5606, -16.6203)
+
+[node name="Grass35" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.1963, 0, -1.1735, 0, 1.1898, 0, 1.1735, 0, 0.1963, 6.7527, 2.5162, -18.4559)
+
+[node name="Grass36" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.3036, 0, 1.075, 0, 1.117, 0, -1.075, 0, -0.3036, 12.6275, 2.3244, -20.413)
+
+[node name="Grass37" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.6271, 0, 1.0184, 0, 1.196, 0, -1.0184, 0, -0.6271, 19.15, 1.913, -0.1617)
+
+[node name="Grass38" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.4733, 0, -0.1101, 0, 1.4774, 0, 0.1101, 0, 1.4733, 12.2815, 2.8481, -13.8608)
+
+[node name="Grass39" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.2908, 0, -1.1925, 0, 1.2275, 0, 1.1925, 0, -0.2908, 22.3961, 1.998, -6.2474)
+
+[node name="Grass40" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.99, 0, 0.2617, 0, 1.024, 0, -0.2617, 0, 0.99, 12.443, 1.7656, -23.9941)
+
+[node name="Grass41" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.9418, 0, -0.4001, 0, 1.0232, 0, 0.4001, 0, 0.9418, 15.2894, 2.7539, -13.2066)
+
+[node name="Grass42" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.8079, 0, -1.1565, 0, 1.4107, 0, 1.1565, 0, 0.8079, 14.9718, 1.6284, -23.9975)
+
+[node name="Grass43" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9198, 0, 0.1001, 0, 0.9252, 0, -0.1001, 0, -0.9198, -0.8283, 1.6793, -0.1751)
+
+[node name="Grass44" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.1634, 0, -1.1955, 0, 1.2067, 0, 1.1955, 0, -0.1634, 0.3599, 1.5195, -21.917)
+
+[node name="Grass45" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.496, 0, -0.9637, 0, 1.0838, 0, 0.9637, 0, 0.496, 14.9489, 2.7909, -12.5885)
+
+[node name="Grass46" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.9634, 0, 0.6582, 0, 1.1667, 0, -0.6582, 0, 0.9634, 6.4144, 2.3472, -19.9307)
+
+[node name="Grass47" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.1325, 0, -1.2516, 0, 1.2585, 0, 1.2516, 0, 0.1325, 9.7092, 2.582, -18.3746)
+
+[node name="Grass48" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9202, 0, -0.7887, 0, 1.212, 0, 0.7887, 0, 0.9202, 9.3324, 2.8264, -14.8875)
+
+[node name="Grass49" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.5706, 0, 0.7636, 0, 0.9532, 0, -0.7636, 0, -0.5706, 16.2933, 2.7465, -10.2606)
+
+[node name="Grass50" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0356, 0, 0.3259, 0, 1.0857, 0, -0.3259, 0, -1.0356, 16.9814, 2.2025, -19.3159)
+
+[node name="Grass51" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.0422, 0, 1.2688, 0, 1.2695, 0, -1.2688, 0, -0.0422, 10.4214, 2.4618, -0.4339)
+
+[node name="Grass52" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0653, 0, 0.681, 0, 1.2643, 0, -0.681, 0, 1.0653, 22.3407, 2.0889, -8.8202)
+
+[node name="Grass53" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.4133, 0, -0.923, 0, 1.0113, 0, 0.923, 0, 0.4133, 7.3423, 2.0748, 2.1995)
+
+[node name="Grass54" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.3973, 0, 1.3281, 0, 1.3862, 0, -1.3281, 0, -0.3973, 13.5911, 1.9911, -22.4859)
+
+[node name="Grass55" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0625, 0, -0.4405, 0, 1.1501, 0, 0.4405, 0, 1.0625, 17.1301, 1.8558, -21.7504)
+
+[node name="Grass56" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.2419, 0, -1.1554, 0, 1.1804, 0, 1.1554, 0, -0.2419, 11.6407, 1.7986, -23.9442)
+
+[node name="Grass57" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.8597, 0, 0.8878, 0, 1.2358, 0, -0.8878, 0, 0.8597, 1.9493, 2.5387, -6.3656)
+
+[node name="Grass58" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.0495, 0, 1.358, 0, 1.3589, 0, -1.358, 0, -0.0495, 10.8288, 2.6918, -2.9793)
+
+[node name="Grass59" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.2199, 0, -1.2521, 0, 1.2712, 0, 1.2521, 0, -0.2199, 5.4387, 2.3852, -0.8249)
+
+[node name="Grass60" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.8384, 0, -0.8368, 0, 1.1845, 0, 0.8368, 0, -0.8384, 6.9081, 2.8791, -7.8806)
+
+[node name="Grass61" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.2764, 0, 0.2477, 0, 1.3002, 0, -0.2477, 0, -1.2764, -0.0432, 2.283, -5.373)
+
+[node name="Grass62" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.6883, 0, -1.2226, 0, 1.403, 0, 1.2226, 0, 0.6883, 6.2337, 2.3609, -0.2556)
+
+[node name="Grass63" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.577, 0, -0.9222, 0, 1.0878, 0, 0.9222, 0, 0.577, 1.675, 1.7414, 1.6575)
+
+[node name="Grass64" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8706, 0, 1.2106, 0, 1.4911, 0, -1.2106, 0, 0.8706, 17.7819, 2.6328, -10.6063)
+
+[node name="Grass65" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.985, 0, -1.0928, 0, 1.4712, 0, 1.0928, 0, -0.985, 16.9418, 1.7604, 2.4238)
+
+[node name="Grass66" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.4326, 0, -0.3433, 0, 1.4732, 0, 0.3433, 0, 1.4326, 1.1142, 1.8582, 0.4692)
+
+[node name="Grass67" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.2792, 0, -0.8776, 0, 0.921, 0, 0.8776, 0, 0.2792, 20.6839, 2.2339, -14.0309)
+
+[node name="Grass68" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.075, 0, 0.994, 0, 0.9968, 0, -0.994, 0, 0.075, 7.8968, 2.8244, -14.5062)
+
+[node name="Grass69" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.0122, 0, 0.9041, 0, 0.9042, 0, -0.9041, 0, 0.0122, -4.8155, 1.6299, -10.977)
+
+[node name="Grass70" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.7934, 0, -0.7828, 0, 1.1145, 0, 0.7828, 0, 0.7934, 3.24, 2.7095, -10.9827)
+
+[node name="Grass71" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0201, 0, -0.5984, 0, 1.1827, 0, 0.5984, 0, 1.0201, 15.7703, 2.6347, -15.2236)
+
+[node name="Grass72" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.7625, 0, -1.1057, 0, 1.3431, 0, 1.1057, 0, -0.7625, 15.7066, 2.6877, -14.2628)
+
+[node name="Grass73" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.4777, 0, -0.066, 0, 1.4792, 0, 0.066, 0, -1.4777, 18.689, 2.5525, -10.211)
+
+[node name="Grass74" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5559, 0, 0.8345, 0, 1.0027, 0, -0.8345, 0, 0.5559, 4.2174, 1.5556, -24.0298)
+
+[node name="Grass75" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.2475, 0, 0.7131, 0, 1.4369, 0, -0.7131, 0, 1.2475, 1.4766, 2.4431, -5.277)
+
+[node name="Grass76" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.1162, 0, 0.4829, 0, 1.2161, 0, -0.4829, 0, -1.1162, 9.4736, 2.7467, -3.7268)
+
+[node name="Grass77" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5268, 0, -0.9572, 0, 1.0926, 0, 0.9572, 0, 0.5268, 1.4037, 2.5287, -7.564)
+
+[node name="Grass78" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.19, 0, -0.9997, 0, 1.0176, 0, 0.9997, 0, 0.19, 17.1536, 2.5521, -5.0549)
+
+[node name="Grass79" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.8252, 0, 0.7193, 0, 1.0947, 0, -0.7193, 0, -0.8252, 6.2222, 2.878, -9.9511)
+
+[node name="Grass80" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.1376, 0, 1.2363, 0, 1.2439, 0, -1.2363, 0, 0.1376, 19.9129, 2.3756, -7.1064)
+
+[node name="Grass81" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.4444, 0, 0.8424, 0, 0.9525, 0, -0.8424, 0, 0.4444, 16.8209, 1.555, -23.5582)
+
+[node name="Grass82" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.6905, 0, 0.987, 0, 1.2046, 0, -0.987, 0, 0.6905, 16.4135, 1.9101, -21.824)
+
+[node name="Grass83" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.7038, 0, 0.7698, 0, 1.0431, 0, -0.7698, 0, -0.7038, 12.9801, 2.8081, -14.3587)
+
+[node name="Grass84" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.3803, 0, 1.0786, 0, 1.1436, 0, -1.0786, 0, -0.3803, 4.8711, 2.8113, -9.0276)
+
+[node name="Grass85" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.2227, 0, 1.2305, 0, 1.2505, 0, -1.2305, 0, -0.2227, -1.7792, 2.1358, -12.7406)
+
+[node name="Grass86" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.688, 0, -0.8331, 0, 1.0804, 0, 0.8331, 0, 0.688, -4.4998, 1.5346, -5.2302)
+
+[node name="Grass87" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.0114, 0, 0.9095, 0, 0.9096, 0, -0.9095, 0, 0.0114, 14.2976, 2.8523, -9.0895)
+
+[node name="Grass88" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.8298, 0, 0.9042, 0, 1.2272, 0, -0.9042, 0, -0.8298, 17.1805, 2.513, -15.5736)
+
+[node name="Grass89" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.2411, 0, 1.0706, 0, 1.0974, 0, -1.0706, 0, -0.2411, 9.3933, 1.9302, -23.3263)
+
+[node name="Grass90" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.1737, 0, -0.171, 0, 1.1861, 0, 0.171, 0, -1.1737, 9.3688, 2.7941, -4.5074)
+
+[node name="Grass91" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.0048, 0, 0.9438, 0, 0.9438, 0, -0.9438, 0, -0.0048, 18.6422, 2.2862, -16.8602)
+
+[node name="Grass92" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0536, 0, 0.0677, 0, 1.0558, 0, -0.0677, 0, -1.0536, 14.0375, 1.5395, 4.699)
+
+[node name="Grass93" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.8939, 0, 0.5616, 0, 1.0557, 0, -0.5616, 0, -0.8939, 23.3574, 1.9092, -11.6318)
+
+[node name="Grass94" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.2825, 0, -0.9998, 0, 1.039, 0, 0.9998, 0, 0.2825, 20.3686, 2.3702, -10.2217)
+
+[node name="Grass95" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8827, 0, 0.6863, 0, 1.1181, 0, -0.6863, 0, 0.8827, 17.0115, 2.4186, -17.0749)
+
+[node name="Grass96" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9787, 0, 0.9171, 0, 1.3412, 0, -0.9171, 0, 0.9787, 12.3745, 1.7398, 4.1345)
+
+[node name="Grass97" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.1459, 0, -1.2237, 0, 1.2324, 0, 1.2237, 0, -0.1459, 2.1162, 2.2829, -2.2447)
+
+[node name="Grass98" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.4575, 0, -0.08, 0, 1.4597, 0, 0.08, 0, 1.4575, 2.2974, 1.6405, 2.6375)
+
+[node name="Grass99" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.6582, 0, 0.7092, 0, 0.9675, 0, -0.7092, 0, -0.6582, 18.7215, 2.4001, -4.8658)
+
+[node name="Grass100" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.1886, 0, 0.1419, 0, 1.1971, 0, -0.1419, 0, -1.1886, 17.2973, 2.6327, -12.7752)
+
+[node name="Grass101" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.513, 0, 0.9431, 0, 1.0736, 0, -0.9431, 0, -0.513, 24.5797, 1.6699, -11.5773)
+
+[node name="Grass102" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.0744, 0, 0.6839, 0, 1.2736, 0, -0.6839, 0, 1.0744, 2.4782, 2.1113, -0.3264)
+
+[node name="Grass103" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.2487, 0, -0.6135, 0, 1.3912, 0, 0.6135, 0, 1.2487, -3.596, 1.5926, -3.6309)
+
+[node name="Grass104" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8102, 0, 0.7181, 0, 1.0826, 0, -0.7181, 0, 0.8102, 20.2617, 1.9501, -1.652)
+
+[node name="Grass105" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.3402, 0, 1.3747, 0, 1.4161, 0, -1.3747, 0, -0.3402, 3.5375, 2.7117, -12.1145)
+
+[node name="Grass106" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.6947, 0, 0.6366, 0, 0.9422, 0, -0.6366, 0, 0.6947, 8.0425, 2.8886, -12.8901)
+
+[node name="Grass107" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5446, 0, 0.8965, 0, 1.049, 0, -0.8965, 0, 0.5446, 3.1756, 2.7015, -8.7429)
+
+[node name="Grass108" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.42, 0, 1.2429, 0, 1.312, 0, -1.2429, 0, 0.42, 6.2334, 2.6251, -16.9388)
+
+[node name="Grass109" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.4077, 0, -0.3086, 0, 1.4411, 0, 0.3086, 0, -1.4077, 7.8774, 2.6416, -17.402)
+
+[node name="Grass110" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.492, 0, 1.4134, 0, 1.4966, 0, -1.4134, 0, 0.492, 9.3866, 1.8217, 3.9088)
+
+[node name="Grass111" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.2023, 0, 0.3192, 0, 1.2439, 0, -0.3192, 0, 1.2023, 0.6512, 2.4422, -12.7777)
+
+[node name="Grass112" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.1232, 0, 1.2965, 0, 1.3023, 0, -1.2965, 0, -0.1232, 1.7392, 1.9984, -19.9721)
+
+[node name="Grass113" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9713, 0, -0.7035, 0, 1.1993, 0, 0.7035, 0, -0.9713, -1.9462, 1.4984, -0.2565)
+
+[node name="Grass114" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.0282, 0, 0.0506, 0, 1.0295, 0, -0.0506, 0, -1.0282, 8.6766, 2.8686, -6.2092)
+
+[node name="Grass115" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.0977, 0, -1.4033, 0, 1.4067, 0, 1.4033, 0, -0.0977, 11.4505, 2.4071, -19.9554)
+
+[node name="Grass116" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.7485, 0, 1.0853, 0, 1.3184, 0, -1.0853, 0, 0.7485, 19.313, 2.3769, -5.565)
+
+[node name="Grass117" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.4541, 0, 1.1173, 0, 1.206, 0, -1.1173, 0, -0.4541, 12.6647, 2.8958, -11.9171)
+
+[node name="Grass118" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.165, 0, 0.5766, 0, 1.2999, 0, -0.5766, 0, -1.165, 13.5836, 2.208, -21.0363)
+
+[node name="Grass119" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.165, 0, -0.0537, 0, 1.1662, 0, 0.0537, 0, 1.165, 4.2516, 2.7513, -7.6125)
+
+[node name="Grass120" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.005, 0, 0.1935, 0, 1.0234, 0, -0.1935, 0, 1.005, 2.817, 2.0612, -20.3159)
+
+[node name="Grass121" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9268, 0, -0.1921, 0, 0.9465, 0, 0.1921, 0, -0.9268, 12.4987, 1.9368, -23.0662)
+
+[node name="Grass122" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.0438, 0, -1.3938, 0, 1.3945, 0, 1.3938, 0, -0.0438, 3.052, 1.8268, 2.0346)
+
+[node name="Grass123" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.3502, 0, -0.2819, 0, 1.3793, 0, 0.2819, 0, 1.3502, 12.4271, 2.7735, -15.3503)
+
+[node name="Grass124" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.4219, 0, 1.3568, 0, 1.4209, 0, -1.3568, 0, 0.4219, 20.0075, 2.2239, -4.3533)
+
+[node name="Grass125" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.0653, 0, -1.4575, 0, 1.4589, 0, 1.4575, 0, -0.0653, 6.0879, 2.2295, 0.7619)
+
+[node name="Grass126" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.8103, 0, -0.8443, 0, 1.1702, 0, 0.8443, 0, -0.8103, 22.3113, 2.0943, -11.1214)
+
+[node name="Grass127" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.1684, 0, 0.3737, 0, 1.2267, 0, -0.3737, 0, 1.1684, -2.8168, 2.0196, -9.5793)
+
+[node name="Grass128" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4066, 0, 0.8765, 0, 0.9662, 0, -0.8765, 0, -0.4066, 18.4351, 2.2714, -2.7155)
+
+[node name="Grass129" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.0583, 0, -0.0317, 0, 1.0588, 0, 0.0317, 0, 1.0583, 4.3652, 2.2174, -20.0673)
+
+[node name="Grass130" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0979, 0, -0.8596, 0, 1.3944, 0, 0.8596, 0, 1.0979, 1.932, 2.4254, -4.2602)
+
+[node name="Grass131" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.0028, 0, -1.4745, 0, 1.4745, 0, 1.4745, 0, 0.0028, 13.5768, 2.6053, -2.7081)
+
+[node name="Grass132" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.4418, 0, 0.9139, 0, 1.0151, 0, -0.9139, 0, -0.4418, 14.6853, 2.0991, 1.4072)
+
+[node name="Grass133" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.2664, 0, 1.0578, 0, 1.0908, 0, -1.0578, 0, -0.2664, 22.5857, 1.9802, -13.4709)
+
+[node name="Grass134" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.932, 0, 0.1594, 0, 0.9456, 0, -0.1594, 0, -0.932, 21.9621, 1.9825, -15.1969)
+
+[node name="Grass135" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.6822, 0, 1.1908, 0, 1.3723, 0, -1.1908, 0, 0.6822, 18.4927, 2.5657, -11.0175)
+
+[node name="Grass136" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.1483, 0, 0.6396, 0, 1.3144, 0, -0.6396, 0, -1.1483, 12.8602, 1.5627, -24.8714)
+
+[node name="Grass137" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.5228, 0, -0.8249, 0, 0.9766, 0, 0.8249, 0, -0.5228, 15.6016, 1.7823, -22.9645)
+
+[node name="Grass138" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.6113, 0, -1.1969, 0, 1.3439, 0, 1.1969, 0, -0.6113, 2.0443, 2.5648, -13.1675)
+
+[node name="Grass139" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9047, 0, 0.3787, 0, 0.9808, 0, -0.3787, 0, -0.9047, 11.4572, 2.4895, -19.2023)
+
+[node name="Grass140" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.0689, 0, -1.183, 0, 1.185, 0, 1.183, 0, 0.0689, 9.9889, 2.3807, -20.2842)
+
+[node name="Grass141" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9231, 0, -0.0839, 0, 0.9269, 0, 0.0839, 0, 0.9231, 14.9695, 2.8136, -11.4556)
+
+[node name="Grass142" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.932, 0, -0.3039, 0, 0.9803, 0, 0.3039, 0, -0.932, 3.7558, 2.5747, -15.7047)
+
+[node name="Grass143" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.7486, 0, 0.6281, 0, 0.9772, 0, -0.6281, 0, 0.7486, 4.5859, 2.6251, -4.2531)
+
+[node name="Grass144" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.0062, 0, 1.3768, 0, 1.3768, 0, -1.3768, 0, -0.0062, -3.6415, 1.8729, -9.4229)
+
+[node name="Grass145" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4897, 0, -1.1231, 0, 1.2252, 0, 1.1231, 0, -0.4897, 1.7794, 2.1795, -1.5336)
+
+[node name="Grass146" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.2687, 0, 0.0632, 0, 1.2703, 0, -0.0632, 0, 1.2687, -2.2162, 1.8753, -16.0684)
+
+[node name="Grass147" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.1275, 0, -0.9673, 0, 1.4855, 0, 0.9673, 0, -1.1275, 3.7385, 1.9703, -21.5213)
+
+[node name="Grass148" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.0894, 0, -1.4705, 0, 1.4732, 0, 1.4705, 0, -0.0894, 11.0589, 2.6413, -17.6309)
+
+[node name="Grass149" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4241, 0, -1.0721, 0, 1.1529, 0, 1.0721, 0, -0.4241, 8.3061, 2.8896, -6.981)
+
+[node name="Grass150" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.5177, 0, -1.1828, 0, 1.2911, 0, 1.1828, 0, -0.5177, 14.8144, 2.1037, -21.3216)
+
+[node name="Grass151" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.9709, 0, 0.8847, 0, 1.3135, 0, -0.8847, 0, 0.9709, 12.5584, 1.9176, 3.164)
+
+[node name="Grass152" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.6191, 0, -1.3599, 0, 1.4942, 0, 1.3599, 0, 0.6191, 4.5582, 2.4626, -17.8699)
+
+[node name="Grass153" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.205, 0, 1.1862, 0, 1.2038, 0, -1.1862, 0, -0.205, 1.4939, 2.2931, -16.945)
+
+[node name="Grass154" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5651, 0, 0.7814, 0, 0.9644, 0, -0.7814, 0, 0.5651, 16.3032, 2.2273, -0.4215)
+
+[node name="Grass155" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.1192, 0, 0.7927, 0, 1.3715, 0, -0.7927, 0, -1.1192, -1.6352, 2.0038, -15.6106)
+
+[node name="Grass156" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.2167, 0, 1.2856, 0, 1.3038, 0, -1.2856, 0, 0.2167, 0.3734, 2.4284, -7.797)
+
+[node name="Grass157" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0965, 0, -0.4548, 0, 1.187, 0, 0.4548, 0, 1.0965, 1.0396, 2.504, -11.9832)
+
+[node name="Grass158" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.1489, 0, -1.256, 0, 1.2648, 0, 1.256, 0, -0.1489, 10.6548, 2.4349, -19.7958)
+
+[node name="Grass159" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.9358, 0, -0.7081, 0, 1.1735, 0, 0.7081, 0, -0.9358, 9.7877, 2.2952, 0.9631)
+
+[node name="Grass160" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.2176, 0, 0.2956, 0, 1.253, 0, -0.2956, 0, -1.2176, 4.6417, 2.8002, -10.8253)
+
+[node name="Grass161" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8253, 0, 0.6799, 0, 1.0693, 0, -0.6799, 0, 0.8253, 0.7477, 1.8467, -20.2282)
+
+[node name="Grass162" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.1571, 0, -0.9984, 0, 1.0107, 0, 0.9984, 0, -0.1571, 19.3898, 1.6222, 1.5461)
+
+[node name="Grass163" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0718, 0, -0.9156, 0, 1.4096, 0, 0.9156, 0, 1.0718, 3.0719, 2.466, -16.5538)
+
+[node name="Grass164" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8535, 0, 0.4725, 0, 0.9755, 0, -0.4725, 0, 0.8535, -5.1521, 1.5537, -9.034)
+
+[node name="Grass165" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.9213, 0, -1.1099, 0, 1.4425, 0, 1.1099, 0, -0.9213, 18.0941, 1.4937, 3.1427)
+
+[node name="Grass166" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.9761, 0, 1.1218, 0, 1.487, 0, -1.1218, 0, 0.9761, 19.1345, 2.259, -3.4562)
+
+[node name="Grass167" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.081, 0, 0.0508, 0, 1.0822, 0, -0.0508, 0, 1.081, 15.1668, 2.8092, -9.0191)
+
+[node name="Grass168" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9594, 0, -0.4261, 0, 1.0498, 0, 0.4261, 0, 0.9594, 13.0186, 2.5379, -1.6897)
+
+[node name="Grass169" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9091, 0, 0.0138, 0, 0.9092, 0, -0.0138, 0, -0.9091, 3.6209, 2.6465, -5.7916)
+
+[node name="Grass170" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.027, 0, -1.1834, 0, 1.1838, 0, 1.1834, 0, -0.027, 2.1864, 2.1406, -19.1895)
+
+[node name="Grass171" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.4131, 0, 0.9027, 0, 0.9928, 0, -0.9027, 0, -0.4131, 8.2251, 2.4746, -19.289)
+
+[node name="Grass172" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.7854, 0, -0.7675, 0, 1.0982, 0, 0.7675, 0, 0.7854, 6.6753, 2.1573, 1.4796)
+
+[node name="Grass173" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8189, 0, -0.526, 0, 0.9733, 0, 0.526, 0, 0.8189, 7.8721, 2.3415, 0.3881)
+
+[node name="Grass174" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.1, 0, -0.833, 0, 1.3798, 0, 0.833, 0, 1.1, -0.6716, 2.1203, -15.9035)
+
+[node name="Grass175" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.6714, 0, 0.6371, 0, 0.9256, 0, -0.6371, 0, 0.6714, -0.8177, 2.3144, -10.0724)
+
+[node name="Grass176" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.4716, 0, 1.3247, 0, 1.4061, 0, -1.3247, 0, 0.4716, 13.9775, 2.2583, 0.5149)
+
+[node name="Grass177" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.6297, 0, 0.8773, 0, 1.0799, 0, -0.8773, 0, -0.6297, -0.7698, 2.3165, -9.1786)
+
+[node name="Grass178" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.4042, 0, 0.8584, 0, 0.9489, 0, -0.8584, 0, 0.4042, -1.86, 2.1562, -11.5346)
+
+[node name="Grass179" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.4102, 0, -0.4247, 0, 1.4728, 0, 0.4247, 0, 1.4102, 15.367, 2.4119, -18.4599)
+
+[node name="Grass180" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.2597, 0, -1.4257, 0, 1.4492, 0, 1.4257, 0, 0.2597, -3.0291, 1.9706, -8.5339)
+
+[node name="Grass181" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.0242, 0, 0.9278, 0, 0.9281, 0, -0.9278, 0, 0.0242, 7.9893, 2.8055, -5.0665)
+
+[node name="Grass182" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0677, 0, -0.72, 0, 1.2878, 0, 0.72, 0, 1.0677, 3.6008, 1.6768, 3.1592)
+
+[node name="Grass183" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.7901, 0, -1.0319, 0, 1.2996, 0, 1.0319, 0, 0.7901, 12.0501, 2.2387, -21.1989)
+
+[node name="Grass184" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4866, 0, 0.9179, 0, 1.0389, 0, -0.9179, 0, -0.4866, 14.7881, 2.8332, -10.2983)
+
+[node name="Grass185" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0161, 0, -0.1506, 0, 1.0272, 0, 0.1506, 0, -1.0161, 1.1005, 1.7437, 1.211)
+
+[node name="Grass186" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.8826, 0, 0.9248, 0, 1.2784, 0, -0.9248, 0, 0.8826, 8.8139, 2.9044, -12.7681)
+
+[node name="Grass187" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4607, 0, 1.1866, 0, 1.2729, 0, -1.1866, 0, -0.4607, -2.913, 2.0003, -10.8044)
+
+[node name="Grass188" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.3281, 0, -0.5345, 0, 1.4317, 0, 0.5345, 0, 1.3281, 15.9028, 2.469, -2.5452)
+
+[node name="Grass189" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.2217, 0, 1.1885, 0, 1.209, 0, -1.1885, 0, 0.2217, 13.2636, 2.7616, -15.1125)
+
+[node name="Grass190" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0072, 0, 0.6438, 0, 1.1954, 0, -0.6438, 0, -1.0072, 24.9264, 1.608, -9.2357)
+
+[node name="Grass191" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.0416, 0, 1.2192, 0, 1.2199, 0, -1.2192, 0, 0.0416, 20.2344, 2.3112, -6.4192)
+
+[node name="Grass192" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.2096, 0, -1.1915, 0, 1.2098, 0, 1.1915, 0, -0.2096, 4.8018, 2.578, -16.6268)
+
+[node name="Grass193" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.2043, 0, -0.8795, 0, 0.903, 0, 0.8795, 0, 0.2043, 14.6942, 2.7639, -13.784)
+
+[node name="Grass194" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.4101, 0, 0.1855, 0, 1.4223, 0, -0.1855, 0, -1.4101, 15.2641, 2.5175, -17.3566)
+
+[node name="Grass195" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.1959, 0, 1.0066, 0, 1.0255, 0, -1.0066, 0, -0.1959, 18.5686, 2.5611, -9.2455)
+
+[node name="Grass196" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.2483, 0, 0.0651, 0, 1.25, 0, -0.0651, 0, -1.2483, 5.3068, 2.7853, -13.1994)
+
+[node name="Grass197" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0327, 0, 0.5626, 0, 1.176, 0, -0.5626, 0, -1.0327, 5.1821, 1.6815, 3.7934)
+
+[node name="Grass198" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.3107, 0, 0.0775, 0, 1.313, 0, -0.0775, 0, -1.3107, 9.3457, 2.4979, -19.2134)
+
+[node name="Grass199" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8876, 0, 0.8215, 0, 1.2094, 0, -0.8215, 0, 0.8876, 20.5707, 2.0227, -2.7738)
+
+[node name="Grass200" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.2783, 0, 1.2781, 0, 1.308, 0, -1.2781, 0, 0.2783, 18.8674, 2.4177, -14.5553)
+
+[node name="Grass201" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.7713, 0, -0.7204, 0, 1.0554, 0, 0.7204, 0, 0.7713, 16.3037, 2.7145, -12.4452)
+
+[node name="Grass202" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4327, 0, -1.0249, 0, 1.1125, 0, 1.0249, 0, -0.4327, 11.5162, 1.7864, 4.0202)
+
+[node name="Grass203" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0751, 0, -0.0598, 0, 1.0767, 0, 0.0598, 0, -1.0751, 2.3173, 2.611, -7.5708)
+
+[node name="Grass204" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.3403, 0, 0.0182, 0, 1.3404, 0, -0.0182, 0, 1.3403, 12.5429, 2.5825, -17.9783)
+
+[node name="Grass205" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9107, 0, -0.9555, 0, 1.32, 0, 0.9555, 0, -0.9107, 2.8472, 2.5287, -15.3541)
+
+[node name="Grass206" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8861, 0, 0.4543, 0, 0.9958, 0, -0.4543, 0, 0.8861, 6.5758, 2.8006, -5.8057)
+
+[node name="Grass207" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.0154, 0, 1.0703, 0, 1.4753, 0, -1.0703, 0, -1.0154, -1.0255, 2.2336, -7.018)
+
+[node name="Grass208" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0109, 0, -1.0064, 0, 1.4264, 0, 1.0064, 0, -1.0109, 24.0517, 1.7462, -7.3394)
+
+[node name="Grass209" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.3616, 0, 1.0304, 0, 1.092, 0, -1.0304, 0, 0.3616, 7.7758, 1.5368, -25.0918)
+
+[node name="Grass210" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.8525, 0, -1.09, 0, 1.3838, 0, 1.09, 0, 0.8525, 14.6333, 2.2831, 0.0395)
+
+[node name="Grass211" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.9574, 0, -0.5619, 0, 1.1102, 0, 0.5619, 0, -0.9574, 20.1566, 1.8536, -0.7228)
+
+[node name="Grass212" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.3025, 0, -0.3015, 0, 1.3369, 0, 0.3015, 0, -1.3025, 3.3285, 2.1781, -0.2545)
+
+[node name="Grass213" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.1411, 0, 0.8946, 0, 1.4499, 0, -0.8946, 0, 1.1411, 10.4163, 2.058, 2.5831)
+
+[node name="Grass214" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.1032, 0, 1.0002, 0, 1.0055, 0, -1.0002, 0, 0.1032, 4.6624, 2.709, -14.2739)
+
+[node name="Grass215" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.6158, 0, -0.662, 0, 0.9041, 0, 0.662, 0, -0.6158, 3.2089, 1.9977, -21.0303)
+
+[node name="Grass216" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.3371, 0, -1.0514, 0, 1.1042, 0, 1.0514, 0, 0.3371, 16.2857, 2.7352, -8.4844)
+
+[node name="Grass217" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5233, 0, -1.064, 0, 1.1857, 0, 1.064, 0, 0.5233, 19.9807, 1.779, -20.0152)
+
+[node name="Grass218" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8735, 0, -0.9517, 0, 1.2918, 0, 0.9517, 0, 0.8735, 7.5284, 1.7882, -23.8746)
+
+[node name="Grass219" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.8887, 0, -0.5558, 0, 1.0482, 0, 0.5558, 0, -0.8887, 17.9545, 1.9027, 0.898)
+
+[node name="Grass220" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4301, 0, 1.009, 0, 1.0968, 0, -1.009, 0, -0.4301, 4.6161, 2.022, -21.6223)
+
+[node name="Grass221" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.3873, 0, -0.2096, 0, 1.403, 0, 0.2096, 0, 1.3873, 5.4789, 2.818, -7.6489)
+
+[node name="Flower0" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.1093, 0, -1.0772, 0, 1.0828, 0, 1.0772, 0, -0.1093, 14.7024, 2.7382, -14.7859)
+
+[node name="Flower1" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.2237, 0, -1.2581, 0, 1.2779, 0, 1.2581, 0, -0.2237, 3.7997, 2.7027, -13.6366)
+
+[node name="Flower2" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.9212, 0, -0.2355, 0, 0.9508, 0, 0.2355, 0, -0.9212, 7.8755, 2.5421, -1.2542)
+
+[node name="Flower3" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.0481, 0, 0.9645, 0, 0.9657, 0, -0.9645, 0, -0.0481, -0.8273, 2.1465, -4.4756)
+
+[node name="Flower4" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.0448, 0, 1.2092, 0, 1.21, 0, -1.2092, 0, -0.0448, 9.1183, 2.2005, 1.7609)
+
+[node name="Flower5" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.9796, 0, 0.5165, 0, 1.1074, 0, -0.5165, 0, 0.9796, 23.724, 1.798, -6.5766)
+
+[node name="Flower6" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.0213, 0, 1.2164, 0, 1.2166, 0, -1.2164, 0, -0.0213, 21.0285, 1.9819, -17.1826)
+
+[node name="Flower7" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.4533, 0, 1.0484, 0, 1.1422, 0, -1.0484, 0, 0.4533, 24.5073, 1.7218, -10.4782)
+
+[node name="Flower8" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.9428, 0, 0.7391, 0, 1.198, 0, -0.7391, 0, 0.9428, 18.058, 1.7828, 1.7164)
+
+[node name="Flower9" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.7737, 0, -0.7062, 0, 1.0475, 0, 0.7062, 0, -0.7737, 11.5719, 2.9164, -12.8608)
+
+[node name="Flower10" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.6802, 0, 1.0735, 0, 1.2708, 0, -1.0735, 0, 0.6802, -2.3462, 1.6161, -1.4838)
+
+[node name="Flower11" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.9108, 0, -0.884, 0, 1.2693, 0, 0.884, 0, -0.9108, -0.058, 1.5704, 1.3923)
+
+[node name="Flower12" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.3206, 0, 1.1339, 0, 1.1783, 0, -1.1339, 0, 0.3206, -0.6268, 2.2933, -13.3103)
+
+[node name="Flower13" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.5332, 0, -0.8579, 0, 1.0101, 0, 0.8579, 0, -0.5332, 2.711, 1.5012, -23.6637)
+
+[node name="Flower14" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.2918, 0, -1.1376, 0, 1.1745, 0, 1.1376, 0, -0.2918, 18.3335, 2.532, -6.344)
+
+[node name="Flower15" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.9624, 0, -0.2283, 0, 0.9891, 0, 0.2283, 0, -0.9624, 18.3515, 2.3802, -3.7134)
+
+[node name="Flower16" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.7417, 0, -0.9736, 0, 1.2239, 0, 0.9736, 0, 0.7417, 20.5888, 2.3417, -8.084)
+
+[node name="Flower17" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.3527, 0, -0.9019, 0, 0.9684, 0, 0.9019, 0, 0.3527, 20.922, 1.8031, -1.0533)
+
+[node name="Flower18" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.9041, 0, 0.1799, 0, 0.9218, 0, -0.1799, 0, -0.9041, -3.2106, 1.9164, -12.9072)
+
+[node name="Flower19" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.8103, 0, -0.5535, 0, 0.9813, 0, 0.5535, 0, -0.8103, 21.1445, 2.2746, -11.6689)
+
+[node name="Flower20" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.7089, 0, 0.8692, 0, 1.1217, 0, -0.8692, 0, 0.7089, 17.5452, 1.6242, -22.9207)
+
+[node name="Flower21" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.0865, 0, -0.0429, 0, 1.0874, 0, 0.0429, 0, -1.0865, 7.7632, 2.9169, -7.6468)
+
+[node name="Flower22" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(1.2293, 0, -0.1424, 0, 1.2375, 0, 0.1424, 0, 1.2293, 4.3819, 2.7748, -12.5541)
+
+[node name="Flower23" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.8492, 0, 0.3077, 0, 0.9032, 0, -0.3077, 0, 0.8492, 18.5454, 2.538, -12.9503)
+
+[node name="Flower24" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.1149, 0, 0.4819, 0, 1.2145, 0, -0.4819, 0, -1.1149, 16.8121, 2.7248, -11.0683)
+
+[node name="Flower25" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.7351, 0, 1.0516, 0, 1.2831, 0, -1.0516, 0, 0.7351, 23.6817, 1.8471, -12.4235)
+
+[node name="Flower26" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(1.0344, 0, 0.7091, 0, 1.2541, 0, -0.7091, 0, 1.0344, 15.9291, 2.4098, -1.6905)
+
+[node name="Flower27" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.7839, 0, -1.0343, 0, 1.2978, 0, 1.0343, 0, 0.7839, 5.1947, 2.4324, -18.787)
+
+[node name="Flower28" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(1.1523, 0, 0.1105, 0, 1.1576, 0, -0.1105, 0, 1.1523, 2.9868, 1.7305, -22.6612)
+
+[node name="Flower29" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.7227, 0, 0.6975, 0, 1.0044, 0, -0.6975, 0, 0.7227, 16.0395, 2.2975, -19.3122)
+
+[node name="Flower30" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.8591, 0, -0.3904, 0, 0.9436, 0, 0.3904, 0, -0.8591, 0.462, 2.4858, -10.0842)
+
+[node name="Flower31" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-1.2756, 0, -0.2315, 0, 1.2964, 0, 0.2315, 0, -1.2756, 1.463, 2.4992, -13.9663)
+
+[node name="Flower32" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.3005, 0, 1.0414, 0, 1.0839, 0, -1.0414, 0, -0.3005, 18.2825, 2.2377, -18.0286)
+
+[node name="Flower33" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.3917, 0, -0.9035, 0, 0.9848, 0, 0.9035, 0, -0.3917, 16.5656, 2.5252, -16.3962)
+
+[node name="Flower34" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.9188, 0, -0.432, 0, 1.0153, 0, 0.432, 0, -0.9188, -1.4838, 2.1483, -6.053)
+
+[node name="Flower35" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-1.1258, 0, -0.0783, 0, 1.1285, 0, 0.0783, 0, -1.1258, 19.7736, 2.4542, -10.9928)
+
+[node name="Flower36" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.9425, 0, -0.6367, 0, 1.1374, 0, 0.6367, 0, -0.9425, 9.3758, 2.0889, -22.5068)
+
+[node name="Flower37" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.9422, 0, -0.5661, 0, 1.0992, 0, 0.5661, 0, -0.9422, 18.0311, 2.6152, -8.177)
+
+[node name="Flower38" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-1.2323, 0, -0.1099, 0, 1.2372, 0, 0.1099, 0, -1.2323, 25.3264, 1.5134, -8.1621)
+
+[node name="Flower39" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.8947, 0, 0.6966, 0, 1.1339, 0, -0.6966, 0, 0.8947, 22.4017, 1.8017, -16.763)
+
+[node name="Flower40" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.0535, 0, 1.0194, 0, 1.0208, 0, -1.0194, 0, 0.0535, 12.8677, 1.5424, 5.0449)
+
+[node name="Flower41" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.5341, 0, -0.8758, 0, 1.0258, 0, 0.8758, 0, 0.5341, 7.8415, 2.197, -21.6189)
+
+[node name="Flower42" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.7745, 0, -0.9247, 0, 1.2062, 0, 0.9247, 0, 0.7745, 6.7669, 2.8038, -14.7001)
+
+[node name="Flower43" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(1.0007, 0, 0.5804, 0, 1.1569, 0, -0.5804, 0, 1.0007, 4.8218, 2.088, 1.4078)
+
+[node name="Flower44" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.1861, 0, -0.934, 0, 0.9523, 0, 0.934, 0, 0.1861, -1.7994, 2.1541, -7.2971)
+
+[node name="Flower45" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.1507, 0, 1.1195, 0, 1.1296, 0, -1.1195, 0, 0.1507, 1.4735, 2.5875, -9.6273)
+
+[node name="Flower46" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.7918, 0, -1.0276, 0, 1.2973, 0, 1.0276, 0, 0.7918, -5.1045, 1.5384, -12.633)
+
+[node name="Flower47" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.025, 0, 1.2848, 0, 1.2851, 0, -1.2848, 0, 0.025, 13.2216, 2.4674, -19.1557)
+
+[node name="Flower48" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(1.2069, 0, 0.1269, 0, 1.2136, 0, -0.1269, 0, 1.2069, 11.1451, 2.8708, -14.2762)
+
+[node name="Flower49" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(1.1527, 0, 0.5503, 0, 1.2773, 0, -0.5503, 0, 1.1527, -0.2319, 1.6055, -21.0302)
+
+[node name="Flower50" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.5587, 0, -0.8756, 0, 1.0387, 0, 0.8756, 0, 0.5587, 3.9745, 1.8705, 2.3841)
+
+[node name="Flower51" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.1238, 0, 0.2671, 0, 1.1552, 0, -0.2671, 0, -1.1238, -3.8673, 1.7599, -13.6202)
+
+[node name="Flower52" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.5856, 0, -0.8213, 0, 1.0087, 0, 0.8213, 0, 0.5856, 7.2074, 2.8715, -13.4153)
+
+[node name="Flower53" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.1794, 0, 1.2741, 0, 1.2866, 0, -1.2741, 0, 0.1794, 3.3419, 2.2566, -19.2538)
+
+[node name="Flower54" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.2579, 0, -0.1958, 0, 1.273, 0, 0.1958, 0, -1.2579, 14.0774, 2.6927, -16.075)
+
+[node name="Flower55" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.8917, 0, 0.8907, 0, 1.2604, 0, -0.8907, 0, 0.8917, -3.6663, 1.8433, -7.3863)
+
+[node name="Flower56" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.3935, 0, -0.9775, 0, 1.0537, 0, 0.9775, 0, 0.3935, 18.1143, 2.0553, -19.8072)
+
+[node name="Flower57" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.6327, 0, 1.0489, 0, 1.225, 0, -1.0489, 0, -0.6327, 15.2887, 1.7676, 3.2801)
+
+[node name="Flower58" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.4661, 0, 0.8256, 0, 0.9481, 0, -0.8256, 0, 0.4661, 16.6155, 2.4837, -3.1023)
+
+[node name="Flower59" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.4008, 0, 0.8172, 0, 0.9102, 0, -0.8172, 0, -0.4008, 8.6321, 1.7251, -24.435)
+
+[node name="Flower60" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.3428, 0, -0.8546, 0, 0.9208, 0, 0.8546, 0, -0.3428, 10.532, 1.7869, -24.1894)
+
+[node name="Flower61" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.9482, 0, 0.0659, 0, 0.9505, 0, -0.0659, 0, -0.9482, 4.4521, 1.5568, 4.2102)
+
+[node name="Flower62" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.5726, 0, 0.8959, 0, 1.0632, 0, -0.8959, 0, -0.5726, 17.5089, 2.4262, -3.2937)
+
+[node name="Flower63" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.3784, 0, 0.9575, 0, 1.0295, 0, -0.9575, 0, 0.3784, -1.352, 1.9853, -3.3794)
+
+[node name="Flower64" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.9458, 0, 0.0564, 0, 0.9475, 0, -0.0564, 0, 0.9458, 18.7113, 2.3707, -15.9161)
+
+[node name="Flower65" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.9578, 0, -0.541, 0, 1.1, 0, 0.541, 0, 0.9578, 22.2276, 2.1114, -11.9447)
+
+[node name="Flower66" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.2378, 0, 0.0193, 0, 1.238, 0, -0.0193, 0, -1.2378, 9.2105, 2.2703, -21.2727)
+
+[node name="Flower67" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.9588, 0, -0.1616, 0, 0.9723, 0, 0.1616, 0, 0.9588, 16.6716, 2.738, -9.2621)
+
+[node name="Flower68" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.0304, 0, -1.0732, 0, 1.0736, 0, 1.0732, 0, 0.0304, 7.3382, 2.4711, -19.2987)
+
+[node name="Flower69" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.5036, 0, 1.051, 0, 1.1655, 0, -1.051, 0, 0.5036, 8.9335, 1.5336, -25.3156)
+
+[node name="Flower70" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.0857, 0, -1.0516, 0, 1.0551, 0, 1.0516, 0, 0.0857, 13.8043, 2.816, -13.9678)
+
+[node name="Flower71" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.1213, 0, 1.1159, 0, 1.1224, 0, -1.1159, 0, 0.1213, -3.76, 1.8504, -11.8002)
+
+[node name="Flower72" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.8131, 0, -0.6551, 0, 1.0442, 0, 0.6551, 0, 0.8131, 3.5147, 2.5689, -4.1571)
+
+[node name="Flower73" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(1.0697, 0, -0.1647, 0, 1.0823, 0, 0.1647, 0, 1.0697, 21.1204, 1.5825, 0.2817)
+
+[node name="Flower74" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.1184, 0, -1.0136, 0, 1.0205, 0, 1.0136, 0, 0.1184, 8.9625, 2.4091, 0.1603)
+
+[node name="Flower75" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-0.6631, 0, -1.0549, 0, 1.246, 0, 1.0549, 0, -0.6631, -0.3042, 1.8606, -19.2161)
+
+[node name="Flower76" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.8107, 0, -0.4674, 0, 0.9358, 0, 0.4674, 0, 0.8107, -0.3588, 2.2634, -14.6408)
+
+[node name="Flower77" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.7257, 0, -0.788, 0, 1.0712, 0, 0.788, 0, 0.7257, 13.2608, 2.9097, -11.1557)
+
+[node name="Flower78" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.1681, 0, -0.5044, 0, 1.2723, 0, 0.5044, 0, -1.1681, 21.8946, 1.7462, -18.1139)
+
+[node name="Flower79" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.1463, 0, 0.9968, 0, 1.0075, 0, -0.9968, 0, -0.1463, 23.6254, 1.709, -15.1763)
+
+[node name="Flower80" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.7588, 0, -0.8227, 0, 1.1192, 0, 0.8227, 0, 0.7588, 21.4262, 1.9299, -2.8997)
+
+[node name="Flower81" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.4902, 0, 0.86, 0, 0.9899, 0, -0.86, 0, 0.4902, 9.5969, 1.7091, -24.5694)
+
+[node name="Flower82" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(0.099, 0, 1.0409, 0, 1.0456, 0, -1.0409, 0, 0.099, 5.4319, 2.311, 0.0036)
+
+[node name="Flower83" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(1.2367, 0, 0.3385, 0, 1.2822, 0, -0.3385, 0, 1.2367, 10.7373, 2.2928, -21.1103)
+
+[node name="Flower84" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(0.5596, 0, -1.0867, 0, 1.2223, 0, 1.0867, 0, 0.5596, 13.2381, 2.2531, 0.9564)
+
+[node name="Flower85" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.8882, 0, 0.5692, 0, 1.055, 0, -0.5692, 0, -0.8882, 0.9686, 2.3704, -4.5814)
+
+[node name="Flower86" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-1.2541, 0, 0.1423, 0, 1.2622, 0, -0.1423, 0, -1.2541, 5.5231, 1.865, 3.0548)
+
+[node name="Flower87" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_a")]
+transform = Transform3D(-1.118, 0, -0.1314, 0, 1.1257, 0, 0.1314, 0, -1.118, 1.7987, 1.851, -21.1909)
+
+[node name="Flower88" parent="Island/Dressing/Hill" instance=ExtResource("p_flowers_b")]
+transform = Transform3D(-0.9094, 0, -0.0304, 0, 0.9099, 0, 0.0304, 0, -0.9094, 17.8233, 2.5402, -14.4873)
+
+[node name="Flower89" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.0517, 0, 0.9404, 0, 0.9419, 0, -0.9404, 0, 0.0517, 2.5403, 2.6805, -10.3899)
+
+[node name="Fringe0" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.5878, 0, -0.6653, 0, 0.8877, 0, 0.6653, 0, -0.5878, -5.73, 1.45, -10.7425)
+
+[node name="Fringe1" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.949, 0, -0.7213, 0, 1.192, 0, 0.7213, 0, -0.949, 4.4265, 1.45, -25.7799)
+
+[node name="Fringe2" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.722, 0, -0.8723, 0, 1.1324, 0, 0.8723, 0, 0.722, 27.6036, 1.45, -6.6498)
+
+[node name="Fringe3" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.2714, 0, 0.9457, 0, 0.9838, 0, -0.9457, 0, 0.2714, -6.1503, 1.45, -7.947)
+
+[node name="Fringe4" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.3673, 0, 0.9522, 0, 1.0205, 0, -0.9522, 0, -0.3673, 15.8345, 1.45, 4.1615)
+
+[node name="Fringe5" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.8197, 0, 0.0476, 0, 0.8211, 0, -0.0476, 0, 0.8197, 25.2625, 1.45, -16.4246)
+
+[node name="Fringe6" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.0552, 0, 1.1269, 0, 1.1283, 0, -1.1269, 0, 0.0552, -2.6766, 1.45, -2.8658)
+
+[node name="Fringe7" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.6765, 0, 0.9771, 0, 1.1884, 0, -0.9771, 0, -0.6765, -2.8222, 1.45, -22.8066)
+
+[node name="Fringe8" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9864, 0, -0.3449, 0, 1.045, 0, 0.3449, 0, 0.9864, 9.773, 1.45, -26.816)
+
+[node name="Fringe9" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.02, 0, 0.8288, 0, 0.829, 0, -0.8288, 0, -0.02, 22.4303, 1.45, -1.0029)
+
+[node name="Fringe10" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.0995, 0, 0.2476, 0, 1.1271, 0, -0.2476, 0, -1.0995, 11.2429, 1.45, -26.3576)
+
+[node name="Fringe11" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.452, 0, 0.8384, 0, 0.9524, 0, -0.8384, 0, -0.452, 26.5201, 1.45, -8.7127)
+
+[node name="Fringe12" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.48, 0, 1.0625, 0, 1.1659, 0, -1.0625, 0, 0.48, 22.4766, 1.45, 2.4672)
+
+[node name="Fringe13" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.1194, 0, -0.8919, 0, 0.8998, 0, 0.8919, 0, 0.1194, 26.1121, 1.45, -6.7098)
+
+[node name="Fringe14" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.4785, 0, 0.9927, 0, 1.1021, 0, -0.9927, 0, 0.4785, 11.1863, 1.45, 5.4207)
+
+[node name="Fringe15" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-1.0813, 0, -0.5123, 0, 1.1965, 0, 0.5123, 0, -1.0813, 15.5873, 1.45, -24.8024)
+
+[node name="Fringe16" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.0268, 0, 0.1517, 0, 1.038, 0, -0.1517, 0, 1.0268, 5.4962, 1.45, 7.1197)
+
+[node name="Fringe17" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.6104, 0, -0.5704, 0, 0.8354, 0, 0.5704, 0, -0.6104, -1.8636, 1.45, 1.7085)
+
+[node name="Fringe18" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9539, 0, -0.0778, 0, 0.9571, 0, 0.0778, 0, 0.9539, -1.8284, 1.45, -23.2683)
+
+[node name="Fringe19" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.7602, 0, -0.3432, 0, 0.834, 0, 0.3432, 0, -0.7602, 16.181, 1.45, -25.7854)
+
+[node name="Fringe20" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.185, 0, -1.1311, 0, 1.1461, 0, 1.1311, 0, 0.185, -4.6445, 1.45, -17.9363)
+
+[node name="Fringe21" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.0238, 0, 0.9433, 0, 0.9436, 0, -0.9433, 0, -0.0238, -4.4363, 1.45, -6.7378)
+
+[node name="Fringe22" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9225, 0, -0.7242, 0, 1.1728, 0, 0.7242, 0, 0.9225, 4.1082, 1.45, 6.176)
+
+[node name="Fringe23" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.9115, 0, 0.6253, 0, 1.1054, 0, -0.6253, 0, 0.9115, -6.6219, 1.45, -14.3184)
+
+[node name="Fringe24" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.4389, 0, 0.9797, 0, 1.0735, 0, -0.9797, 0, -0.4389, 17.6911, 1.45, -25.5671)
+
+[node name="Fringe25" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.1309, 0, -1.0147, 0, 1.0231, 0, 1.0147, 0, -0.1309, -3.1835, 1.45, -16.5024)
+
+[node name="Fringe26" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9286, 0, -0.0125, 0, 0.9286, 0, 0.0125, 0, 0.9286, 20.2447, 1.45, 2.0336)
+
+[node name="Fringe27" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.3345, 0, -0.7751, 0, 0.8442, 0, 0.7751, 0, 0.3345, -4.6284, 1.45, -0.2692)
+
+[node name="Fringe28" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.154, 0, 0.9648, 0, 0.977, 0, -0.9648, 0, -0.154, 25.5127, 1.45, -0.7769)
+
+[node name="Fringe29" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.4554, 0, -1.0152, 0, 1.1127, 0, 1.0152, 0, -0.4554, 25.7613, 1.45, -17.7253)
+
+[node name="Fringe30" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.6808, 0, 0.8251, 0, 1.0697, 0, -0.8251, 0, -0.6808, 8.6453, 1.45, 7.9729)
+
+[node name="Fringe31" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.7184, 0, 0.498, 0, 0.8742, 0, -0.498, 0, 0.7184, 3.4436, 1.45, -27.266)
+
+[node name="Fringe32" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.7873, 0, -0.2576, 0, 0.8284, 0, 0.2576, 0, -0.7873, -0.5197, 1.45, 5.0746)
+
+[node name="Fringe33" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.1056, 0, 1.0949, 0, 1.1, 0, -1.0949, 0, -0.1056, 25.5961, 1.45, -13.0107)
+
+[node name="Fringe34" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9186, 0, -0.1846, 0, 0.937, 0, 0.1846, 0, 0.9186, 16.9269, 1.45, 6.0213)
+
+[node name="Fringe35" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(1.015, 0, -0.4892, 0, 1.1267, 0, 0.4892, 0, 1.015, 16.6501, 1.45, 4.0883)
+
+[node name="Fringe36" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.7077, 0, 0.5539, 0, 0.8987, 0, -0.5539, 0, -0.7077, 15.8068, 1.45, 5.8556)
+
+[node name="Fringe37" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.3657, 0, 1.1145, 0, 1.1729, 0, -1.1145, 0, -0.3657, 9.5095, 1.45, -27.94)
+
+[node name="Fringe38" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.676, 0, 0.6741, 0, 0.9547, 0, -0.6741, 0, 0.676, 12.5702, 1.45, 7.1012)
+
+[node name="Fringe39" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.9375, 0, -0.1373, 0, 0.9475, 0, 0.1373, 0, 0.9375, -0.9625, 1.45, 1.957)
+
+[node name="Fringe40" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.0926, 0, -1.0786, 0, 1.0825, 0, 1.0786, 0, -0.0926, 21.4533, 1.45, -22.5103)
+
+[node name="Fringe41" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(-0.5549, 0, -0.9945, 0, 1.1388, 0, 0.9945, 0, -0.5549, 0.422, 1.45, 2.688)
+
+[node name="Fringe42" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.2106, 0, -1.138, 0, 1.1574, 0, 1.138, 0, -0.2106, 25.0286, 1.45, -14.7557)
+
+[node name="Fringe43" parent="Island/Dressing/Hill" instance=ExtResource("p_sea_thrift")]
+transform = Transform3D(0.916, 0, 0.4415, 0, 1.0168, 0, -0.4415, 0, 0.916, 25.3654, 1.45, -11.6499)
+
+[node name="Fringe44" parent="Island/Dressing/Hill" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.0883, 0, -0.2447, 0, 1.1154, 0, 0.2447, 0, 1.0883, -5.6425, 1.45, -18.5975)
+
+[node name="BurrowFence0" parent="Island/Dressing/Hill" instance=ExtResource("p_fence_section")]
+transform = Transform3D(0.5785, 0, -0.6894, 0, 0.9, 0, 0.6894, 0, 0.5785, 17.8, 2.633, -9.8)
+
+[node name="BurrowFence1" parent="Island/Dressing/Hill" instance=ExtResource("p_fence_section")]
+transform = Transform3D(-0.1563, 0, -0.8863, 0, 0.9, 0, 0.8863, 0, -0.1563, 18.8, 2.4518, -6)
+
+[node name="Beach" type="Node3D" parent="Island/Dressing"]
+
+[node name="Rowboat" parent="Island/Dressing/Beach" instance=ExtResource("p_rowboat")]
+transform = Transform3D(-0.6393, 0.1045, -0.7618, 0.0672, 0.9945, 0.0801, 0.766, 0, -0.6428, -28.5, 1.45, 33.5)
+
+[node name="Pot1" parent="Island/Dressing/Beach" instance=ExtResource("p_lobster_pot")]
+transform = Transform3D(0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, 0.9397, -19.3, 1.5, 33.2)
+
+[node name="Pot2" parent="Island/Dressing/Beach" instance=ExtResource("p_lobster_pot")]
+transform = Transform3D(0.22, 0, -0.821, 0, 0.85, 0, 0.821, 0, 0.22, -18.5, 1.5, 34.3)
+
+[node name="Barrel" parent="Island/Dressing/Beach" instance=ExtResource("p_barrel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25, 1.5, 26.2)
+
+[node name="Crate" parent="Island/Dressing/Beach" instance=ExtResource("p_crate")]
+transform = Transform3D(0.725, 0, -0.3381, 0, 0.8, 0, 0.3381, 0, 0.725, -26.1, 1.5, 26.8)
+
+[node name="Net" parent="Island/Dressing/Beach" instance=ExtResource("p_fishing_net")]
+transform = Transform3D(0.6894, 0, 0.5785, 0, 0.9, 0, -0.5785, 0, 0.6894, -24.8, 1.5, 33.6)
+
+[node name="Mooring1" parent="Island/Dressing/Beach" instance=ExtResource("p_mooring_post")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.5, 1.4, 31)
+
+[node name="Campfire" parent="Island/Dressing/Beach" instance=ExtResource("p_campfire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, -25.5, 1.5, 30.5)
+
+[node name="Signpost" parent="Island/Dressing/Beach" instance=ExtResource("p_signpost")]
+transform = Transform3D(-0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, -0.9397, 6.8, 1.5, 33)
+
+[node name="LandingLamp1" parent="Island/Dressing/Beach" instance=ExtResource("p_lamp_post")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, -6.2, 1.5, 41.5)
+
+[node name="LandingLamp2" parent="Island/Dressing/Beach" instance=ExtResource("p_lamp_post")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, 6.2, 1.5, 41.5)
+
+[node name="Shore0" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 43.0948, 1.3, 3.0135)
+
+[node name="Shore1" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_medium_b")]
+transform = Transform3D(0.5717, 0, -0.7587, 0, 0.95, 0, 0.7587, 0, 0.5717, 41.1213, 1.3, 13.2392)
+
+[node name="Shore2" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_b")]
+transform = Transform3D(-0.3308, 0, -1.1535, 0, 1.2, 0, 1.1535, 0, -0.3308, 36.7581, 1.3, 22.6954)
+
+[node name="Shore3" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(-0.6535, 0, -0.2509, 0, 0.7, 0, 0.2509, 0, -0.6535, 30.2586, 1.3, 30.8327)
+
+[node name="Shore4" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(-0.8056, 0, 0.5034, 0, 0.95, 0, -0.5034, 0, -0.8056, 22.0006, 1.3, 37.1781)
+
+[node name="Shore5" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_medium_b")]
+transform = Transform3D(-0.1046, 0, 1.1954, 0, 1.2, 0, -1.1954, 0, -0.1046, 12.464, 1.3, 41.3629)
+
+[node name="Shore7" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(0.9325, 0, -0.1813, 0, 0.95, 0, 0.1813, 0, 0.9325, -8.186, 1.3, 42.4173)
+
+[node name="Shore8" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(0.526, 0, -1.0786, 0, 1.2, 0, 1.0786, 0, 0.526, -18.0993, 1.3, 39.2257)
+
+[node name="Shore10" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_b")]
+transform = Transform3D(-0.9356, 0, -0.165, 0, 0.95, 0, 0.165, 0, -0.9356, -34.2552, 1.3, 26.3215)
+
+[node name="Shore11" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(-0.8776, 0, 0.8184, 0, 1.2, 0, -0.8184, 0, -0.8776, -39.559, 1.3, 17.3588)
+
+[node name="Shore12" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(0.0732, 0, 0.6962, 0, 0.7, 0, -0.6962, 0, 0.0732, -42.5637, 1.3, 7.3873)
+
+[node name="Shore13" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_medium_b")]
+transform = Transform3D(0.8143, 0, 0.4893, 0, 0.95, 0, -0.4893, 0, 0.8143, -43.0948, 1.3, -3.0135)
+
+[node name="Shore14" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_b")]
+transform = Transform3D(1.1126, 0, -0.4495, 0, 1.2, 0, 0.4495, 0, 1.1126, -41.1213, 1.3, -13.2392)
+
+[node name="Shore15" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(0.1812, 0, -0.6761, 0, 0.7, 0, 0.6761, 0, 0.1812, -36.7581, 1.3, -22.6954)
+
+[node name="Shore16" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(-0.5849, 0, -0.7486, 0, 0.95, 0, 0.7486, 0, -0.5849, -30.2586, 1.3, -30.8327)
+
+[node name="Shore17" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_medium_b")]
+transform = Transform3D(-1.1998, 0, 0.0209, 0, 1.2, 0, -0.0209, 0, -1.1998, -22.0006, 1.3, -37.1781)
+
+[node name="Shore18" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_b")]
+transform = Transform3D(-0.4114, 0, 0.5663, 0, 0.7, 0, -0.5663, 0, -0.4114, -12.464, 1.3, -41.3629)
+
+[node name="Shore19" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(0.2778, 0, 0.9085, 0, 0.95, 0, -0.9085, 0, 0.2778, -2.203, 1.3, -43.1438)
+
+[node name="Shore20" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(1.1276, 0, 0.4104, 0, 1.2, 0, -0.4104, 0, 1.1276, 8.186, 1.3, -42.4173)
+
+[node name="Shore21" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_medium_b")]
+transform = Transform3D(0.5871, 0, -0.3812, 0, 0.7, 0, 0.3812, 0, 0.5871, 18.0993, 1.3, -39.2257)
+
+[node name="Shore22" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_b")]
+transform = Transform3D(0.0663, 0, -0.9477, 0, 0.95, 0, 0.9477, 0, 0.0663, 26.9607, 1.3, -33.7544)
+
+[node name="Shore23" parent="Island/Dressing/Beach" instance=ExtResource("p_beach_rock")]
+transform = Transform3D(-0.9057, 0, -0.7873, 0, 1.2, 0, 0.7873, 0, -0.9057, 34.2552, 1.3, -26.3215)
+
+[node name="Shore25" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_medium_b")]
+transform = Transform3D(-0.4015, 0, 0.861, 0, 0.95, 0, -0.861, 0, -0.4015, 42.5637, 1.3, -7.3873)
+
+[node name="Drift0" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(-0.3129, 0, -0.628, 0, 0.7017, 0, 0.628, 0, -0.3129, -14.6281, 1.45, 35.614)
+
+[node name="Drift1" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(-0.3834, 0, -0.917, 0, 0.9939, 0, 0.917, 0, -0.3834, 30.1303, 1.45, 17.7244)
+
+[node name="Drift2" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(0.0285, 0, 0.7436, 0, 0.7441, 0, -0.7436, 0, 0.0285, 0.427, 1.45, -36.7572)
+
+[node name="Drift3" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(-0.4299, 0, 0.5846, 0, 0.7257, 0, -0.5846, 0, -0.4299, -17.7133, 1.45, -31.2213)
+
+[node name="Drift4" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(-0.9847, 0, -0.0481, 0, 0.9859, 0, 0.0481, 0, -0.9847, 8.2745, 1.45, 35.7616)
+
+[node name="Drift5" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(0.8382, 0, -0.1438, 0, 0.8504, 0, 0.1438, 0, 0.8382, 35.226, 1.45, 7.0949)
+
+[node name="Drift6" parent="Island/Dressing/Beach" instance=ExtResource("p_driftwood")]
+transform = Transform3D(0.7144, 0, 0.1472, 0, 0.7294, 0, -0.1472, 0, 0.7144, 35.4407, 1.45, -0.6654)
+
+[node name="Bit0" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.2095, 0, -0.9778, 0, 1, 0, 0.9778, 0, 0.2095, 32.9445, 1.5, 3.3794)
+
+[node name="Bit1" parent="Island/Dressing/Beach" instance=ExtResource("p_starfish")]
+transform = Transform3D(-0.7489, 0, -0.6627, 0, 1, 0, 0.6627, 0, -0.7489, 15.3281, 1.5, -26.4332)
+
+[node name="Bit2" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.9975, 0, 0.0709, 0, 1, 0, -0.0709, 0, 0.9975, -25.7014, 1.5, -0.9111)
+
+[node name="Bit3" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_a")]
+transform = Transform3D(0.9218, 0, -0.3877, 0, 1, 0, 0.3877, 0, 0.9218, 16.0797, 1.5, 28.2331)
+
+[node name="Bit4" parent="Island/Dressing/Beach" instance=ExtResource("p_clue_feather")]
+transform = Transform3D(-0.392, 0, -0.3104, 0, 0.5, 0, 0.3104, 0, -0.392, -21.8037, 1.5, -29.7045)
+
+[node name="Bit5" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.9579, 0, 0.287, 0, 1, 0, -0.287, 0, 0.9579, -14.3014, 1.5, -37.5423)
+
+[node name="Bit6" parent="Island/Dressing/Beach" instance=ExtResource("p_starfish")]
+transform = Transform3D(-0.1781, 0, 0.984, 0, 1, 0, -0.984, 0, -0.1781, 28.1618, 1.5, 20.1344)
+
+[node name="Bit7" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(-0.9926, 0, 0.1218, 0, 1, 0, -0.1218, 0, -0.9926, 19.1543, 1.5, 26.3437)
+
+[node name="Bit8" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_a")]
+transform = Transform3D(-0.9501, 0, -0.312, 0, 1, 0, 0.312, 0, -0.9501, 29.284, 1.5, -24.1791)
+
+[node name="Bit9" parent="Island/Dressing/Beach" instance=ExtResource("p_clue_feather")]
+transform = Transform3D(0.4527, 0, -0.2124, 0, 0.5, 0, 0.2124, 0, 0.4527, 32.7222, 1.5, -15.8291)
+
+[node name="Bit10" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.015, 0, 0.9999, 0, 1, 0, -0.9999, 0, 0.015, 38.4752, 1.5, 10.8498)
+
+[node name="Bit11" parent="Island/Dressing/Beach" instance=ExtResource("p_starfish")]
+transform = Transform3D(-0.5343, 0, -0.8453, 0, 1, 0, 0.8453, 0, -0.5343, -20.1849, 1.5, -18.0775)
+
+[node name="Bit12" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.894, 0, -0.4481, 0, 1, 0, 0.4481, 0, 0.894, -19.312, 1.5, -16.4777)
+
+[node name="Bit13" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_a")]
+transform = Transform3D(0.9802, 0, 0.198, 0, 1, 0, -0.198, 0, 0.9802, 12.1831, 1.5, 23.4029)
+
+[node name="Bit14" parent="Island/Dressing/Beach" instance=ExtResource("p_clue_feather")]
+transform = Transform3D(0.4271, 0, -0.26, 0, 0.5, 0, 0.26, 0, 0.4271, 41.3825, 1.5, -0.8001)
+
+[node name="Bit15" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(-0.9807, 0, -0.1954, 0, 1, 0, 0.1954, 0, -0.9807, -8.5521, 1.5, 26.663)
+
+[node name="Bit16" parent="Island/Dressing/Beach" instance=ExtResource("p_starfish")]
+transform = Transform3D(-0.3397, 0, 0.9405, 0, 1, 0, -0.9405, 0, -0.3397, 35.669, 1.5, -5.783)
+
+[node name="Bit17" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(-0.9651, 0, 0.262, 0, 1, 0, -0.262, 0, -0.9651, 17.9132, 1.5, 35.6619)
+
+[node name="Bit18" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_a")]
+transform = Transform3D(-0.7884, 0, -0.6152, 0, 1, 0, 0.6152, 0, -0.7884, -13.2192, 1.5, -25.4433)
+
+[node name="Bit19" parent="Island/Dressing/Beach" instance=ExtResource("p_clue_feather")]
+transform = Transform3D(-0.0338, 0, 0.4989, 0, 0.5, 0, -0.4989, 0, -0.0338, -28.1752, 1.5, -5.5571)
+
+[node name="Bit20" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.0305, 0, -0.9995, 0, 1, 0, 0.9995, 0, 0.0305, 25.489, 1.5, -29.5155)
+
+[node name="Bit21" parent="Island/Dressing/Beach" instance=ExtResource("p_starfish")]
+transform = Transform3D(-0.3005, 0, 0.9538, 0, 1, 0, -0.9538, 0, -0.3005, -32.9995, 1.5, -18.563)
+
+[node name="Bit22" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(-0.8752, 0, -0.4838, 0, 1, 0, 0.4838, 0, -0.8752, 7.2264, 1.5, 31.5516)
+
+[node name="Bit23" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_a")]
+transform = Transform3D(0.9767, 0, 0.2144, 0, 1, 0, -0.2144, 0, 0.9767, 33.5884, 1.5, -8.917)
+
+[node name="Bit24" parent="Island/Dressing/Beach" instance=ExtResource("p_clue_feather")]
+transform = Transform3D(0.302, 0, 0.3985, 0, 0.5, 0, -0.3985, 0, 0.302, 16.5891, 1.5, 31.5832)
+
+[node name="Bit25" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(0.1723, 0, -0.985, 0, 1, 0, 0.985, 0, 0.1723, -10.437, 1.5, -32.5926)
+
+[node name="Bit26" parent="Island/Dressing/Beach" instance=ExtResource("p_starfish")]
+transform = Transform3D(0.7781, 0, 0.6282, 0, 1, 0, -0.6282, 0, 0.7781, -3.9248, 1.5, -31.6656)
+
+[node name="Bit27" parent="Island/Dressing/Beach" instance=ExtResource("p_shell_scallop")]
+transform = Transform3D(-0.9392, 0, -0.3432, 0, 1, 0, 0.3432, 0, -0.9392, -2.7935, 1.5, -36.9065)
+
+[node name="Bit28" parent="Island/Dressing/Beach" instance=ExtResource("p_rock_small_a")]
+transform = Transform3D(-0.5406, 0, -0.8413, 0, 1, 0, 0.8413, 0, -0.5406, 28.8702, 1.5, -24.9295)
+
+[node name="Bit29" parent="Island/Dressing/Beach" instance=ExtResource("p_clue_feather")]
+transform = Transform3D(0.2991, 0, -0.4007, 0, 0.5, 0, 0.4007, 0, 0.2991, 21.275, 1.5, 27.3228)
+
+[node name="Dune0" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.0358, 0, -0.0981, 0, 1.0404, 0, 0.0981, 0, 1.0358, -26.8273, 1.45, -10.7753)
+
+[node name="Dune1" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.5643, 0, 1.167, 0, 1.2962, 0, -1.167, 0, 0.5643, 31.1478, 1.45, 8.8132)
+
+[node name="Dune2" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.8112, 0, -1.0028, 0, 1.2898, 0, 1.0028, 0, 0.8112, -23.2091, 1.45, -28.9849)
+
+[node name="Dune3" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.2477, 0, -1.2635, 0, 1.2876, 0, 1.2635, 0, -0.2477, 34.4389, 1.45, 3.3765)
+
+[node name="Dune4" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.0317, 0, -0.6142, 0, 1.2007, 0, 0.6142, 0, -1.0317, -15.3508, 1.45, -13.8547)
+
+[node name="Dune5" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.0138, 0, 0.4792, 0, 1.1213, 0, -0.4792, 0, -1.0138, -37.4047, 1.45, 5.073)
+
+[node name="Dune6" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.7931, 0, -0.3503, 0, 0.8671, 0, 0.3503, 0, 0.7931, -23.2605, 1.45, -17.3169)
+
+[node name="Dune7" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.6869, 0, 0.463, 0, 0.8284, 0, -0.463, 0, 0.6869, 3.8848, 1.45, 16.0921)
+
+[node name="Dune8" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.959, 0, 0.8403, 0, 1.2751, 0, -0.8403, 0, -0.959, -5.5154, 1.45, -27.8139)
+
+[node name="Dune9" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.7072, 0, 0.8265, 0, 1.0877, 0, -0.8265, 0, -0.7072, -8.3017, 1.45, 27.8123)
+
+[node name="Dune10" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.3187, 0, 1.151, 0, 1.1943, 0, -1.151, 0, -0.3187, 27.0855, 1.45, 16.1979)
+
+[node name="Dune11" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.2202, 0, -0.8284, 0, 0.8572, 0, 0.8284, 0, -0.2202, 24.2726, 1.45, 10.4199)
+
+[node name="Dune12" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.3968, 0, -1.0417, 0, 1.1147, 0, 1.0417, 0, -0.3968, -28.6986, 1.45, -2.6024)
+
+[node name="Dune13" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.2058, 0, -0.9545, 0, 0.9765, 0, 0.9545, 0, 0.2058, -15.2839, 1.45, 27.7016)
+
+[node name="Dune14" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.948, 0, -0.2105, 0, 0.9711, 0, 0.2105, 0, -0.948, 7.9069, 1.45, -32.2563)
+
+[node name="Dune15" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.7631, 0, 1.0142, 0, 1.2692, 0, -1.0142, 0, -0.7631, 16.5096, 1.45, 17.31)
+
+[node name="Dune16" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.1689, 0, 0.2735, 0, 1.2004, 0, -0.2735, 0, -1.1689, -11.9879, 1.45, -17.6038)
+
+[node name="Dune17" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.1353, 0, -1.2391, 0, 1.2464, 0, 1.2391, 0, 0.1353, 24.2779, 1.45, -19.6553)
+
+[node name="Dune18" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.5382, 0, 0.6652, 0, 0.8556, 0, -0.6652, 0, 0.5382, 25.8214, 1.45, -2.7483)
+
+[node name="Dune19" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(1.0041, 0, -0.1011, 0, 1.0091, 0, 0.1011, 0, 1.0041, 0.3149, 1.45, -30.1414)
+
+[node name="Dune20" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.0067, 0, -0.8039, 0, 0.8039, 0, 0.8039, 0, 0.0067, -26.6496, 1.45, -20.225)
+
+[node name="Dune21" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.6279, 0, -1.0351, 0, 1.2107, 0, 1.0351, 0, 0.6279, 1.1256, 1.45, 22.7821)
+
+[node name="Dune22" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-1.1165, 0, -0.071, 0, 1.1187, 0, 0.071, 0, -1.1165, -16.6362, 1.45, -12.0164)
+
+[node name="Dune23" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.8536, 0, -0.0172, 0, 0.8538, 0, 0.0172, 0, -0.8536, 11.1921, 1.45, -33.4752)
+
+[node name="Dune24" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(1.2628, 0, 0.1264, 0, 1.2691, 0, -0.1264, 0, 1.2628, 25.7621, 1.45, 17.6877)
+
+[node name="Dune25" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-1.2121, 0, -0.4201, 0, 1.2829, 0, 0.4201, 0, -1.2121, 26.5151, 1.45, -16.6271)
+
+[node name="Dune26" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(-0.4677, 0, 0.8948, 0, 1.0097, 0, -0.8948, 0, -0.4677, 13.2502, 1.45, 17.6075)
+
+[node name="Dune27" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(0.9591, 0, -0.8684, 0, 1.2938, 0, 0.8684, 0, 0.9591, -25.4737, 1.45, -9.4516)
+
+[node name="Dune28" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_a")]
+transform = Transform3D(0.9809, 0, -0.2375, 0, 1.0092, 0, 0.2375, 0, 0.9809, 20.4323, 1.45, 8.4452)
+
+[node name="Dune29" parent="Island/Dressing/Beach" instance=ExtResource("p_grass_tuft_b")]
+transform = Transform3D(-0.5258, 0, -1.0397, 0, 1.1651, 0, 1.0397, 0, -0.5258, 4.666, 1.45, -35.0723)
 
 [node name="Fisher" parent="." unique_id=2016167508 instance=ExtResource("6_npc")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -22, 1.5, 30)
@@ -187,15 +1761,26 @@ need_id = "shelter"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38, 1.5, -18)
 need_id = "bath"
 
-[node name="BobbingPuffin1" type="CSGSphere3D" parent="Clues/BathClue" unique_id=1674928267]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -1.45, -4)
-radius = 0.2
-material = SubResource("Mat_puffin")
+[node name="BobbingPuffin1" parent="Clues/BathClue" instance=ExtResource("c_puffin")]
+transform = Transform3D(1.5588, 0, -0.9, 0, 1.8, 0, 0.9, 0, 1.5588, 7, -1.56, -4)
+script = ExtResource("s_ambient")
+clip = "idle"
+bob_height = 0.05
+bob_speed = 1.7
 
-[node name="BobbingPuffin2" type="CSGSphere3D" parent="Clues/BathClue" unique_id=1504390678]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, -1.45, -2)
-radius = 0.2
-material = SubResource("Mat_puffin")
+[node name="BobbingPuffin2" parent="Clues/BathClue" instance=ExtResource("c_puffin")]
+transform = Transform3D(-1.6914, 0, 0.6156, 0, 1.8, 0, -0.6156, 0, -1.6914, 8.5, -1.56, -2)
+script = ExtResource("s_ambient")
+clip = "idle"
+bob_height = 0.06
+bob_speed = 1.4
+
+[node name="BobbingPuffin3" parent="Clues/BathClue" instance=ExtResource("c_puffin")]
+transform = Transform3D(-0.6156, 0, -1.6914, 0, 1.8, 0, 1.6914, 0, -0.6156, 9.5, -1.56, -5.5)
+script = ExtResource("s_ambient")
+clip = "idle"
+bob_height = 0.05
+bob_speed = 1.9
 
 [node name="BedtimeClue" parent="Clues" unique_id=233499776 instance=ExtResource("7_clue")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 3, -10)
@@ -205,20 +1790,32 @@ active_to = 21.0
 
 [node name="OnlyWhenActive" type="Node3D" parent="Clues/BedtimeClue" unique_id=93805869]
 
-[node name="HomecomingPuffin1" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive" unique_id=1564926895]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.1, 5)
-radius = 0.2
-material = SubResource("Mat_puffin")
+[node name="HomecomingPuffin1" parent="Clues/BedtimeClue/OnlyWhenActive" instance=ExtResource("c_puffin")]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1.6, 4, 2, 4)
+script = ExtResource("s_ambient")
+clip = "fly"
+speed_scale = 1.3
+orbit_radius = 2.2
+orbit_speed = 0.9
+orbit_dip = 0.4
 
-[node name="HomecomingPuffin2" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive" unique_id=714585075]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 3)
-radius = 0.2
-material = SubResource("Mat_puffin")
+[node name="HomecomingPuffin2" parent="Clues/BedtimeClue/OnlyWhenActive" instance=ExtResource("c_puffin")]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1.6, 4, 3, 4)
+script = ExtResource("s_ambient")
+clip = "fly"
+speed_scale = 1.2
+orbit_radius = 3.4
+orbit_speed = -0.7
+orbit_dip = 0.6
 
-[node name="HomecomingPuffin3" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive" unique_id=2090665547]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 4, 1)
-radius = 0.2
-material = SubResource("Mat_puffin")
+[node name="HomecomingPuffin3" parent="Clues/BedtimeClue/OnlyWhenActive" instance=ExtResource("c_puffin")]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, 0, 0, 1.6, 4, 4.5, 4)
+script = ExtResource("s_ambient")
+clip = "fly"
+speed_scale = 1.1
+orbit_radius = 4.6
+orbit_speed = 0.55
+orbit_dip = 0.8
 
 [node name="CreatureSpawner" type="Node3D" parent="." unique_id=1753846971]
 script = ExtResource("8_spawner")

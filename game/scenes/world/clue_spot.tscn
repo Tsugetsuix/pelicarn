@@ -1,21 +1,138 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/world/clue_spot.gd" id="1_clue"]
+[ext_resource type="Shader" path="res://shaders/toon_surface.gdshader" id="2_toon"]
 
-[sub_resource type="StandardMaterial3D" id="Mat_sparkle"]
-albedo_color = Color(1, 0.95, 0.6, 1)
-emission_enabled = true
-emission = Color(1, 0.85, 0.4, 1)
-emission_energy_multiplier = 3.0
+[sub_resource type="ShaderMaterial" id="Mat_star"]
+shader = ExtResource("2_toon")
+shader_parameter/albedo = Color(1, 0.86, 0.38, 1)
+shader_parameter/emission_strength = 1.6
+shader_parameter/rim_strength = 0.0
 
-[sub_resource type="SphereMesh" id="Mesh_sparkle"]
-material = SubResource("Mat_sparkle")
-radius = 0.15
-height = 0.3
+[sub_resource type="ShaderMaterial" id="Mat_core"]
+shader = ExtResource("2_toon")
+shader_parameter/albedo = Color(1, 0.97, 0.82, 1)
+shader_parameter/emission_strength = 2.4
+shader_parameter/rim_strength = 0.0
+
+[sub_resource type="SphereMesh" id="Mesh_ray"]
+material = SubResource("Mat_star")
+radius = 0.5
+height = 1.0
+radial_segments = 8
+rings = 4
+
+[sub_resource type="SphereMesh" id="Mesh_core"]
+material = SubResource("Mat_core")
+radius = 0.11
+height = 0.22
+radial_segments = 12
+rings = 6
+
+[sub_resource type="SphereMesh" id="Mesh_mote"]
+material = SubResource("Mat_star")
+radius = 0.035
+height = 0.07
+radial_segments = 6
+rings = 3
+
+[sub_resource type="Animation" id="Anim_twinkle"]
+resource_name = "twinkle"
+length = 2.4
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Star:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 2.4),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, 6.2831855, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Star:scale")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.6, 1.2, 1.8),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(1, 1, 1), Vector3(1.25, 1.25, 1.25), Vector3(0.9, 0.9, 0.9), Vector3(1.15, 1.15, 1.15)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Motes:rotation")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 2.4),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, -6.2831855, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimLib"]
+_data = {
+&"twinkle": SubResource("Anim_twinkle")
+}
 
 [node name="ClueSpot" type="Node3D"]
 script = ExtResource("1_clue")
 
-[node name="Marker" type="MeshInstance3D" parent="."]
+[node name="Marker" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-mesh = SubResource("Mesh_sparkle")
+
+[node name="Star" type="Node3D" parent="Marker"]
+
+[node name="Core" type="MeshInstance3D" parent="Marker/Star"]
+cast_shadow = 0
+mesh = SubResource("Mesh_core")
+
+[node name="RayV" type="MeshInstance3D" parent="Marker/Star"]
+transform = Transform3D(0.07, 0, 0, 0, 0.52, 0, 0, 0, 0.07, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_ray")
+
+[node name="RayH" type="MeshInstance3D" parent="Marker/Star"]
+transform = Transform3D(0.4, 0, 0, 0, 0.07, 0, 0, 0, 0.07, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_ray")
+
+[node name="RayD1" type="MeshInstance3D" parent="Marker/Star"]
+transform = Transform3D(0.12, 0.12, 0, -0.025, 0.025, 0, 0, 0, 0.05, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_ray")
+
+[node name="RayD2" type="MeshInstance3D" parent="Marker/Star"]
+transform = Transform3D(0.12, -0.12, 0, 0.025, 0.025, 0, 0, 0, 0.05, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_ray")
+
+[node name="Motes" type="Node3D" parent="Marker"]
+
+[node name="Mote1" type="MeshInstance3D" parent="Marker/Motes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.32, 0.12, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_mote")
+
+[node name="Mote2" type="MeshInstance3D" parent="Marker/Motes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, -0.18, 0.28)
+cast_shadow = 0
+mesh = SubResource("Mesh_mote")
+
+[node name="Mote3" type="MeshInstance3D" parent="Marker/Motes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, 0.24, -0.28)
+cast_shadow = 0
+mesh = SubResource("Mesh_mote")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Marker"]
+libraries = {
+&"": SubResource("AnimLib")
+}
+autoplay = &"twinkle"

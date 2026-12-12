@@ -7,6 +7,15 @@
 [ext_resource type="Script" path="res://scripts/world/creature_spawner.gd" id="5"]
 [ext_resource type="PackedScene" path="res://scenes/props/injured_brown_pelican.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://scenes/props/injured_hermit_crab.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://assets/props/signpost.glb" id="p_signpost"]
+[ext_resource type="PackedScene" path="res://assets/props/lamp_post.glb" id="p_lamp_post"]
+[ext_resource type="PackedScene" path="res://assets/props/fishing_net.glb" id="p_fishing_net"]
+[ext_resource type="PackedScene" path="res://assets/props/campfire.glb" id="p_campfire"]
+[ext_resource type="PackedScene" path="res://assets/props/crate.glb" id="p_crate"]
+[ext_resource type="PackedScene" path="res://assets/props/barrel.glb" id="p_barrel"]
+[ext_resource type="PackedScene" path="res://assets/props/barrel_group.glb" id="p_barrel_group"]
+[ext_resource type="PackedScene" path="res://assets/props/lobster_pot.glb" id="p_lobster_pot"]
+[ext_resource type="PackedScene" path="res://assets/props/mooring_post.glb" id="p_mooring_post"]
 
 [node name="ShellCay" type="Node3D"]
 script = ExtResource("1")
@@ -84,3 +93,41 @@ species_id = "hermit_crab"
 need_id = "bedtime"
 active_from = 20.0
 active_to = 5.0
+
+[node name="SceneDressing" type="Node3D" parent="."]
+
+[node name="LandingSign" parent="SceneDressing" instance=ExtResource("p_signpost")]
+transform = Transform3D(-0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, -0.9397, 7, 1.5, 36)
+
+[node name="LandingLamp1" parent="SceneDressing" instance=ExtResource("p_lamp_post")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, -6.2, 1.5, 41.5)
+
+[node name="LandingLamp2" parent="SceneDressing" instance=ExtResource("p_lamp_post")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, 6.2, 1.5, 41.5)
+
+[node name="Net" parent="SceneDressing" instance=ExtResource("p_fishing_net")]
+transform = Transform3D(0.8457, 0, 0.3078, 0, 0.9, 0, -0.3078, 0, 0.8457, 4.8, 1.5, 22.6)
+
+[node name="Campfire" parent="SceneDressing" instance=ExtResource("p_campfire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, -3.6, 1.5, 21.5)
+
+[node name="LioCrate" parent="SceneDressing" instance=ExtResource("p_crate")]
+transform = Transform3D(0.6578, 0, -0.2394, 0, 0.7, 0, 0.2394, 0, 0.6578, -2.2, 1.5, 23.4)
+
+[node name="LioBarrel" parent="SceneDressing" instance=ExtResource("p_barrel")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, 6.8, 1.5, 25)
+
+[node name="JettyBarrels" parent="SceneDressing" instance=ExtResource("p_barrel_group")]
+transform = Transform3D(0.7794, 0, -0.45, 0, 0.9, 0, 0.45, 0, 0.7794, -14.4, 1.5, 13.6)
+
+[node name="Pot1" parent="SceneDressing" instance=ExtResource("p_lobster_pot")]
+transform = Transform3D(0.9848, 0, -0.1736, 0, 1, 0, 0.1736, 0, 0.9848, -16.9, 1.5, 12.2)
+
+[node name="Pot2" parent="SceneDressing" instance=ExtResource("p_lobster_pot")]
+transform = Transform3D(0.2907, 0, -0.7987, 0, 0.85, 0, 0.7987, 0, 0.2907, -15.6, 1.5, 11.4)
+
+[node name="Mooring1" parent="SceneDressing" instance=ExtResource("p_mooring_post")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.6, 1.5, 15)
+
+[node name="Mooring2" parent="SceneDressing" instance=ExtResource("p_mooring_post")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.6, 1.5, 19)
