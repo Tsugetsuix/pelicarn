@@ -23,7 +23,8 @@ func _on_hour_changed(hour: int) -> void:
 
 
 func spawn_if_missing() -> void:
-	if creature_scene == null or not Progress.can_enter_sea(sea_id):
+	# Co-op: only the host spawns; clients are sent the creature.
+	if not multiplayer.is_server() or creature_scene == null or not Progress.can_enter_sea(sea_id):
 		return
 	for c in get_tree().get_nodes_in_group("creature"):
 		if c.species_id == species_id:

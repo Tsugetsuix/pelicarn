@@ -125,6 +125,9 @@ func _update_visuals() -> void:
 func set_option(setting: String, value: String) -> void:
 	if value not in OPTIONS.get(setting, []):
 		return
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_set_option(self, setting, value)  # co-op: the host decides
+		return
 	settings[setting] = value
 	if setting == "food":
 		Events.notify("The bowl will get %s." % LABELS[value])

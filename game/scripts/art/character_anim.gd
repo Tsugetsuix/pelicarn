@@ -30,7 +30,8 @@ func _ready() -> void:
 			_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	var events := get_node_or_null("/root/Events")
 	if events and events.has_signal("dialogue_requested"):
-		events.dialogue_requested.connect(func(_s, _l): _talking = true)
+		# Dialogue opens for the player on this machine only (co-op).
+		events.dialogue_requested.connect(func(_s, _l): _talking = _body != null and _body.is_multiplayer_authority())
 	_play("idle", 1.0)
 
 
@@ -40,7 +41,9 @@ func _process(delta: float) -> void:
 	_update_first_person()
 	var v := _body.velocity
 	var speed := Vector2(v.x, v.z).length()
-	_air_time = 0.0 if _body.is_on_floor() else _air_time + delta
+	# Co-op: other players' bodies aren't simulated here; use what they sent.
+	var on_floor: bool = _body.is_on_floor() if _body.is_multiplayer_authority() else bool(_body.get("net_on_floor"))
+	_air_time = 0.0 if on_floor else _air_time + delta
 	var carried = _body.get("carried")
 	var carrying: bool = carried != null and is_instance_valid(carried)
 	var events := get_node_or_null("/root/Events")
@@ -77,7 +80,8 @@ func _play(clip: String, speed_scale: float) -> void:
 ## player.gd hides direct children of Visual in first person by switching
 ## them to shadows-only; do the same for every mesh inside this model.
 func _update_first_person() -> void:
-	var fp: bool = bool(_body.get("first_person"))
+	# Co-op: someone else in first person still shows their body to us.
+	var fp: bool = bool(_body.get("first_person")) and _body.is_multiplayer_authority()
 	if fp == _first_person:
 		return
 	_first_person = fp

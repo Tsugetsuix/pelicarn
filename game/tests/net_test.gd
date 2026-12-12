@@ -1,0 +1,347 @@
+extends SceneTree
+# Co-op test: one host and one or more clients, each its own headless Godot
+# process on this machine. Run them all with tests/run_net_test.sh, or by hand:
+#   godot --headless --path . --script res://tests/net_test.gd -- role=host clients=2
+#   godot --headless --path . --script res://tests/net_test.gd -- role=client index=1
+#   godot --headless --path . --script res://tests/net_test.gd -- role=client index=2
+# (give every process its own XDG_DATA_HOME). Each prints PASS/FAIL lines and
+# "FAILURES N". Client 1 also carries the injured puffin aboard.
+var scene; var player; var ship
+var net; var clock; var sync
+var role := "host"
+var index := 0
+var clients := 1
+var port := 24600
+var failures := 0
+var tag := ""
+var msgs: Array = []
+
+func check(ok: bool, what: String) -> void:
+	print("%s %s%s" % ["PASS" if ok else "FAIL", tag, what])
+	if not ok:
+		failures += 1
+
+func _initialize():
+	for arg in OS.get_cmdline_user_args():
+		var k: String = arg.get_slice("=", 0)
+		var v: String = arg.get_slice("=", 1)
+		match k:
+			"role": role = v
+			"index": index = int(v)
+			"clients": clients = int(v)
+			"port": port = int(v)
+	tag = "[host] " if role == "host" else "[client %d] " % index
+	var saves = root.get_node("SaveGame")
+	saves.save_path = "user://net_test_%s_%d.json" % [role, index]
+	if saves.has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
+	scene = load("res://scenes/world/test_island.tscn").instantiate()
+	root.add_child(scene)
+	current_scene = scene
+	ship = scene.get_node("Pelicarn")
+	net = root.get_node("Net"); clock = root.get_node("GameClock")
+	sync = load("res://tests/net_test_sync.gd").new()
+	sync.name = "NetTestSync"
+	root.add_child(sync)
+	root.get_node("Events").message.connect(func(t):
+		msgs.append(t)
+		print("  ", tag, "[msg] ", t))
+	run.call_deferred()
+
+func frames(n):
+	for i in n: await process_frame
+
+func seconds(s: float):
+	await create_timer(s).timeout
+
+## Waits until cond() is true (or the time is up). Returns whether it became true.
+func wait_for(cond: Callable, timeout: float) -> bool:
+	var end := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while not cond.call():
+		if Time.get_ticks_msec() > end:
+			return false
+		await create_timer(0.02).timeout
+	return true
+
+func press(a):
+	var e := InputEventAction.new(); e.action = a; e.pressed = true
+	Input.parse_input_event(e)
+	await frames(3)
+	var e2 := InputEventAction.new(); e2.action = a; e2.pressed = false
+	Input.parse_input_event(e2)
+	await frames(3)
+
+func deck(local: Vector3) -> Vector3:
+	return ship.to_global(local)
+
+func place(p: Node3D, pos: Vector3, face_y: float = 0.0):
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	p.get_node("Visual").global_rotation = Vector3(0, face_y, 0)
+
+func puffin():
+	for c in get_nodes_in_group("creature"):
+		if c.species_id == "puffin":
+			return c
+	return null
+
+func run():
+	await frames(10)
+	if role == "host":
+		await run_host()
+	else:
+		await run_client()
+	print("FAILURES ", failures)
+	quit(1 if failures > 0 else 0)
+
+# --- Host ----------------------------------------------------------------------
+
+func run_host():
+	player = scene.get_node("Player")
+	clock.time_of_day = 13.0
+	check(net.host(port) == OK, "hosting on port %d" % port)
+	check(net.is_online() and net.is_host() and net.local_peer_id() == 1, "online as host (peer 1)")
+	var all_in := await wait_for(func(): return net.player_count() == clients + 1 and sync.count("spawned") == clients, 60.0)
+	check(all_in, "%d players in the world (host + %d)" % [clients + 1, clients])
+	place(player, deck(Vector3(-3.5, 8.3, 2.0)))
+	await seconds(0.5)
+	sync.send("host_at", player.global_position)
+	sync.send("clock", clock.time_of_day)
+
+	# Each client moves somewhere; its copy here should follow.
+	await wait_for(func(): return sync.count("moved") == clients, 30.0)
+	await seconds(0.3)
+	for r in sync.received("moved"):
+		var p = net.player_for_peer(r[0])
+		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
+			"client %s's movement shows up here (off by %.2f m: %s vs %s)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0, p.global_position if p else Vector3.ZERO, r[1]])
+
+	sync.send("checked_moved")
+	# Client 1 picks up the puffin and carries it aboard.
+	if await wait_for(func(): return sync.count("carrying") > 0, 40.0):
+		await seconds(0.3)
+		var c = puffin()
+		var carrier_peer: int = sync.received("carrying")[0][0]
+		check(c != null and c.carrier == net.player_for_peer(carrier_peer), "host sees the client carrying the puffin")
+		check(c != null and c.get_parent() == net.player_for_peer(carrier_peer).carry_point, "puffin sits in the client's hands here")
+	else:
+		check(false, "client never picked up the puffin")
+	if await wait_for(func(): return sync.count("put_down") > 0, 30.0):
+		var c = puffin()
+		check(c != null and c.carrier == null and c.get_parent() == ship, "put down aboard: puffin is parented to the ship on the host")
+	else:
+		check(false, "client never put the puffin down")
+
+	if clients >= 1:
+		var host_heard: Array = []
+		root.get_node("Events").dialogue_requested.connect(func(sp, _l): host_heard.append(sp))
+		await wait_for(func(): return sync.count("option") > 0, 30.0)
+		check(host_heard.is_empty(), "the client's dialogue did not open on the host")
+		var ep: String = sync.received("option")[0][1]
+		check(scene.get_node(ep).settings.nook == "burrow", "client's enclosure setting applied on the host")
+	# Sleeping: one player in a hammock while others are aboard skips nothing.
+	var hammock = null
+	for st in get_nodes_in_group("interactable"):
+		if st.get("kind") == "sleep":
+			hammock = st
+	if hammock:
+		var t0: float = clock.time_of_day
+		var d0: int = clock.day
+		place(player, hammock.global_position + Vector3(0, 0.2, 0))
+		await seconds(0.3)
+		net.run_for_peer(1, func(): hammock.interact(player))  # as pressing E does
+		check(clock.day == d0 and absf(clock.time_of_day - t0) < 0.5, "one sleeper of %d aboard: the night isn't skipped" % (clients + 1))
+		check(net.sleepers.has(1), "host is counted as sleeping")
+		place(player, deck(Vector3(-3.5, 8.3, 2.0)))
+		await seconds(0.5)
+		check(not net.sleepers.has(1), "walking away from the hammock gets you up")
+	# Everyone aboard, then fly.
+	await wait_for(func(): return sync.count("ready_voyage") == clients, 30.0)
+	place(player, deck(Vector3(-3.5, 8.3, 2.0)))
+	await seconds(0.6)
+	var aboard := 0
+	for p in get_nodes_in_group("player"):
+		if ship.is_aboard(p):
+			aboard += 1
+	check(aboard == clients + 1, "all %d players aboard before take-off (%d)" % [clients + 1, aboard])
+	var target = null
+	for a in ship.anchors():
+		if a != ship.current_anchor and a.is_reachable() and (target == null
+				or a.global_position.distance_to(ship.global_position) < target.global_position.distance_to(ship.global_position)):
+			target = a
+	ship.cruise_speed = 120.0  # a short flight for the test
+	var start_ship: Vector3 = ship.global_position
+	ship.travel_to(target)
+	check(ship.traveling and player.riding, "voyage to %s started, host rides" % target.island_name)
+	sync.send("voyage", target.island_id)
+	await wait_for(func(): return not ship.traveling, 90.0)
+	check(ship.global_position.distance_to(target.global_position) < 0.1 and start_ship.distance_to(target.global_position) > 10.0, "ship arrived")
+	check(not player.riding and ship.is_aboard(player), "host back on its feet, on the deck")
+	await seconds(1.0)
+	sync.send("landed", player.global_position)
+	await wait_for(func(): return sync.count("landed_at") == clients, 20.0)
+	await seconds(0.3)
+	for r in sync.received("landed_at"):
+		var p = net.player_for_peer(r[0])
+		check(p != null and ship.is_aboard(p), "client %s is on the deck after the voyage (host view)" % r[0])
+		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
+			"client %s at the same spot on both machines (off by %.2f m)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0])
+	await wait_for(func(): return sync.count("done") == clients, 20.0)
+	var saves = root.get_node("SaveGame")
+	saves.save()
+	check(saves.has_save(), "the host saves")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
+	var gone := await wait_for(func(): return net.player_count() == 1, 20.0)
+	check(gone, "players who leave are removed (%d left)" % net.player_count())
+
+# --- Client --------------------------------------------------------------------
+
+func run_client():
+	await seconds(1.0)  # let the host open its port
+	check(net.join("127.0.0.1", port) == OK, "joining the host")
+	var joined := await wait_for(func(): return net.is_online() and net.local_player() != null and net.local_player().name != "Player", 30.0)
+	check(joined, "connected, own player spawned (id %d)" % net.local_peer_id())
+	if not joined:
+		return
+	player = net.local_player()
+	sync.send("spawned")
+	check(not net.is_host(), "is a client")
+	var count_ok := await wait_for(func(): return net.player_count() == clients_total(), 30.0)
+	check(count_ok, "sees all %d players (%d)" % [clients_total(), net.player_count()])
+	check(ship.is_aboard(player), "spawned on the ship's deck")
+	var host_player = net.player_for_peer(1)
+	check(host_player != null and host_player.name == "Player" and not host_player.is_multiplayer_authority(), "the scene's Player is the host's copy here")
+
+	# The host's movement and clock reach us.
+	await wait_for(func(): return sync.count("host_at") > 0 and sync.count("clock") > 0, 30.0)
+	await seconds(0.5)
+	var host_at: Vector3 = sync.received("host_at")[0][1]
+	check(host_player.global_position.distance_to(host_at) < 0.5, "host's movement shows up here (off by %.2f m)" % host_player.global_position.distance_to(host_at))
+	var host_time: float = sync.received("clock")[0][1]
+	check(absf(clock.time_of_day - host_time) < 0.2, "host's clock reached us (%.2f vs %.2f)" % [clock.time_of_day, host_time])
+	var before: float = clock.time_of_day
+	await seconds(0.6)
+	check(clock.time_of_day >= before, "clock keeps following the host")
+
+	# Move somewhere; the host should see it.
+	place(player, deck(Vector3(-2.0 + index, 8.3, -2.0)))
+	await seconds(0.3)
+	sync.send("moved", player.global_position)
+	await wait_for(func(): return sync.count("checked_moved") > 0, 30.0)
+
+	# Name tags tell players apart.
+	var host_tag = host_player.get_node_or_null("NetTag")
+	check(host_tag != null and host_tag.visible and host_tag.text == "Player 1", "host's player has a 'Player 1' name tag here")
+	check(player.get_node_or_null("NetTag") == null or not player.get_node("NetTag").visible, "no name tag over our own head")
+
+	# Client 1: carry the puffin aboard, talk to the archivist, change a setting.
+	if index == 1:
+		await carry_puffin()
+		await talk_and_set()
+
+	# Back on deck and fly along.
+	place(player, deck(Vector3(-2.0 + index, 8.3, -3.0)))
+	await seconds(0.4)
+	sync.send("ready_voyage")
+	if not await wait_for(func(): return sync.count("voyage") > 0, 60.0):
+		check(false, "voyage never started")
+		return
+	await wait_for(func(): return ship.traveling, 10.0)
+	check(ship.traveling and player.riding, "riding along on our machine")
+	# Walk across the deck while flying (client 1 only; the others stand).
+	var start_local: Vector3 = ship.to_local(player.global_position)
+	var stayed := true
+	var dir: Vector3 = -ship.global_basis.x.normalized()  # towards port, away from the others
+	player.camera_pivot.global_rotation.y = atan2(-dir.x, -dir.z)
+	if index == 1:
+		Input.action_press("move_forward")
+	var worst := ""
+	for i in 20:
+		await seconds(0.1)
+		if i == 10:
+			Input.action_release("move_forward")
+		if not on_deck(player):
+			stayed = false
+			worst = str(ship.to_local(player.global_position))
+	Input.action_release("move_forward")
+	var walked: float = ship.to_local(player.global_position).distance_to(start_local)
+	check(stayed, "stayed on the deck during the voyage %s" % worst)
+	if index == 1:
+		check(walked > 2.0, "walked %.1f m across the deck mid-flight" % walked)
+	var host_rel: Vector3 = ship.to_local(host_player.global_position)
+	check(on_deck(host_player), "host's player rides on our deck too (ship-local %s)" % host_rel)
+	await wait_for(func(): return sync.count("landed") > 0, 90.0)
+	await seconds(0.5)
+	check(not ship.traveling and not player.riding, "voyage over, riding stopped")
+	check(msgs.any(func(m): return "lifts off" in m), "the crew-wide take-off message reached us")
+	check(not msgs.any(func(m): return "You lie down" in m), "the host's own hammock message stayed on the host")
+	check(ship.is_aboard(player), "on the deck after the voyage")
+	var host_landed: Vector3 = sync.received("landed")[0][1]
+	check(host_player.global_position.distance_to(host_landed) < 0.5, "host at the same spot on both machines (off by %.2f m)" % host_player.global_position.distance_to(host_landed))
+	sync.send("landed_at", player.global_position)
+	var saves = root.get_node("SaveGame")
+	saves.save()
+	check(not saves.has_save(), "a client never writes a save")
+	await seconds(1.0)
+	sync.send("done")
+	await seconds(0.5)
+
+## On the ship's deck: inside the Aboard box sideways, feet near the deck.
+## (Measured in ship space, so it doesn't matter when the ship last moved.)
+func on_deck(p: Node3D) -> bool:
+	var l: Vector3 = ship.to_local(p.global_position)
+	return absf(l.x) < 8.5 and l.z > -22.0 and l.z < 58.0 and l.y > 7.4 and l.y < 10.0
+
+func clients_total() -> int:
+	return clients + 1
+
+func carry_puffin():
+	var c = puffin()
+	check(c != null and c.has_meta("net_id"), "puffin here is the host's copy")
+	if c == null:
+		return
+	place(player, c.global_position + Vector3(0, 0.3, 1.4), 0.0)
+	await seconds(0.5)
+	await press("interact")
+	var got := await wait_for(func(): return player.carried == c and c.carrier == player, 5.0)
+	check(got, "picked up the puffin (the host agreed)")
+	check(c.get_parent() == player.carry_point, "puffin in our hands")
+	sync.send("carrying")
+	await seconds(0.5)
+	# Onto the deck and put it down.
+	place(player, deck(Vector3(-2.0, 8.3, 0.0)), ship.global_rotation.y + PI / 2)
+	await seconds(0.6)
+	await press("interact")
+	var down := await wait_for(func(): return player.carried == null and c.carrier == null, 5.0)
+	check(down, "put the puffin down")
+	await seconds(0.4)
+	check(c.get_parent() == ship and ship.is_aboard_point(c.global_position), "put down aboard: puffin is parented to the ship here too")
+	sync.send("put_down")
+
+func talk_and_set():
+	var Ev = root.get_node("Events")
+	var heard: Array = []
+	Ev.dialogue_requested.connect(func(sp, _l): heard.append(sp))
+	var archivist = ship.get_node("Archivist")
+	var to: Vector3 = archivist.global_position - ship.global_basis.x * 1.2
+	to.y = archivist.global_position.y + 0.2
+	place(player, to, 0.0)
+	player.get_node("Visual").look_at(Vector3(archivist.global_position.x, player.global_position.y, archivist.global_position.z), Vector3.UP)
+	await seconds(0.5)
+	await press("interact")
+	var got := await wait_for(func(): return not heard.is_empty(), 5.0)
+	check(got and Ev.ui_open, "talking to the archivist opens the dialogue here (%s)" % [heard])
+	var n := 0
+	while Ev.ui_open and n < 20:
+		await press("interact"); n += 1
+	sync.send("talked")
+	var e = null
+	for en in get_nodes_in_group("enclosure"):
+		if en.settings.nook != "burrow":
+			e = en
+			break
+	e.set_option("nook", "burrow")
+	check(e.settings.nook != "burrow", "client doesn't change the enclosure itself")
+	var synced := await wait_for(func(): return e.settings.nook == "burrow", 5.0)
+	check(synced, "enclosure setting changed by the host and synced back")
+	sync.send("option", str(scene.get_path_to(e)))
