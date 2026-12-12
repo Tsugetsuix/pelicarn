@@ -91,11 +91,15 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			return [5, "The %s is too big for a basket. Build the %s at Nell's workbench (%d supplies)." % [name, tool.name.to_lower(), tool.supplies],
 				_ship_node(ship, "Workbench")]
 		if on_this_island:
+			# Close by: how to catch this one (it's loose and nervous).
+			var catch_tip := _catch_hint(c, tree_players(c))
+			if catch_tip != "":
+				return [4, catch_tip, c]
 			if island in ["redrock", "frostbell"]:
 				return [4, "Find the %s on %s: follow the tracks or ask the guide." % [name, island_name], c]
 			if island == "shell_cay":
 				return [4, "Find the %s on Shell Cay: read the signs or ask Lio." % name, c]
-			return [4, "Find the injured %s and pick it up." % name, c]
+			return [4, "Find the injured %s and catch it." % name, c]
 		var anchor: Node = ship.find_anchor(island) if ship else null
 		if anchor and not anchor.is_reachable():
 			return [9, "An injured %s is on %s. %s" % [name, island_name, anchor.locked_reason()], _ship_node(ship, "Workbench")]
@@ -242,3 +246,21 @@ static func _island_name(island_id: String, ship: Node) -> String:
 		if a:
 			return a.island_name
 	return "the island"
+
+
+## The catching tip for a loose creature when a player is within 25 m, else "".
+static func _catch_hint(c: Node, players: Array) -> String:
+	var brain: Node = c.get_node_or_null("Brain")
+	if brain == null or not brain.call("is_active"):
+		return ""
+	var near := false
+	for pl in players:
+		if (pl as Node3D).global_position.distance_to((c as Node3D).global_position) < 25.0:
+			near = true
+	if not near:
+		return ""
+	return CreatureFamilies.keys(str(brain.call("hint")))
+
+
+static func tree_players(c: Node) -> Array:
+	return c.get_tree().get_nodes_in_group("player")

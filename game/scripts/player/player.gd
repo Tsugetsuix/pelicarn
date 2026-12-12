@@ -35,6 +35,7 @@ signal put_down(item: Node3D)
 signal interacted(target: Node3D)
 
 const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
+const TreatScript := preload("res://scripts/creatures/treat.gd")
 
 ## How far away the player can reach things to interact with.
 @export var reach: float = 2.2
@@ -47,6 +48,10 @@ const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
 ## How fast we slow down when letting go of the stick on the ground.
 @export var deceleration: float = 40.0
 @export var turn_speed: float = 12.0
+## Hold crouch (C) to sneak: slower and much quieter to wild creatures.
+@export var crouch_speed: float = 2.3
+## How far the body dips while crouching (metres).
+@export var crouch_dip: float = 0.22
 ## Ledges up to this height (metres) are stepped onto without jumping.
 @export var step_height: float = 0.35
 
@@ -117,6 +122,9 @@ const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
 @onready var carry_point: Node3D = $Visual/CarryPoint
 
 var first_person: bool = false
+## Sneaking (hold crouch). Synced, so the host's creatures hear everyone right.
+var crouching: bool = false
+var _visual_base_y: float = 0.0
 var _spawn_point: Vector3
 var carried: Node3D = null
 ## True while riding along on a voyage: you can look around but not walk.
@@ -185,6 +193,7 @@ func _ready() -> void:
 	_pivot_base = camera_pivot.position
 	_base_fov = camera.fov
 	_carry_base = carry_point.position
+	_visual_base_y = visual.position.y
 	_last_global = global_position
 	# Glue to gentle slopes and down small steps instead of hopping off them.
 	floor_snap_length = 0.35
@@ -209,7 +218,7 @@ func _setup_net_sync() -> void:
 	# [property, sent every frame, sent at spawn]
 	net.add_sync(self, [["net_pos", true, true], ["net_on_ship", true, true], ["net_yaw", true, true],
 		["velocity", true, false], ["net_on_floor", false, false], ["_swimming", false, false],
-		["riding", false, false], ["first_person", false, false]])
+		["riding", false, false], ["first_person", false, false], ["crouching", false, false]])
 
 
 ## Local player or someone else's? Sets up the camera, and in co-op a name
@@ -263,6 +272,9 @@ var _puppet_was_on_ship: bool = false
 func _process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		_puppet_step(delta)
+	# Crouching dips the body a little (every machine, from the synced flag).
+	var dip := -crouch_dip if crouching else 0.0
+	visual.position.y = lerpf(visual.position.y, _visual_base_y + dip, 1.0 - exp(-14.0 * delta))
 
 
 func _puppet_step(delta: float) -> void:
@@ -361,6 +373,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_look(rel * _look_sensitivity())
 	elif event.is_action_pressed("interact") and not riding:
 		_on_interact_pressed()
+	elif InputMap.has_action("toss") and event.is_action_pressed("toss") and not riding:
+		_on_toss_pressed()
 	elif event.is_action_pressed("toggle_camera"):
 		set_first_person(not first_person)
 	elif event.is_action_pressed("ui_release_mouse"):
@@ -381,6 +395,7 @@ func _read_input() -> Dictionary:
 		"jump": Input.is_action_just_pressed("jump"),
 		"jump_held": Input.is_action_pressed("jump"),
 		"sprint": Input.is_action_pressed("sprint"),
+		"crouch": InputMap.has_action("crouch") and Input.is_action_pressed("crouch"),
 		"look": look,
 	}
 
@@ -419,7 +434,8 @@ func _physics_process(delta: float) -> void:
 	_follow_deck()
 	var input := _read_input()
 	if Events.ui_open:
-		input = {"move": Vector2.ZERO, "jump": false, "jump_held": false, "sprint": false, "look": Vector2.ZERO}
+		input = {"move": Vector2.ZERO, "jump": false, "jump_held": false, "sprint": false, "crouch": false, "look": Vector2.ZERO}
+	crouching = bool(input.get("crouch", false)) and not _swimming and not _climbing and not riding
 	var stick: Vector2 = input.look
 	if stick != Vector2.ZERO:
 		_look(stick * float(_setting("stick_sensitivity", stick_sensitivity)) * delta)
@@ -482,6 +498,8 @@ func _ground_air_step(delta: float, input: Dictionary, dir: Vector3) -> void:
 			_jump_rising = false
 
 	var speed := sprint_speed if input.sprint else walk_speed
+	if crouching:
+		speed = crouch_speed
 	var target := dir * speed
 	var rate := acceleration if dir.length() > 0.05 else deceleration
 	if not on_floor:
@@ -901,6 +919,16 @@ func _interact_now() -> void:
 		interacted.emit(target)
 	elif carried:
 		drop()
+
+
+## Toss a treat ahead (F) to lure creatures. The host makes it; a client asks.
+func _on_toss_pressed() -> void:
+	if carried:
+		return
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_toss()
+		return
+	TreatScript.toss_for(self)
 
 
 func pick_up(item: Node3D) -> void:

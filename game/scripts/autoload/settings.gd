@@ -19,6 +19,8 @@ const REBINDABLE := [
 	["jump", "Jump"],
 	["sprint", "Sprint"],
 	["interact", "Use / talk / pick up"],
+	["crouch", "Crouch (sneak up on creatures)"],
+	["toss", "Toss a treat"],
 	["open_archive", "Archive"],
 	["toggle_camera", "First / third person"],
 	["time_skip", "Wait one hour"],

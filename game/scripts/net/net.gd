@@ -44,6 +44,9 @@ const DEFAULT_PORT := 24565
 ## Most players at once, host included. Raise it to allow bigger crews.
 const MAX_PLAYERS := 4
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
+const TreatScript := preload("res://scripts/creatures/treat.gd")
+## How often loose creatures' movement is sent (seconds).
+const MOTION_INTERVAL := 0.1
 ## Where new players appear, in ship coordinates (x grows with the slot).
 const DECK_SPAWN := Vector3(-2, 8.3, 0)
 ## How often shared state is compared and sent (seconds).
@@ -69,6 +72,7 @@ var _sections: Dictionary = {}
 var _sent: Dictionary = {}
 var _section_timer: float = 0.0
 var _clock_timer: float = 0.0
+var _motion_timer: float = 0.0
 var _pending: Callable = Callable()
 var _local_player: Node3D = null
 ## Host: peers that sleep in a hammock (peer id -> true). See station.gd.
@@ -289,6 +293,10 @@ func _process(delta: float) -> void:
 		if _clock_timer <= 0.0:
 			_clock_timer = CLOCK_INTERVAL
 			_send_clock()
+		_motion_timer -= delta
+		if _motion_timer <= 0.0:
+			_motion_timer = MOTION_INTERVAL
+			_send_creature_motion()
 		_update_sleepers()
 
 
@@ -465,6 +473,8 @@ func _register_default_sections() -> void:
 	register_section("enclosures", _get_enclosures, _set_enclosures)
 	register_section("ship", _get_ship_state, _set_ship_state)
 	register_section("creatures", _get_creatures, _set_creatures)
+	register_section("treats", func() -> Variant: return TreatScript.net_list(get_tree()),
+		func(v: Variant) -> void: TreatScript.net_apply(get_tree(), _world, v as Array))
 
 
 ## Host: sends changed sections (or all, when force) to everyone or one peer.
@@ -561,8 +571,15 @@ func _get_creatures() -> Array:
 		var where := "world"
 		var xf_pos: Vector3 = c.global_position
 		var yaw: float = c.global_rotation.y
+		var loose: bool = c.has_method("is_loose") and c.is_loose()
 		if carrier_peer != 0:
 			where = "carried"
+		elif loose:
+			# Moving: its position goes out in _creature_motion instead, so
+			# this record only changes when something real changes.
+			where = "loose"
+			xf_pos = c.found_position
+			yaw = 0.0
 		elif ship and c.get_parent() == ship:
 			where = "ship"
 			xf_pos = c.position
@@ -575,6 +592,7 @@ func _get_creatures() -> Array:
 			"enclosure": str(_world.get_path_to(c.enclosure)) if c.enclosure else "",
 			"carrier": carrier_peer, "where": where,
 			"pos": _vec(xf_pos) if where != "carried" else [], "yaw": snappedf(yaw, 0.001),
+			"wriggle": snappedf(float(c.get("wriggle")), 0.1),
 		})
 	return out
 
@@ -611,8 +629,14 @@ func _set_creatures(v: Variant) -> void:
 		c.days_unfed = int(rec.days_unfed)
 		c.found_position = _unvec(rec.found)
 		c.enclosure = _world.get_node_or_null(NodePath(str(rec.enclosure))) if str(rec.enclosure) != "" else null
+		c.wriggle = float(rec.get("wriggle", 0.0))
 		var carrier_peer := int(rec.carrier)
-		if carrier_peer != 0:
+		if str(rec.where) == "loose":
+			_release_from_carrier(c)
+			# First sight: put it near home; _creature_motion moves it from there.
+			if c.get_parent() != _world or not c.has_meta("net_placed"):
+				c.net_place(_world, _unvec(rec.pos), 0.0, false)
+		elif carrier_peer != 0:
 			var by := player_for_peer(carrier_peer)
 			if by and c.carrier != by:
 				_release_from_carrier(c)
@@ -621,6 +645,7 @@ func _set_creatures(v: Variant) -> void:
 			_release_from_carrier(c)
 			var parent: Node = ship if str(rec.where) == "ship" and ship else _world
 			c.net_place(parent, _unvec(rec.pos), float(rec.yaw), str(rec.where) == "ship")
+		c.set_meta("net_placed", true)
 	for id in mine:
 		if not keep.has(id) and is_instance_valid(mine[id]):
 			_remove_creature(mine[id])
@@ -639,7 +664,49 @@ func _remove_creature(c: Node) -> void:
 	c.queue_free()
 
 
+## Host: where every loose creature is and what it's doing (unreliable,
+## often; a lost packet is replaced by the next one).
+func _send_creature_motion() -> void:
+	var out: Array = []
+	for c in get_tree().get_nodes_in_group("creature"):
+		if c.has_method("is_loose") and c.is_loose():
+			var rec: Array = [_net_id(c)]
+			rec.append_array(c.brain.net_state())
+			out.append(rec)
+	if not out.is_empty():
+		_creature_motion.rpc(out)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _creature_motion(list: Array) -> void:
+	var by_id: Dictionary = {}
+	for c in get_tree().get_nodes_in_group("creature"):
+		if c.has_meta("net_id"):
+			by_id[int(c.get_meta("net_id"))] = c
+	for r in list:
+		var rec: Array = r
+		var c: Node = by_id.get(int(rec[0]))
+		if c and c.has_method("is_loose") and c.is_loose():
+			c.brain.net_motion(rec.slice(1))
+
+
 # --- Requests from clients to the host ---------------------------------------------------
+
+## Client: ask the host to toss a treat from our player.
+func request_toss() -> void:
+	_request_toss.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_toss() -> void:
+	if not is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	var player := player_for_peer(sender)
+	if player:
+		run_for_peer(sender, func() -> void: TreatScript.toss_for(player))
+		push_now()
+
 
 ## Client: ask the host to use `target` (or put down what we carry, when null).
 func request_interact(target: Node3D) -> void:

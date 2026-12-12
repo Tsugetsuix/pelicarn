@@ -117,6 +117,7 @@ func run():
 	check(cards.state().step == "An injured puffin", "next step card shows after a step completes")
 
 	print("2. find and pick up")
+	c.brain.settle()  # loose creatures are skittish; this test is about the tutorial steps
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	check(await reach("pick_up"), "walking up to the puffin completes 'find'")
 	await press("interact")
