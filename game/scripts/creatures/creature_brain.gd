@@ -702,8 +702,19 @@ func _update_looks(delta: float) -> void:
 			want_anim = "walk" if _speed_now > 0.05 or hop_y > 0.0 else "idle"
 			if (style() == "fly" or style() == "hop") and state == S.FLEE and _has_anim("fly"):
 				want_anim = "fly"
-		S.REST, S.HIDE:
+		S.REST:
 			want_anim = "sleep"
+		S.HIDE:
+			want_anim = "sleep"
+	# Art-pass clips when the model has them (falls back to the above).
+	if state == S.HIDE and _has_anim("hide"):
+		want_anim = "hide"
+	elif state == S.EAT and _has_anim("eat"):
+		want_anim = "eat"
+	elif want_anim == "walk" and hop_y > 0.0 and _has_anim("hop"):
+		want_anim = "hop"
+	elif want_anim == "walk" and style() == "swim" and creature.global_position.y < 0.2 and _has_anim("swim"):
+		want_anim = "swim"
 	anim_name = want_anim
 	# The walk cycle matches about 0.9 m/s; faster feet when it hurries.
 	anim_speed = clampf(_speed_now / 0.9, 0.7, 3.0) if want_anim == "walk" else 1.0

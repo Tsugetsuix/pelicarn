@@ -518,6 +518,7 @@ func _update_water_state() -> void:
 		_jump_rising = false
 		_jump_buffer = 0.0
 		entered_water.emit()
+		_fx("splash", Vector3(global_position.x, water_level, global_position.z))
 	elif _swimming and depth < swim_enter_depth - 0.15:
 		_set_swimming_off()
 
@@ -1011,3 +1012,10 @@ func set_first_person(value: bool) -> void:
 
 func _capture_mouse(capture: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
+
+
+## Art pass effects (splash, ripple) when the effect kit exists.
+func _fx(effect: String, pos: Vector3) -> void:
+	var kit: Variant = load("res://scripts/art/fx_kit.gd") if ResourceLoader.exists("res://scripts/art/fx_kit.gd") else null
+	if kit:
+		kit.spawn(get_tree(), effect, pos)
