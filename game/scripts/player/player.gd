@@ -19,6 +19,14 @@ signal landed(impact: float)
 signal entered_water
 signal left_water
 signal swim_stroke
+## The thing you'd use with E changed (null when there's nothing in reach).
+signal focus_changed(target: Node3D)
+## For sounds and effects: something was picked up, put down or used.
+signal picked_up(item: Node3D)
+signal put_down(item: Node3D)
+signal interacted(target: Node3D)
+
+const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
 
 ## How far away the player can reach things to interact with.
 @export var reach: float = 2.2
@@ -111,6 +119,11 @@ var is_swimming: bool:
 		return _swimming
 var _focused: Node3D = null
 var _prompt: String = ""
+## What currently shows the focus glow (may have been freed since).
+var _highlighted: Variant = null
+## Where the carried thing would land right now (see DropPlanner.plan).
+var _drop_plan: Dictionary = {}
+var _drop_marker: Node3D = null
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 # Movement state.
@@ -643,11 +656,33 @@ func _update_focus() -> void:
 			best_dist = dist
 	_focused = best
 
+	# Glow on whatever E would use; put back the old look on the last one.
+	var lit: Node3D = _highlighted as Node3D if is_instance_valid(_highlighted) else null
+	var stale := lit == null and typeof(_highlighted) != TYPE_NIL
+	if best != lit or stale:
+		if lit:
+			InteractFX.set_highlight(lit, false)
+		if best:
+			InteractFX.set_highlight(best, true)
+		_highlighted = best
+		focus_changed.emit(best)
+	elif best and Engine.get_physics_frames() % 15 == 0:
+		InteractFX.set_highlight(best, true)  # re-light anything that lost it (e.g. moved aboard)
+
+	# Where the carried thing would land (drives the ground marker).
+	if carried:
+		_drop_plan = DropPlanner.plan(self, carried, visual.global_rotation.y)
+		_drop_plan["release"] = carried.has_method("can_release") and carried.can_release(self)
+	else:
+		_drop_plan = {}
+
 	var text := ""
 	if _focused and _focused.has_method("get_prompt"):
 		text = _focused.get_prompt()
 	elif carried:
-		if carried.has_method("get_carry_prompt"):
+		if not _drop_plan.ok and not _drop_plan.release:
+			text = _drop_plan.reason
+		elif carried.has_method("get_carry_prompt"):
 			text = carried.get_carry_prompt(self)
 		else:
 			text = "E: Put down " + str(carried.get("display_name"))
@@ -658,7 +693,9 @@ func _update_focus() -> void:
 
 func _on_interact_pressed() -> void:
 	if _focused:
-		_focused.interact(self)
+		var target := _focused
+		target.interact(self)
+		interacted.emit(target)
 	elif carried:
 		drop()
 
@@ -667,7 +704,13 @@ func pick_up(item: Node3D) -> void:
 	if carried:
 		return
 	carried = item
+	InteractFX.set_highlight(item, false)
 	item.on_picked_up(self, carry_point)
+	if _drop_marker == null:
+		_drop_marker = DropMarker.new()
+		_drop_marker.player = self
+		add_child(_drop_marker)
+	picked_up.emit(item)
 
 
 func drop() -> void:
@@ -676,14 +719,26 @@ func drop() -> void:
 	var item := carried
 	carried = null
 	if item.has_method("try_release") and item.try_release(self):
+		_drop_plan = {}
+		put_down.emit(item)
 		return
-	var spot := global_position - visual.global_basis.z * 1.1
+	# Find room in front (nudging closer if needed); refuse if there's none.
+	var facing := visual.global_rotation.y
+	var plan := DropPlanner.plan(self, item, facing)
+	if not plan.ok:
+		carried = item
+		if item.has_method("refuse_drop"):
+			item.refuse_drop()
+		return
+	var spot: Vector3 = plan.spot
 	# Things put down aboard belong to the ship, so they fly along.
 	var parent := get_parent()
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship and ship.is_aboard(self):
 		parent = ship
-	item.on_dropped(parent, spot, visual.global_rotation.y)
+	item.on_dropped(parent, spot, facing)
+	_drop_plan = {}
+	put_down.emit(item)
 
 
 var _world_parent: Node = null

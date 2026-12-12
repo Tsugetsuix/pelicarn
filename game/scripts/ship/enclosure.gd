@@ -131,6 +131,7 @@ func set_option(setting: String, value: String) -> void:
 	else:
 		Events.notify({"nook": "The nook is now: %s.", "basin": "The basin now holds: %s.", "lamp": "The lamp is now: %s."}[setting] % LABELS[value])
 	_update_visuals()
+	_show_change(setting)
 
 
 func _next(setting: String) -> String:
@@ -160,8 +161,8 @@ func use_station(kind: String) -> void:
 	match kind:
 		"food":
 			var p := patient()
-			if p:
-				p.feed(settings.food)
+			if p and p.feed(settings.food):
+				_float_at("food", "Fed: " + LABELS[settings.food])
 		"food_type":
 			settings.food = _next("food")
 			Events.notify("The bowl will get %s." % LABELS[settings.food])
@@ -169,3 +170,30 @@ func use_station(kind: String) -> void:
 			settings[kind] = _next(kind)
 			Events.notify({"nook": "The nook is now: %s.", "basin": "The basin now holds: %s.", "lamp": "The lamp is now: %s."}[kind] % LABELS[settings[kind]])
 	_update_visuals()
+	if kind != "food":
+		_show_change("food" if kind == "food_type" else kind)
+
+
+# --- Feedback when a setting changes ---------------------------------------
+
+const SETTING_NAMES := {"food": "Food", "nook": "Nook", "basin": "Basin", "lamp": "Lamp"}
+## Which station shows each setting.
+const SETTING_STATION := {"food": "food_type", "nook": "nook", "basin": "basin", "lamp": "lamp"}
+
+
+## Floats "Nook: a dark burrow nook" up from the station that changed.
+func _show_change(setting: String) -> void:
+	if not SETTING_NAMES.has(setting):
+		return
+	_float_at(SETTING_STATION[setting], "%s: %s" % [SETTING_NAMES[setting], LABELS.get(settings[setting], settings[setting])])
+
+
+func _float_at(station_kind: String, text: String) -> void:
+	var at: Node3D = self
+	for c in get_children():
+		if c.get("kind") == station_kind and c.get("enclosure") == self:
+			at = c
+			break
+	if at != self:
+		InteractFX.press(at)
+	InteractFX.float_text(at, text, 3.0 if station_kind == "lamp" else 1.7)

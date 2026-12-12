@@ -30,6 +30,7 @@ var _options_list: VBoxContainer
 
 func _ready() -> void:
 	prompt_label.text = ""
+	_style_prompt()
 	location_label.text = ""
 	_build_goal()
 	_build_messages()
@@ -52,7 +53,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
-		player.prompt_changed.connect(func(t: String) -> void: prompt_label.text = t)
+		player.prompt_changed.connect(_set_prompt)
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship:
 		ship.player_boarded.connect(func(_p: Node3D) -> void: location_label.text = "Aboard Pelicarn")
@@ -536,3 +537,69 @@ func _make_panel() -> PanelContainer:
 	sb.set_content_margin_all(18)
 	p.add_theme_stylebox_override("panel", sb)
 	return p
+
+
+# --- Interaction prompt -----------------------------------------------------
+
+const PROMPT_FONT_SIZE := 24
+const PROMPT_PAD := Vector2(20, 8)
+var _prompt_text := ""
+var _prompt_tween: Tween
+var _prompt_box: StyleBoxFlat
+
+
+## A warm rounded tag behind the prompt so it reads on any background.
+func _style_prompt() -> void:
+	_prompt_box = StyleBoxFlat.new()
+	_prompt_box.bg_color = Color(0.13, 0.09, 0.06, 0.78)
+	_prompt_box.set_corner_radius_all(14)
+	_prompt_box.border_width_bottom = 3
+	_prompt_box.border_color = Color(1.0, 0.78, 0.42, 0.85)
+	_prompt_box.content_margin_left = PROMPT_PAD.x
+	_prompt_box.content_margin_right = PROMPT_PAD.x
+	_prompt_box.content_margin_top = PROMPT_PAD.y
+	_prompt_box.content_margin_bottom = PROMPT_PAD.y
+	_prompt_box.shadow_color = Color(0, 0, 0, 0.25)
+	_prompt_box.shadow_size = 6
+	prompt_label.add_theme_stylebox_override("normal", _prompt_box)
+	prompt_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
+	prompt_label.add_theme_constant_override("outline_size", 4)
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt_label.modulate.a = 0.0
+	# Sit in the lower third so it doesn't cover what you're looking at.
+	prompt_label.offset_top = 190.0
+	prompt_label.offset_bottom = 230.0
+
+
+## Fades the prompt in, out, or swaps it with a tiny pop.
+func _set_prompt(text: String) -> void:
+	if text == _prompt_text:
+		return
+	_prompt_text = text
+	if _prompt_tween and _prompt_tween.is_valid():
+		_prompt_tween.kill()
+	_prompt_tween = create_tween()
+	if text == "":
+		_prompt_tween.tween_property(prompt_label, "modulate:a", 0.0, 0.15)
+		_prompt_tween.tween_callback(func() -> void: prompt_label.text = "")
+		return
+	var was_hidden := prompt_label.modulate.a < 0.5
+	prompt_label.text = text
+	# Things you can't do right now get a muted red edge instead of gold.
+	var usable := text.begins_with("E:")
+	_prompt_box.border_color = Color(1.0, 0.78, 0.42, 0.85) if usable else Color(0.9, 0.45, 0.38, 0.85)
+	var font := prompt_label.get_theme_font("font")
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PROMPT_FONT_SIZE).x + PROMPT_PAD.x * 2.0 + 8.0
+	width = minf(width, 1100.0)
+	prompt_label.offset_left = -width * 0.5
+	prompt_label.offset_right = width * 0.5
+	prompt_label.pivot_offset = Vector2(width * 0.5, 22.0)
+	if was_hidden:
+		prompt_label.scale = Vector2(0.92, 0.92)
+		_prompt_tween.tween_property(prompt_label, "modulate:a", 1.0, 0.14)
+		_prompt_tween.parallel().tween_property(prompt_label, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		prompt_label.modulate.a = 1.0
+		prompt_label.scale = Vector2(1.04, 1.04)
+		_prompt_tween.tween_property(prompt_label, "scale", Vector2.ONE, 0.12)

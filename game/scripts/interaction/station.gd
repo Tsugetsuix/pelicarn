@@ -42,12 +42,15 @@ func can_interact(_player: Node3D) -> bool:
 
 
 func interact(_player: Node3D) -> void:
+	# A little press so it feels like you touched it (looks only).
+	InteractFX.press(self)
 	if kind == "helm":
 		Events.map_requested.emit()
 	elif kind == "workbench":
 		Events.workshop_requested.emit()
 	elif kind == "sleep":
 		GameClock.skip_to_hour(7.0)
+		InteractFX.float_text(self, "Rested", 1.6)
 		Events.notify("You sleep in the hammock and wake up rested. " + GameClock.describe())
 	elif enclosure and kind in ["food_type", "nook", "basin", "lamp"]:
 		# So many options now that a list to pick from beats cycling.

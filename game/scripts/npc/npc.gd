@@ -42,6 +42,7 @@ func usable_while_carrying() -> bool:
 
 
 func interact(player: Node3D) -> void:
+	_turn_to_face(player)
 	# Someone's errand comes first: hand over what a crewmate asked for.
 	var crew_id := Progress.fetch_job_from(npc_id) if npc_id != "" else ""
 	if crew_id != "":
@@ -54,3 +55,24 @@ func interact(player: Node3D) -> void:
 
 func get_lines(_player: Node3D) -> Array:
 	return lines
+
+
+## Turns smoothly to look at whoever is talking to us (the model faces -Z).
+func _turn_to_face(player: Node3D) -> void:
+	if player == null:
+		return
+	var to := player.global_position - global_position
+	to.y = 0.0
+	if to.length() < 0.05:
+		return
+	var target_y := atan2(-to.x, -to.z)
+	var from_y := global_rotation.y
+	var goal_y := from_y + wrapf(target_y - from_y, -PI, PI)
+	var old: Tween = get_meta(&"_turn_tween") as Tween if has_meta(&"_turn_tween") else null
+	if old and old.is_valid():
+		old.kill()
+	var tw := create_tween()
+	set_meta(&"_turn_tween", tw)
+	var turn := func(y: float) -> void:
+		global_rotation = Vector3(global_rotation.x, y, global_rotation.z)
+	tw.tween_method(turn, from_y, goal_y, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
