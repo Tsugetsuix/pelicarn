@@ -50,7 +50,7 @@ const STEPS := [
 	{"id": "enclosure", "title": "A safe place", "text": "Put the basket down inside an enclosure on deck with {interact}.",
 		"done": "_done_enclosure", "say": ["Archivist Wren", "The enclosures are behind the mast. Any free one will do."]},
 	{"id": "feed", "title": "Dinner time", "text": "Pick a food at the food crate, then use the feeding bowl.",
-		"done": "_done_feed", "say": ["Bo", "Hungry patients heal slowly. Fish is a good guess for a seabird!"]},
+		"done": "_done_feed", "say": ["Archivist Wren", "Hungry patients heal slowly. Not sure what it eats? Tab opens the archive."]},
 	{"id": "clues", "title": "Be a detective", "text": "Look for sparkles on the island and press {interact} to take field notes.",
 		"done": "_done_clues", "progress": "_progress_clues",
 		"say": ["Archivist Wren", "We don't know everything puffins need yet. The island will tell us, if we look."]},
