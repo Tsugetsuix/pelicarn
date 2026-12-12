@@ -126,9 +126,26 @@ Crouch (quiet), toss food (lure) and pick up are the three new verbs. Carrying a
 | 4.6 | A free demo: the first sea, about 45 minutes, ending as the Mistbank opens | all |
 | 4.7 | Steam page: capsule showing the pelican ship and an animal in arms; trailer that opens on the beak jump | later, with Romke |
 
-### Co-op
+### Co-op (decided 2026-12-12: at least 4 players at launch)
 
-Two to four player co-op is the single biggest sales lever for this audience, and everything above (shared ship jobs, chasing animals, flying) gets funnier with friends. It is also the largest piece of technical work. Recommendation: finish priorities 0 to 2 in single player, keeping the co-op-ready rules in CLAUDE.md, then build co-op before launch rather than after. This is Romke's call.
+Romke decided that Pelicarn launches with online co-op for at least four players. Co-op is the single biggest sales lever for this audience, and everything above (shared ship jobs, chasing animals, flying) gets funnier with friends. It is also the largest piece of technical work, so it shapes how everything else is built from now on.
+
+How it should play:
+
+- One player hosts; up to three friends (or more) join through Steam. Everyone is a crew member on the same Pelicarn, sharing one save that belongs to the host.
+- Everything in the plan works with one player and gets better with four: one flies while another shovels coal, two herd a runaway fawn, someone holds the creature still on the treatment table while another bandages.
+- Text chat and emotes first, voice chat near each other if it fits.
+- The game stays fully playable alone.
+
+Rules for building (all threads, from now on):
+
+- Every new system is written so the host decides what happens and the others are shown it: creatures, the ship, enclosures, supplies, the clock, trust, salvage.
+- Nothing may assume there is exactly one player. "The player" becomes "the nearest player" or "the player who did it". Menus and mini-games open only for the player who used them and never pause the world.
+- Players, carried creatures and the moving ship must stay in step for everyone; test early with players walking the deck while the ship flies.
+- Sleeping skips the night only when every player aboard is in a hammock.
+- Order: a small networking test (two players walking around the ship and one island together) comes right after the solid world, before the big new mechanics, so each mechanic is built and tested in co-op as it lands rather than converted later.
+
+The demo should include co-op.
 
 ## What to cut or shrink
 
@@ -144,6 +161,7 @@ Two to four player co-op is the single biggest sales lever for this audience, an
 ## Suggested build order
 
 1. Solid world, water and movement (priority 0).
+1b. Co-op foundation: host and join, two to four players walking the ship and one island together. Everything after this is built and tested in co-op.
 2. Loose creatures, catching and wriggly carrying (1.1), with sounds.
 3. Hands-on care and creature needs behaviour (1.3, 1.4), then the treatment table (1.5).
 4. Flying the ship, glider and winch (2.1, 2.2).
@@ -157,7 +175,7 @@ Romke playtests after steps 1, 2, 4 and 7. The test after each step: "did I do s
 
 - Original designs only. Take principles from other games, never their characters, names, levels or look.
 - Stay cozy: no combat, nothing chases the player. Funny failure is welcome.
-- Keep it co-op-ready: one input function per actor, one authority for shared state.
+- Build for four-player co-op from the start (see "Co-op"): the host decides, nothing assumes one player.
 - Every new mechanic gets a line in the headless tests and, where visual, a screenshot check.
 
 ## Sources

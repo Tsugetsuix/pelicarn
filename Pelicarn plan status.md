@@ -19,7 +19,7 @@ Last updated: 2026-12-12
 - **Platform.** Windows PC on Steam first. Solo developer working with AI.
 - **Tone.** Cozy. Creatures can die from neglect, with little or no effect on progression.
 - **Look.** Stylized 3D in the spirit of co-op "friendslop" games like RV There Yet?; references in `references/`.
-- **Players.** Single player first, built co-op-ready so online co-op can be added later with less rework.
+- **Players.** Online co-op for at least 4 players at launch (Romke, 2026-12-12), still fully playable alone. New systems are built for co-op from the start; see "Pelicarn road to sale.md".
 - **Camera.** Third person by default, with a first-person toggle.
 - **Art direction.** Bright, chunky stylized 3D with warm steampunk materials. The ship is an airship with a pelican head as its front, the beak big enough to hold a room.
 - **Creatures.** Real animals for familiar species, invented creatures for rare and legendary ones.
