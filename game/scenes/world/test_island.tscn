@@ -55,6 +55,10 @@
 [ext_resource type="PackedScene" path="res://scenes/art/small/starfish.tscn" id="p_starfish"]
 [ext_resource type="PackedScene" path="res://scenes/art/small/rock_small_a.tscn" id="p_rock_small_a"]
 [ext_resource type="PackedScene" path="res://scenes/art/small/clue_feather.tscn" id="p_clue_feather"]
+[ext_resource type="PackedScene" path="res://scenes/art/ambient/ambient_life.tscn" id="r2_ambient_life"]
+[ext_resource type="Script" path="res://scripts/art/fx_wind.gd" id="r2_fx_wind"]
+[ext_resource type="PackedScene" path="res://scenes/fx/ambience.tscn" id="r2_ambience"]
+[ext_resource type="PackedScene" path="res://scenes/fx/campfire.tscn" id="r2_campfire"]
 
 [sub_resource type="ShaderMaterial" id="SkyMat"]
 shader = ExtResource("20_sky_shader")
@@ -1987,3 +1991,13 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 18
 text = "WASD move   Mouse look   Space jump   Shift sprint   E use / talk / pick up   Tab archive   V first/third person   T skip 1 hour   F9 new game   Esc free mouse"
+
+[node name="AmbientLife" parent="." instance=ExtResource("r2_ambient_life")]
+
+[node name="Wind" type="Node" parent="Island/Dressing"]
+script = ExtResource("r2_fx_wind")
+
+[node name="Ambience" parent="Island" instance=ExtResource("r2_ambience")]
+
+[node name="Fire" parent="Island/Dressing/Beach/Campfire" instance=ExtResource("r2_campfire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)

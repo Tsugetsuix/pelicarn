@@ -48,6 +48,8 @@
 [ext_resource type="PackedScene" path="res://scenes/art/small/shell_scallop.tscn" id="p_shell_scallop"]
 [ext_resource type="PackedScene" path="res://scenes/art/small/starfish.tscn" id="p_starfish"]
 [ext_resource type="PackedScene" path="res://scenes/art/small/grass_tuft_a.tscn" id="p_grass_tuft_a"]
+[ext_resource type="Script" path="res://scripts/art/fx_wind.gd" id="r2_fx_wind"]
+[ext_resource type="PackedScene" path="res://scenes/fx/ambience.tscn" id="r2_ambience"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
 albedo_color = Color(0.9, 0.8, 0.55, 1)
@@ -2795,3 +2797,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 1.5, 12)
 
 [node name="InjuredHedgehog" parent="." instance=ExtResource("4_hedgehog")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.5, 22)
+
+[node name="Wind" type="Node" parent="Island/Dressing"]
+script = ExtResource("r2_fx_wind")
+
+[node name="Ambience" parent="Island" instance=ExtResource("r2_ambience")]
+theme = "woodland"
+radius = 46.0

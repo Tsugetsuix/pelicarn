@@ -5,6 +5,10 @@ extends "res://scripts/world/expedition_terrain.gd"
 ## landing (towards +z), habitat spots and clue spots are kept free of collision.
 
 const RADIUS := 47.0
+## Chimney tops of the houses (local), for smoke; [height above the house's base].
+const CHIMNEY := {"house_a": Vector3(1.4, 8.5, -0.9), "house_b": Vector3(1.4, 8.5, -0.9), "house_c": Vector3(1.4, 6.3, -0.9)}
+
+var _chimneys: Array = []
 
 ## theme -> [top colour, lip/side colour, beach colour, ground kind, path colour]
 const GROUND := {
@@ -36,6 +40,10 @@ func build_theme(theme: String, habitats: Array) -> void:
 		_habitat_props(theme, habitats[i], i)
 	_dress(theme)
 	_flush()
+	# Wind-blown leaves, fireflies, birds, fish... (FxKit), plus smoke from the chimneys.
+	var amb := FxKit.ambient(self, theme, RADIUS, TOP, 0)
+	for c in _chimneys:
+		FxKit.attach(amb, "chimney_smoke", c)
 
 
 ## Habitat centres, creature spots and clue spots stay walkable.
@@ -75,8 +83,11 @@ func _edge_landmark(theme: String, p: Vector3, i: int) -> void:
 			# Houses face the square in the middle.
 			var hp := p * 0.97
 			var yaw := atan2(hp.x, hp.z)
-			_place(["house_a", "house_b", "house_c"][i % 3], hp, rng.randf_range(0.9, 1.05), yaw,
-					["box", Vector3(5.4, 8.0 if i % 3 != 2 else 5.5, 5.4)])
+			var house: String = ["house_a", "house_b", "house_c"][i % 3]
+			var hs := rng.randf_range(0.9, 1.05)
+			_place(house, hp, hs, yaw, ["box", Vector3(5.4, 8.0 if i % 3 != 2 else 5.5, 5.4)])
+			if i % 2 == 0:
+				_chimneys.append(Vector3(hp.x, _height_at(hp), hp.z) + Basis(Vector3.UP, yaw) * (CHIMNEY[house] * hs))
 			var side := Vector3(cos(yaw), 0, -sin(yaw))
 			if i % 2 == 0:
 				_place("barrel_group" if i % 4 == 0 else "crate", hp - hp.normalized() * 4.2 + side * 2.6,

@@ -94,7 +94,7 @@ visible = false
 mesh = SubResource("Mesh_goggles")
 
 [node name="CarryPoint" type="Marker3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, -0.52)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, -0.44)
 
 [node name="Model" parent="Visual" instance=ExtResource("2_model")]
 script = ExtResource("3_anim")

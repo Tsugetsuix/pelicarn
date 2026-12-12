@@ -105,6 +105,8 @@ func _build_shore() -> void:
 	d._scatter_shore(["coral_branch", "coral_tubes", "coral_fan", "coral_brain"], 22, 7.0, 10.0, 1.0, 1.5)
 	d._place("rowboat", Vector3(-18, 0, 22.5), 1.0, 1.4)
 	d._place("clue_shell_trail", Vector3(30, 0, 6), 1.0, 0.3)
+	# Seabirds, leaping fish and butterflies (FxKit).
+	FxKit.ambient(d, "reef", 44.0, 1.5, 0)
 
 
 func _on_arrival(anchor: Node3D) -> void:

@@ -122,6 +122,7 @@ func build(alpine: bool) -> void:
 			else:
 				_place(["cactus_round", "flowers_b", "dry_shrub"][i % 3], point, rng.randf_range(0.8, 1.2))
 	_flush()
+	FxKit.ambient(self, "peaks" if alpine else "badlands", 47.0, TOP, 0)
 
 
 # --- Building blocks -------------------------------------------------------
@@ -237,10 +238,15 @@ func _patch(center: Vector3, size: Vector2, color: Color, kind := "ground", lift
 		var sx := signf(sin(a)) * pow(absf(sin(a)), e)
 		var sz := signf(cos(a)) * pow(absf(cos(a)), e)
 		pts.append(Vector3(sx * size.x * w, y, sz * size.y * w))
+	# A fan from the centre; UV.x runs 0 (centre) .. 1 (rim) for the pond shader.
+	var c := Vector3(0, y, 0)
 	for k in segs:
 		var a: Vector3 = pts[k]
 		var b: Vector3 = pts[(k + 1) % segs]
-		_quad(st, Vector3(0, y, 0), a, Vector3(0, y, 0), b, false)
+		var up := (a - c).cross(b - c).y > 0.0
+		for v in ([c, b, a] if up else [c, a, b]):
+			st.set_uv(Vector2(0.0 if v == c else 1.0, 0.0))
+			st.add_vertex(v)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -254,8 +260,8 @@ func _patch(center: Vector3, size: Vector2, color: Color, kind := "ground", lift
 ## Pond: a muddy rim with still water inside (walkable, no collision).
 func _pond(center: Vector3, size: Vector2, water: Color, rim: Color) -> void:
 	_patch(center, size + Vector2(1.2, 1.2), rim, "ground", 0.02)
-	_patch(center, size * 0.94, water.darkened(0.2), "matte", 0.035)
-	_patch(center, size * 0.62, water, "matte", 0.045)
+	_patch(center, size * 0.94, water, "pond", 0.035)
+	rng.randf()  # (was a third patch: keeps the seeded scenery where it was)
 
 
 func _landing_path(color: Color) -> void:
@@ -403,7 +409,8 @@ func _mesh_of(prop_name: String, tint: Variant = null) -> Array:
 	if _meshes.has(key):
 		return _meshes[key]
 	var out := [null, Transform3D.IDENTITY]
-	var scene := ArtKit.prop(prop_name)
+	var scene := ArtKit.prop(prop_name, false)
+	var wind := ArtKit.wind_profile(prop_name)
 	if scene:
 		var mi := _first_mesh(scene)
 		if mi and mi.mesh:
@@ -419,7 +426,7 @@ func _mesh_of(prop_name: String, tint: Variant = null) -> Array:
 				var mat: Material = mi.get_surface_override_material(s)
 				if mat == null:
 					mat = m.surface_get_material(s)
-				m.surface_set_material(s, _toon(mat, kind, tint))
+				m.surface_set_material(s, _toon(mat, kind, tint, wind))
 			var xf := mi.transform
 			var n: Node = mi.get_parent()
 			while n and n != scene:
@@ -442,14 +449,18 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 	return null
 
 
-## The prop's own colours as shared ArtKit toon materials.
-func _toon(mat: Material, kind: String, tint: Variant) -> Material:
+## The prop's own colours as shared ArtKit toon materials (plants: with wind).
+func _toon(mat: Material, kind: String, tint: Variant, wind := "") -> Material:
 	if not (mat is BaseMaterial3D):
 		return mat
 	var b := mat as BaseMaterial3D
 	var col := b.albedo_color
 	if tint != null:
 		col = tint
+	if wind != "" and b.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+		if b.emission_enabled:
+			return ArtKit.foliage(b.emission if b.emission.v > 0.1 else col, wind, "glow")
+		return ArtKit.foliage(Color(col, 1.0), wind, "wood" if kind == "wood" else "matte")
 	if b.emission_enabled:
 		return ArtKit.material(b.emission if b.emission.v > 0.1 else col, "glow")
 	if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
