@@ -31,12 +31,14 @@ Last updated: 2026-12-12
 
 ## Open (from the original plan)
 
-1. What happens if the player misses a habitat clue (effect on care and recovery)?
-2. What turns an observation into a lasting archive entry?
-3. ~~What is the smallest playable rescue?~~ Answered by "Pelicarn first playable.md".
-4. How does the player find an injured creature on a discovery run, and how do they tell it is ready for release?
+1. ~~Missed habitat clue?~~ Slower, less happy recovery; never blocks release.
+2. ~~What makes an archive entry?~~ A clue the player applied in care and saw work.
+3. ~~Smallest playable rescue?~~ See "Pelicarn first playable.md".
+4. How does the player find an injured creature, and tell it is ready for release? First version in the first playable (follow signs; it tests its wing); needs more depth later.
 5. How does the player choose the next stop on the world map?
-6. Which camera view and art style fit life aboard and the voyage?
+6. ~~Camera and art style?~~ Third person with first-person switch; bright chunky stylized 3D with steampunk materials.
+7. What do crew and residents aboard do day to day, and how does the player help?
+8. How do supplies work?
 
 ## Gaps not yet in the plan
 
