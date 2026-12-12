@@ -4,6 +4,11 @@ extends CharacterBody3D
 ## Input is read in one place (_read_input) so that later a co-op version can
 ## feed movement from the network for remote players instead.
 
+signal prompt_changed(text: String)
+
+## How far away the player can reach things to interact with.
+@export var reach: float = 2.2
+
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.5
 @export var acceleration: float = 30.0
@@ -15,9 +20,13 @@ extends CharacterBody3D
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var visual: Node3D = $Visual
+@onready var carry_point: Node3D = $Visual/CarryPoint
 
 var first_person: bool = false
 var _spawn_point: Vector3
+var carried: Node3D = null
+var _focused: Node3D = null
+var _prompt: String = ""
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -25,6 +34,7 @@ func _ready() -> void:
 	spring_arm.spring_length = third_person_distance
 	spring_arm.add_excluded_object(get_rid())
 	_spawn_point = global_position
+	add_to_group("player")
 	_capture_mouse(true)
 
 
@@ -34,6 +44,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_pivot.rotation.x = clampf(
 			camera_pivot.rotation.x - event.relative.y * mouse_sensitivity,
 			deg_to_rad(-75.0), deg_to_rad(60.0))
+	elif event.is_action_pressed("interact"):
+		_on_interact_pressed()
 	elif event.is_action_pressed("toggle_camera"):
 		set_first_person(not first_person)
 	elif event.is_action_pressed("ui_release_mouse"):
@@ -68,10 +80,12 @@ func _physics_process(delta: float) -> void:
 	# Turn the body to face the way we walk (third person),
 	# or the way we look (first person).
 	if first_person:
-		visual.rotation.y = yaw
+		visual.global_rotation = Vector3(0.0, yaw, 0.0)
 	elif dir.length() > 0.1:
 		var face := atan2(-dir.x, -dir.z)
-		visual.rotation.y = lerp_angle(visual.rotation.y, face, turn_speed * delta)
+		visual.global_rotation = Vector3(0.0, lerp_angle(visual.global_rotation.y, face, turn_speed * delta), 0.0)
+
+	_update_focus()
 
 
 func _read_input() -> Dictionary:
@@ -80,6 +94,59 @@ func _read_input() -> Dictionary:
 		"jump": Input.is_action_just_pressed("jump"),
 		"sprint": Input.is_action_pressed("sprint"),
 	}
+
+
+## Finds the closest interactable in reach, roughly in front of us.
+func _update_focus() -> void:
+	var best: Node3D = null
+	var best_dist := reach
+	if carried == null:
+		var forward := -visual.global_basis.z
+		for node in get_tree().get_nodes_in_group("interactable"):
+			var n := node as Node3D
+			if n == null or not n.is_inside_tree():
+				continue
+			if n.has_method("can_interact") and not n.can_interact(self):
+				continue
+			var to := n.global_position - global_position
+			to.y = 0.0
+			var dist := to.length()
+			if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
+				best = n
+				best_dist = dist
+	_focused = best
+
+	var text := ""
+	if carried:
+		text = "E: Put down " + str(carried.get("display_name"))
+	elif _focused and _focused.has_method("get_prompt"):
+		text = _focused.get_prompt()
+	if text != _prompt:
+		_prompt = text
+		prompt_changed.emit(text)
+
+
+func _on_interact_pressed() -> void:
+	if carried:
+		drop()
+	elif _focused:
+		_focused.interact(self)
+
+
+func pick_up(item: Node3D) -> void:
+	if carried:
+		return
+	carried = item
+	item.on_picked_up(self, carry_point)
+
+
+func drop() -> void:
+	if carried == null:
+		return
+	var item := carried
+	carried = null
+	var spot := global_position - visual.global_basis.z * 1.1
+	item.on_dropped(get_parent(), spot, visual.global_rotation.y)
 
 
 func set_first_person(value: bool) -> void:

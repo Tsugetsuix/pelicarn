@@ -1,0 +1,158 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/ship/pelicarn_ship.gd" id="1_ship"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_wood"]
+albedo_color = Color(0.5, 0.32, 0.18, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_deck"]
+albedo_color = Color(0.68, 0.48, 0.3, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_brass"]
+albedo_color = Color(0.85, 0.65, 0.25, 1)
+metallic = 0.7
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_feather"]
+albedo_color = Color(0.97, 0.96, 0.92, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_beak"]
+albedo_color = Color(1, 0.72, 0.25, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_eye"]
+albedo_color = Color(0.05, 0.05, 0.08, 1)
+roughness = 0.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_sail"]
+albedo_color = Color(0.95, 0.9, 0.8, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_lamp"]
+albedo_color = Color(1, 0.85, 0.5, 1)
+emission_enabled = true
+emission = Color(1, 0.7, 0.3, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="BoxShape3D" id="Shape_aboard"]
+size = Vector3(17, 6, 64)
+
+[node name="Pelicarn" type="Node3D"]
+script = ExtResource("1_ship")
+
+[node name="BeakRamp" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.951, 0.309, 0, -0.309, 0.951, 0, 4.51, -29.9)
+use_collision = true
+size = Vector3(5, 0.5, 21.6)
+material = SubResource("Mat_beak")
+
+[node name="BeakSideL" type="CSGBox3D" parent="BeakRamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.6, 0.45, 0)
+use_collision = true
+size = Vector3(0.3, 0.9, 21.6)
+material = SubResource("Mat_beak")
+
+[node name="BeakSideR" type="CSGBox3D" parent="BeakRamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 0.45, 0)
+use_collision = true
+size = Vector3(0.3, 0.9, 21.6)
+material = SubResource("Mat_beak")
+
+[node name="HeadRoom" type="CSGCombiner3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -14)
+use_collision = true
+
+[node name="Outer" type="CSGBox3D" parent="HeadRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 0)
+size = Vector3(12, 8, 12)
+material = SubResource("Mat_feather")
+
+[node name="Inner" type="CSGBox3D" parent="HeadRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11.25, 0)
+operation = 2
+size = Vector3(11, 6.5, 13)
+material = SubResource("Mat_wood")
+
+[node name="EyeL" type="CSGSphere3D" parent="HeadRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 13, -2.5)
+radius = 1.0
+material = SubResource("Mat_eye")
+
+[node name="EyeR" type="CSGSphere3D" parent="HeadRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 13, -2.5)
+radius = 1.0
+material = SubResource("Mat_eye")
+
+[node name="Lamp" type="OmniLight3D" parent="HeadRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.5, 0)
+light_color = Color(1, 0.8, 0.55, 1)
+light_energy = 2.0
+omni_range = 10.0
+
+[node name="LampGlobe" type="CSGSphere3D" parent="HeadRoom/Lamp"]
+radius = 0.35
+material = SubResource("Mat_lamp")
+
+[node name="Deck" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.5, 16)
+use_collision = true
+size = Vector3(16, 1, 48)
+material = SubResource("Mat_deck")
+
+[node name="RailL" type="CSGBox3D" parent="Deck"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.85, 1.1, 0)
+use_collision = true
+size = Vector3(0.3, 1.2, 48)
+material = SubResource("Mat_brass")
+
+[node name="RailR" type="CSGBox3D" parent="Deck"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.85, 1.1, 0)
+use_collision = true
+size = Vector3(0.3, 1.2, 48)
+material = SubResource("Mat_brass")
+
+[node name="RailBack" type="CSGBox3D" parent="Deck"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 23.85)
+use_collision = true
+size = Vector3(16, 1.2, 0.3)
+material = SubResource("Mat_brass")
+
+[node name="Mast" type="CSGCylinder3D" parent="Deck"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 4)
+use_collision = true
+radius = 0.4
+height = 18.0
+material = SubResource("Mat_wood")
+
+[node name="Hull" type="CSGSphere3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 2.6, 0, 6.6, 12)
+radius = 10.0
+radial_segments = 24
+rings = 12
+material = SubResource("Mat_wood")
+
+[node name="Envelope" type="CSGSphere3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.6, 0, 0, 0, 2.3, 0, 30, 10)
+radius = 11.0
+radial_segments = 24
+rings = 12
+material = SubResource("Mat_brass")
+
+[node name="SailL" type="CSGBox3D" parent="."]
+transform = Transform3D(0.921, 0.389, 0, -0.389, 0.921, 0, 0, 0, 1, -13, 12, 16)
+size = Vector3(10, 0.3, 14)
+material = SubResource("Mat_sail")
+
+[node name="SailR" type="CSGBox3D" parent="."]
+transform = Transform3D(0.921, -0.389, 0, 0.389, 0.921, 0, 0, 0, 1, 13, 12, 16)
+size = Vector3(10, 0.3, 14)
+material = SubResource("Mat_sail")
+
+[node name="Aboard" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 10)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Aboard"]
+shape = SubResource("Shape_aboard")

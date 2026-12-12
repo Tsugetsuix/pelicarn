@@ -33,7 +33,7 @@ World map and voyage, more islands, more crew, ship upgrades, settlements and su
 ## Rough build order (AI-assisted, in Godot)
 
 1. Third-person character walking on a test island. **Done 2026-12-12**: `game/` project with test island, Pelicarn placeholder in the sky, first/third person toggle (V), day/night cycle (`GameClock`, 20 real minutes per day, T skips an hour).
-2. Pick up and carry an object; enter the ship through the beak.
+2. Pick up and carry an object; enter the ship through the beak. **Done 2026-12-12**: E picks up and puts down; a placeholder injured puffin in a basket waits by the rock pools; Pelicarn now hovers by the beach with its beak lowered as a ramp into the head room and onto the deck; the HUD shows "Aboard Pelicarn".
 3. Archivist dialogue and archive screen.
 4. Clue objects on the island, and the fisher's story.
 5. Enclosure with care settings, creature reactions and a day counter.

@@ -14,4 +14,8 @@
 - `scenes/player/player.tscn` + `scripts/player/player.gd`: third-person controller with first-person toggle (V).
 - `scripts/world/game_clock.gd`: autoload `GameClock`; day counter and time of day, signals `hour_changed`, `day_started`.
 - `scripts/world/day_night.gd`: moves the sun and tints the sky from `GameClock`.
-- `scripts/world/hud.gd`: clock label.
+- `scripts/world/hud.gd`: clock, interaction prompt, "Aboard Pelicarn" label.
+- `scenes/ship/pelicarn_ship.tscn` + `scripts/ship/pelicarn_ship.gd`: walkable ship slice (beak ramp, head room, deck); `Aboard` area tracks players aboard, signals `player_boarded`, `player_left`.
+- `scripts/interaction/carryable.gd`: `Carryable` (StaticBody3D); anything in group `interactable` with `get_prompt()`, `can_interact(player)`, `interact(player)` can be used with E.
+- `scenes/props/injured_puffin.tscn`: placeholder puffin in a basket (a Carryable).
+- Player scene root in `test_island.tscn` is rotated 180°; player code uses global rotations for that reason.
