@@ -1,0 +1,241 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/day_night.gd" id="1_daynight"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/world/hud.gd" id="3_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+sky_top_color = Color(0.32, 0.6, 0.95, 1)
+sky_horizon_color = Color(0.75, 0.88, 1, 1)
+ground_horizon_color = Color(0.75, 0.88, 1, 1)
+ground_bottom_color = Color(0.1, 0.25, 0.4, 1)
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 3
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+fog_enabled = true
+fog_density = 0.002
+
+[sub_resource type="StandardMaterial3D" id="Mat_sea"]
+albedo_color = Color(0.15, 0.5, 0.7, 1)
+metallic = 0.2
+roughness = 0.1
+
+[sub_resource type="PlaneMesh" id="Mesh_sea"]
+material = SubResource("Mat_sea")
+size = Vector2(800, 800)
+
+[sub_resource type="StandardMaterial3D" id="Mat_sand"]
+albedo_color = Color(0.93, 0.82, 0.55, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="Mat_grass"]
+albedo_color = Color(0.45, 0.72, 0.3, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_rock"]
+albedo_color = Color(0.55, 0.52, 0.5, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_pool"]
+albedo_color = Color(0.35, 0.75, 0.85, 1)
+metallic = 0.3
+roughness = 0.05
+
+[sub_resource type="StandardMaterial3D" id="Mat_wood"]
+albedo_color = Color(0.5, 0.32, 0.18, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_brass"]
+albedo_color = Color(0.85, 0.65, 0.25, 1)
+metallic = 0.7
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_feather"]
+albedo_color = Color(0.97, 0.96, 0.92, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_beak"]
+albedo_color = Color(1, 0.72, 0.25, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_sail"]
+albedo_color = Color(0.95, 0.9, 0.8, 1)
+roughness = 1.0
+
+[node name="TestIsland" type="Node3D" node_paths=PackedStringArray("sun", "world_environment")]
+script = ExtResource("1_daynight")
+sun = NodePath("Sun")
+world_environment = NodePath("WorldEnvironment")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, -0.5, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 150.0
+
+[node name="Sea" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_sea")
+
+[node name="Island" type="Node3D" parent="."]
+
+[node name="Beach" type="CSGCylinder3D" parent="Island"]
+position = Vector3(0, 0.5, 0)
+use_collision = true
+radius = 45.0
+height = 2.0
+sides = 48
+material = SubResource("Mat_sand")
+
+[node name="GrassHill" type="CSGSphere3D" parent="Island"]
+position = Vector3(10, -1, -10)
+scale = Vector3(1, 0.2, 1)
+use_collision = true
+radius = 20.0
+radial_segments = 32
+rings = 16
+material = SubResource("Mat_grass")
+
+[node name="Cliff" type="CSGCylinder3D" parent="Island"]
+position = Vector3(-26, 5, 14)
+use_collision = true
+radius = 9.0
+height = 10.0
+sides = 10
+material = SubResource("Mat_rock")
+
+[node name="CliffTop" type="CSGCylinder3D" parent="Island/Cliff"]
+position = Vector3(0, 5.2, 0)
+radius = 9.2
+height = 0.6
+sides = 10
+material = SubResource("Mat_grass")
+
+[node name="Rock1" type="CSGBox3D" parent="Island"]
+position = Vector3(18, 2, 22)
+rotation = Vector3(0.2, 0.6, 0.1)
+use_collision = true
+size = Vector3(3, 2, 2.5)
+material = SubResource("Mat_rock")
+
+[node name="Rock2" type="CSGBox3D" parent="Island"]
+position = Vector3(-10, 1.8, 30)
+rotation = Vector3(-0.1, 1.2, 0.25)
+use_collision = true
+size = Vector3(2, 1.5, 2)
+material = SubResource("Mat_rock")
+
+[node name="Rock3" type="CSGBox3D" parent="Island"]
+position = Vector3(30, 1.9, -12)
+rotation = Vector3(0.15, -0.4, -0.2)
+use_collision = true
+size = Vector3(4, 2, 3)
+material = SubResource("Mat_rock")
+
+[node name="RockPool1" type="CSGCylinder3D" parent="Island"]
+position = Vector3(-14, 1.52, 24)
+radius = 2.0
+height = 0.05
+sides = 20
+material = SubResource("Mat_pool")
+
+[node name="RockPool2" type="CSGCylinder3D" parent="Island"]
+position = Vector3(-19, 1.52, 21)
+radius = 1.3
+height = 0.05
+sides = 20
+material = SubResource("Mat_pool")
+
+[node name="PelicarnPlaceholder" type="Node3D" parent="."]
+position = Vector3(0, 38, 85)
+rotation = Vector3(0, 0.5, 0)
+
+[node name="Envelope" type="CSGSphere3D" parent="PelicarnPlaceholder"]
+position = Vector3(0, 16, 0)
+scale = Vector3(1, 0.7, 2.4)
+radius = 12.0
+radial_segments = 24
+rings = 12
+material = SubResource("Mat_brass")
+
+[node name="Hull" type="CSGSphere3D" parent="PelicarnPlaceholder"]
+scale = Vector3(1, 0.55, 2.2)
+radius = 10.0
+radial_segments = 24
+rings = 12
+material = SubResource("Mat_wood")
+
+[node name="Head" type="CSGSphere3D" parent="PelicarnPlaceholder"]
+position = Vector3(0, 6, -25)
+radius = 6.0
+radial_segments = 20
+rings = 10
+material = SubResource("Mat_feather")
+
+[node name="Beak" type="CSGCylinder3D" parent="PelicarnPlaceholder"]
+position = Vector3(0, 4, -38)
+rotation = Vector3(-1.5708, 0, 0)
+radius = 3.5
+height = 20.0
+sides = 16
+cone = true
+material = SubResource("Mat_beak")
+
+[node name="BeakPouch" type="CSGSphere3D" parent="PelicarnPlaceholder"]
+position = Vector3(0, 0, -35)
+scale = Vector3(0.8, 0.6, 1.6)
+radius = 5.0
+radial_segments = 16
+rings = 8
+material = SubResource("Mat_beak")
+
+[node name="Sail1" type="CSGBox3D" parent="PelicarnPlaceholder"]
+position = Vector3(14, 4, 0)
+rotation = Vector3(0, 0, -0.4)
+size = Vector3(10, 0.3, 14)
+material = SubResource("Mat_sail")
+
+[node name="Sail2" type="CSGBox3D" parent="PelicarnPlaceholder"]
+position = Vector3(-14, 4, 0)
+rotation = Vector3(0, 0, 0.4)
+size = Vector3(10, 0.3, 14)
+material = SubResource("Mat_sail")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector3(0, 2.5, 20)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("3_hud")
+
+[node name="Clock" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 420.0
+offset_bottom = 50.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 24
+text = "Day 1, 08:00"
+
+[node name="Controls" type="Label" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -46.0
+offset_right = 1200.0
+offset_bottom = -16.0
+grow_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 18
+text = "WASD move   Mouse look   Space jump   Shift sprint   V first/third person   T skip 1 hour   Esc free mouse"

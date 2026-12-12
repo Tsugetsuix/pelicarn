@@ -1,0 +1,99 @@
+# Pelicarn plan status
+
+Working notes that continue "Pelicarn game plan.md". That file stays the main pitch; this one tracks what is decided, what is open, and the answers Romke gives as we go.
+
+Last updated: 2026-12-12
+
+## Decided so far
+
+- **Premise.** A flying wildlife care centre aboard a huge pelican-shaped airship. The player is the crew member who goes ashore, rescues injured creatures, studies their habitat, cares for them aboard, and releases them.
+- **Core loop.** Rescue, register with the archive, investigate the habitat, care aboard, release.
+- **Knowledge scales with rarity.** Familiar species come with archive info; rare and legendary ones start nearly blank and lean on locals' stories.
+- **Crew as guide.** Crewmates consult the archive, and their advice grows with the player's discoveries.
+- **Hands-on care.** The player gives care personally, combining habitat clues with observation aboard.
+- **World.** A world map with towns, cities, sky islands and ocean islands. Settlements provide supplies.
+- **Voyage.** Players can simply watch the journey to feel the scale. Magic may explain how the ship holds its course.
+- **Life aboard.** Walk the outside deck and interior, meet and work alongside the people and creatures aboard.
+- **Engine.** Godot (preferred).
+- **Platform.** Windows PC on Steam first. Solo developer working with AI.
+- **Tone.** Cozy. Creatures can die from neglect, with little or no effect on progression.
+- **Look.** Stylized 3D in the spirit of co-op "friendslop" games like RV There Yet?; references in `references/`.
+- **Players.** Single player first, built co-op-ready so online co-op can be added later with less rework.
+- **Camera.** Third person by default, with a first-person toggle.
+- **Art direction.** Bright, chunky stylized 3D with warm steampunk materials. The ship is an airship with a pelican head as its front, the beak big enough to hold a room.
+- **Creatures.** Real animals for familiar species, invented creatures for rare and legendary ones.
+- **Time.** Day/night cycle; species keep different bedtimes.
+- **First playable.** Approved; see "Pelicarn first playable.md".
+- **Progression.** Ship rooms and enclosures, crew, tools, reputation and regions all grow, unlocked in steps.
+- **Goal.** Open-ended; completion means every creature found and every zone unlocked.
+- **Tools.** Godot 4.8 stable (in `godot/`), code on GitHub.
+- **Name.** Pelicarn is the working title, possibly also the ship's name.
+
+## Open (from the original plan)
+
+1. What happens if the player misses a habitat clue (effect on care and recovery)?
+2. What turns an observation into a lasting archive entry?
+3. ~~What is the smallest playable rescue?~~ Answered by "Pelicarn first playable.md".
+4. How does the player find an injured creature on a discovery run, and how do they tell it is ready for release?
+5. How does the player choose the next stop on the world map?
+6. Which camera view and art style fit life aboard and the voyage?
+
+## Gaps not yet in the plan
+
+- Timeline and what counts as a first milestone.
+
+## Question rounds
+
+### Round 1 (asked 2026-12-12)
+
+1. Scope and team: solo hobby project or something you hope to release? Platform? How familiar are you with Godot?
+2. View and art style: 3D third person, 2D side view, or 2D top-down/isometric? Any games whose look you want to be near?
+3. Tone and failure: no-fail and cozy, or can a creature get worse or not survive if care is wrong?
+4. Visual references: can you add the two airship images to this folder?
+
+Answers (2026-12-12):
+
+1. **Scope.** Solo project, built fully with AI help (no prior Godot or coding experience). Possible release later if it turns out good. Windows PC on Steam first.
+2. **Look.** Match or improve on the art and camera style of "friendslop" co-op games such as RV There Yet? (chunky, stylized 3D, played with friends).
+3. **Tone and failure.** Cozy. A creature can die if neglected (no food, no life), as nature does, but that should not hurt overall progression, or only a little.
+4. **References.** Saved in `references/`:
+   - `ref-airship-steampunk.png`: painted steampunk airship at sunset; brass, rivets, wooden hull, sails, warm sky.
+   - `ref-pelican-beak-building.png`: bright pixel-art building shaped like a pelican head with a beak big enough to hold a room. Use for the shape idea only; it looks like art from an existing game, so do not copy it.
+
+### Round 2 (asked 2026-12-12)
+
+1. Multiplayer: friendslop games are online co-op. Should Pelicarn be co-op (each friend a crew member), single player, or single player first?
+2. Camera: first person (like RV There Yet?) or third person (you see your character)?
+3. Art direction: the two references point different ways (warm painted steampunk vs bright cartoon). Is the target bright stylized 3D with warm steampunk materials (brass, wood, sails) on a pelican-shaped ship?
+
+Answers:
+
+1. Single player, co-op-ready (chosen 2026-12-12).
+2. Third person as the default (coziest). A first-person toggle is wanted if viable; it is, so plan both with third person first.
+3. Yes: bright, chunky stylized 3D with warm steampunk materials (brass, wood, sails). The pelican-head building was the spark for the whole idea: an airship like a pelican, or with a pelican head as its front.
+
+### Round 3 (asked 2026-12-12)
+
+See "Pelicarn first playable.md" for the proposed smallest playable rescue.
+
+1. Does that first playable feel right? Anything missing or unwanted?
+2. Creatures: real-world animals, invented fantasy creatures, or a mix?
+3. Time: a day/night cycle where care happens across days, or care without a clock?
+
+Answers:
+
+1. First playable proposal approved.
+2. Real animals first if easiest, expandable later; invented or mixed creatures add an otherworldly feel. Plan: real animals for familiar species (early regions), invented creatures for rare and legendary ones. This matches the archive table: the more otherworldly, the less the archive knows. First playable creature: an Atlantic puffin.
+3. Day/night cycle. Different creatures keep different bedtimes (puffins settle at dusk; nocturnal species later).
+
+### Round 4 (asked 2026-12-12)
+
+1. Progression: what should grow over the game? For example the ship (new rooms and enclosures), crew, tools, reputation, regions.
+2. Story: an overarching story or goal, or open-ended?
+3. Building: start on the first playable now? Needs Godot 4 installed, and a GitHub repository is recommended to keep the work safe.
+
+Answers:
+
+1. Progression: a mix of all of them (ship rooms and enclosures, crew, tools, reputation, regions), unlocked in steps.
+2. Story: open-ended. The game counts as finished once every creature has been found and every zone unlocked.
+3. Building: yes. Godot 4.8 (stable, win64) is in `godot/`. A GitHub repository may be created.

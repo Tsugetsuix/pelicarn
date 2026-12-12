@@ -1,0 +1,9 @@
+# Godot engine binaries (kept locally, too large for git)
+godot/
+# Godot cache and imports
+.godot/
+*.import.tmp
+# OS files
+Thumbs.db
+.DS_Store
+desktop.ini
