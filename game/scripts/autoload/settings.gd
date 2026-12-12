@@ -22,6 +22,8 @@ const REBINDABLE := [
 	["open_archive", "Archive"],
 	["toggle_camera", "First / third person"],
 	["time_skip", "Wait one hour"],
+	["chat", "Chat (co-op)"],
+	["emote", "Emote wheel (hold)"],
 ]
 
 ## Audio bus names; the volume sliders change these.
@@ -42,6 +44,12 @@ var camera_fov := 70.0
 var show_hints := true
 ## Hide the "Goal:" line at the top of the screen (for players who know the ropes).
 var hide_goal := false
+## Co-op profile: the name others see, the look (part -> palette index, see
+## Social.LOOK_PARTS), and the last address joined.
+var player_name := ""
+var look := {}
+var last_address := "127.0.0.1"
+var last_port := 24565
 ## action -> Array of keyboard/mouse events saved as dictionaries.
 var bindings := {}
 
@@ -97,6 +105,11 @@ func _add(action: String, event: InputEvent) -> void:
 func _add_extra_actions() -> void:
 	_add("pause", _key(KEY_ESCAPE))
 	_add("pause", _pad_button(JOY_BUTTON_START))
+	# Co-op: type a chat line, hold for the emote wheel.
+	_add("chat", _key(KEY_ENTER))
+	_add("chat", _key(KEY_KP_ENTER))
+	_add("emote", _key(KEY_G))
+	_add("emote", _pad_button(JOY_BUTTON_LEFT_SHOULDER))
 	_add("look_left", _pad_axis(JOY_AXIS_RIGHT_X, -1.0))
 	_add("look_right", _pad_axis(JOY_AXIS_RIGHT_X, 1.0))
 	_add("look_up", _pad_axis(JOY_AXIS_RIGHT_Y, -1.0))
@@ -265,6 +278,10 @@ func load_settings() -> void:
 	invert_y = bool(cfg.get_value("controls", "invert_y", invert_y))
 	show_hints = bool(cfg.get_value("gameplay", "show_hints", show_hints))
 	hide_goal = bool(cfg.get_value("gameplay", "hide_goal", hide_goal))
+	player_name = str(cfg.get_value("profile", "name", player_name))
+	look = cfg.get_value("profile", "look", look)
+	last_address = str(cfg.get_value("profile", "last_address", last_address))
+	last_port = int(cfg.get_value("profile", "last_port", last_port))
 	bindings = cfg.get_value("controls", "bindings", {})
 	for action in bindings:
 		if not InputMap.has_action(action):
@@ -293,6 +310,10 @@ func save_settings() -> void:
 	cfg.set_value("controls", "bindings", bindings)
 	cfg.set_value("gameplay", "show_hints", show_hints)
 	cfg.set_value("gameplay", "hide_goal", hide_goal)
+	cfg.set_value("profile", "name", player_name)
+	cfg.set_value("profile", "look", look)
+	cfg.set_value("profile", "last_address", last_address)
+	cfg.set_value("profile", "last_port", last_port)
 	cfg.save(PATH)
 
 

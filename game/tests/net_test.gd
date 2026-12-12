@@ -15,6 +15,8 @@ var port := 24600
 var failures := 0
 var tag := ""
 var msgs: Array = []
+var chats: Array = []
+var emotes: Array = []
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s%s" % ["PASS" if ok else "FAIL", tag, what])
@@ -46,6 +48,10 @@ func _initialize():
 	root.get_node("Events").message.connect(func(t):
 		msgs.append(t)
 		print("  ", tag, "[msg] ", t))
+	var social = root.get_node("Social")
+	social.chat_received.connect(func(peer, who, _c, text):
+		chats.append([peer, who, text]))
+	social.emote_received.connect(func(peer, e): emotes.append([peer, e]))
 	run.call_deferred()
 
 func frames(n):
@@ -187,6 +193,19 @@ func run_host():
 		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
 			"client %s at the same spot on both machines (off by %.2f m)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0])
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
+	# Crew names, chat and emotes (sent by each client before "done").
+	var social = root.get_node("Social")
+	for i in range(1, clients + 1):
+		var want := "Crewmate%d" % i
+		check(social.profiles.values().any(func(p): return p.get("name") == want), "%s's chosen name reached the host" % want)
+		check(chats.any(func(c): return c[2] == "hello from %d" % i and c[1] == want), "chat from client %d arrived with its name" % i)
+	check(emotes.size() >= clients, "emotes from every client arrived (%d)" % emotes.size())
+	var tagged := false
+	for p in get_nodes_in_group("player"):
+		var t = p.get_node_or_null("NetTag")
+		if t and str(t.text).begins_with("Crewmate"):
+			tagged = true
+	check(tagged, "name tags show the chosen names")
 	var saves = root.get_node("SaveGame")
 	saves.save()
 	check(saves.has_save(), "the host saves")
@@ -231,7 +250,8 @@ func run_client():
 
 	# Name tags tell players apart.
 	var host_tag = host_player.get_node_or_null("NetTag")
-	check(host_tag != null and host_tag.visible and host_tag.text == "Player 1", "host's player has a 'Player 1' name tag here")
+	var host_name: String = root.get_node("Social").display_name(1)
+	check(host_tag != null and host_tag.visible and host_tag.text == host_name, "host's player has a name tag here ('%s')" % host_name)
 	check(player.get_node_or_null("NetTag") == null or not player.get_node("NetTag").visible, "no name tag over our own head")
 
 	# Client 1: carry the puffin aboard, talk to the archivist, change a setting.
@@ -282,6 +302,19 @@ func run_client():
 	var saves = root.get_node("SaveGame")
 	saves.save()
 	check(not saves.has_save(), "a client never writes a save")
+	# Name, look, chat and an emote.
+	var social = root.get_node("Social")
+	social.set_my_name("Crewmate%d" % index)
+	social.set_my_look("coat", index)
+	await seconds(0.8)
+	social.send_chat("hello from %d" % index)
+	social.send_emote("wave")
+	var echoed := await wait_for(func(): return chats.any(func(c): return c[2] == "hello from %d" % index), 10.0)
+	check(echoed, "our chat line came back through the host")
+	check(chats.any(func(c): return c[2] == "hello from %d" % index and c[1] == "Crewmate%d" % index), "with our new name")
+	check(social.profiles.has(1), "we know the host's profile (%s)" % social.display_name(1))
+	await wait_for(func(): return emotes.any(func(e): return e[0] == net.local_peer_id()), 5.0)
+	check(player.get_node_or_null("EmoteBubble") != null, "our emote bubble shows over our head")
 	await seconds(1.0)
 	sync.send("done")
 	await seconds(0.5)

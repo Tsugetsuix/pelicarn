@@ -25,6 +25,9 @@ var slot := 0
 var save_path := LEGACY_PATH
 ## Seconds played in the current game (only counts while in the world, unpaused).
 var play_time := 0.0
+## True while this machine is joining someone else's game: the world opens
+## without loading or writing a save (the host's state arrives through Net).
+var joining := false
 
 
 func _ready() -> void:
@@ -57,6 +60,7 @@ func slot_path(i: int) -> String:
 
 
 func set_slot(i: int) -> void:
+	joining = false
 	slot = i
 	save_path = slot_path(i)
 
@@ -191,7 +195,7 @@ func new_game() -> void:
 
 func save() -> void:
 	# Co-op: only the host (or single player) ever writes the save.
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or joining:
 		return
 	var scene := get_tree().current_scene
 	if scene == null or not scene.is_in_group("world"):
@@ -252,7 +256,7 @@ func save() -> void:
 ## Called by the world scene once it is ready.
 func load_into(world: Node) -> void:
 	# Co-op: clients get the host's world from Net instead of a save.
-	if not has_save() or not multiplayer.is_server():
+	if joining or not has_save() or not multiplayer.is_server():
 		return
 	var data = _read(save_path)
 	if data == null:

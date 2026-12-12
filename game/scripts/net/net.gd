@@ -198,6 +198,10 @@ func slot_of(peer_id: int) -> int:
 
 
 func player_label(peer_id: int) -> String:
+	# The name the player picked (Social profiles), when known.
+	var social := get_node_or_null("/root/Social")
+	if social and social.profiles.has(peer_id):
+		return str(social.profiles[peer_id].get("name", "Player"))
 	var s := slot_of(peer_id)
 	return "Player %d" % s if s > 0 else "Player"
 
@@ -305,9 +309,10 @@ func _on_world_ready(world: Node) -> void:
 	var ship := _ship()
 	if ship and not ship.has_node("NetSync"):
 		add_sync(ship, [["transform", true, true]], 0.0)
-	# The little co-op panel (F8) lives on the HUD.
+	# Hosting and joining live in the menus (title screen "Play together" and
+	# the pause menu); the old F8 panel is only added in debug builds.
 	var hud := world.get_node_or_null("HUD")
-	if hud and not hud.has_node("CoopPanel"):
+	if OS.is_debug_build() and hud and not hud.has_node("CoopPanel"):
 		var panel: Node = load("res://scripts/net/coop_panel.gd").new()
 		panel.name = "CoopPanel"
 		hud.add_child(panel)

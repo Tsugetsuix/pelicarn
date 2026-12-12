@@ -35,6 +35,19 @@ func _ready() -> void:
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("set_music_context"):
 		audio.set_music_context("title")
+	if save_game:
+		save_game.joining = false
+	# Started with `-- --host` or `-- --join=ADDR` (testing co-op from the
+	# editor): skip the menu and go straight into the world.
+	var net := get_node_or_null("/root/Net")
+	if net and net.has_launch_action():
+		if save_game:
+			var host_side: bool = not (" ".join(OS.get_cmdline_user_args()).contains("--join"))
+			save_game.joining = not host_side
+			if host_side and save_game.latest_slot() > 0:
+				save_game.load_slot(save_game.latest_slot(), false)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/world/test_island.tscn")
+		return
 	_build_world()
 	_build_ui()
 	var menus := get_node_or_null("/root/Menus")
@@ -266,6 +279,7 @@ func _build_ui() -> void:
 	_continue = _menu_button("Continue", _on_continue)
 	_menu_button("New game", func() -> void: _menus().open_slots("new"))
 	_load = _menu_button("Load game", func() -> void: _menus().open_slots("load"))
+	_menu_button("Play together", func() -> void: _menus().open_play_together())
 	_menu_button("Settings", func() -> void: _menus().open_settings())
 	_menu_button("Credits", func() -> void: _menus().open_credits())
 	_menu_button("Quit", func() -> void: get_tree().quit())

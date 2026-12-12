@@ -355,11 +355,14 @@ func open_pause() -> void:
 		buttons.add_child(_button("Skip the tutorial", func() -> void:
 			tutorial.skip()
 			resume()))
-	buttons.add_child(_button("Save game", _save_now))
+	buttons.add_child(_button("Play together", open_crew))
+	var client := _online() and not multiplayer.is_server()
+	if not client:
+		buttons.add_child(_button("Save game", _save_now))
 	buttons.add_child(_button("Settings", open_settings))
 	buttons.add_child(_button("Controls", open_controls))
-	buttons.add_child(_button("Save and quit to title", _quit_to_title))
-	buttons.add_child(_button("Save and quit to desktop", _quit_to_desktop))
+	buttons.add_child(_button("Leave the crew and go to title" if client else "Save and quit to title", _quit_to_title))
+	buttons.add_child(_button("Quit to desktop" if client else "Save and quit to desktop", _quit_to_desktop))
 	_toast = _label("", "MutedLabel")
 	_toast.visible = false
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -417,6 +420,13 @@ func _save_now() -> void:
 
 func _quit_to_title() -> void:
 	SaveGame.save()
+	var net := get_node_or_null("/root/Net")
+	if net and net.is_online():
+		# Don't let Net reload the world; we're heading to the title.
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		net.leave()
+	SaveGame.joining = false
 	change_scene(TITLE_SCENE)
 
 
@@ -459,7 +469,8 @@ func confirm(text: String, yes_text: String, on_yes: Callable, danger := true) -
 ## mode "load": pick a saved game to continue; each slot can be deleted.
 func open_slots(mode: String) -> void:
 	SaveGame.migrate_legacy()
-	var box := _screen("New game: choose a slot" if mode == "new" else "Load game", 820)
+	var titles := {"new": "New game: choose a slot", "load": "Load game", "host": "Host: pick the voyage to share"}
+	var box := _screen(titles.get(mode, "Load game"), 820)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 12)
 	box.add_child(list)
@@ -514,7 +525,21 @@ func _slot_row(i: int, mode: String) -> Control:
 			b.disabled = true
 			b.focus_mode = Control.FOCUS_NONE
 			title.add_theme_color_override("font_color", MUTED)
-	if mode == "new":
+	if mode == "host":
+		# Host: continue a saved game or start one, then open the ship to friends.
+		if not info.exists:
+			title.text = "Slot %d   ·   Empty" % i
+			detail.text = "Start a new voyage here with friends."
+			title.remove_theme_color_override("font_color")
+		b.disabled = false
+		b.focus_mode = Control.FOCUS_ALL
+		b.pressed.connect(func() -> void:
+			Social.host_after_load(Settings.last_port)
+			if info.exists:
+				SaveGame.load_slot(i)
+			else:
+				SaveGame.start_new(i))
+	elif mode == "new":
 		b.pressed.connect(func() -> void:
 			if info.exists:
 				confirm("Start a new game in slot %d?\nThe saved game there (day %d, %s) will be lost." % [
@@ -958,3 +983,224 @@ func _credits_bbcode() -> String:
 	t += "[font_size=15][color=#%s]Godot Engine licence\n\n%s[/color][/font_size]" % [
 		muted, Engine.get_license_text().strip_edges()]
 	return t
+
+
+# --- Play together (co-op) ------------------------------------------------------------
+
+## From the title screen: your name and look, host a voyage or join a friend.
+func open_play_together() -> void:
+	var box := _screen("Play together", 900)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	box.add_child(cols)
+	cols.add_child(_profile_editor())
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 12)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+
+	right.add_child(_label("Host", "SubheadingLabel"))
+	right.add_child(_label("Share one of your saves. Friends join your ship and help with everything; it all saves to your slot.", "MutedLabel", true))
+	var port_row := HBoxContainer.new()
+	port_row.add_child(_label("Port  "))
+	var port := SpinBox.new()
+	port.min_value = 1024
+	port.max_value = 65535
+	port.value = Settings.last_port
+	port.value_changed.connect(func(v: float) -> void:
+		Settings.last_port = int(v)
+		Settings.save_settings())
+	port_row.add_child(port)
+	right.add_child(port_row)
+	right.add_child(_button("Host a game", func() -> void: open_slots("host"), "BigButton"))
+	right.add_child(HSeparator.new())
+
+	right.add_child(_label("Join", "SubheadingLabel"))
+	right.add_child(_label("Ask your host for their address (and port, if they changed it).", "MutedLabel", true))
+	var addr := LineEdit.new()
+	addr.name = "JoinAddress"
+	addr.placeholder_text = "Host address, e.g. 192.168.1.20"
+	addr.text = Settings.last_address
+	right.add_child(addr)
+	var join := func() -> void:
+		var a := addr.text.strip_edges()
+		var p := Settings.last_port
+		if ":" in a and a.count(":") == 1:
+			p = int(a.get_slice(":", 1))
+			a = a.get_slice(":", 0)
+		if a == "":
+			return
+		close_all()
+		Social.join_after_load(a, p)
+	addr.text_submitted.connect(func(_t: String) -> void: join.call())
+	right.add_child(_button("Join a friend", join, "BigButton"))
+	right.add_child(_label("Up to %d players. Playing over the internet needs the host's port forwarded for now; Steam invites come later." % Net.MAX_PLAYERS, "MutedLabel", true))
+
+	box.add_child(_button("Back", back))
+	_footer(box)
+	_show(box, "play_together")
+
+
+## In the world (pause menu): who's aboard, open your ship to friends or leave.
+func open_crew() -> void:
+	var box := _screen("Play together", 900)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	box.add_child(cols)
+	cols.add_child(_profile_editor())
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 12)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	var status := _label("", "MutedLabel", true)
+	right.add_child(_label("Crew aboard", "SubheadingLabel"))
+	var roster := VBoxContainer.new()
+	right.add_child(roster)
+	var fill := func() -> void:
+		for c in roster.get_children():
+			c.queue_free()
+		if not Net.is_online():
+			roster.add_child(_label("Just you. Open your ship and friends can join.", "", true))
+		else:
+			var ids: Array = Net.slots.keys()
+			ids.sort_custom(func(a, b) -> bool: return Net.slot_of(a) < Net.slot_of(b))
+			for id in ids:
+				var l := _label("%s%s%s" % [Social.display_name(id), "  (host)" if id == 1 else "",
+					"  (you)" if id == multiplayer.get_unique_id() else ""])
+				l.add_theme_color_override("font_color", Net.slot_color(id))
+				roster.add_child(l)
+		status.text = Net.status
+	fill.call()
+	var refresh := func() -> void:
+		if is_instance_valid(roster):
+			fill.call()
+	Net.roster_changed.connect(refresh)
+	Social.profiles_changed.connect(refresh)
+	box.tree_exited.connect(func() -> void:
+		if Net.roster_changed.is_connected(refresh):
+			Net.roster_changed.disconnect(refresh)
+		if Social.profiles_changed.is_connected(refresh):
+			Social.profiles_changed.disconnect(refresh))
+	right.add_child(status)
+	if not Net.is_online():
+		var addrs := _lan_addresses()
+		right.add_child(_label("Friends on your network join with: %s  (port %d)" % [
+			", ".join(addrs) if not addrs.is_empty() else "your computer's address", Settings.last_port], "MutedLabel", true))
+		right.add_child(_button("Open my ship to friends", func() -> void:
+			var err: Error = Net.host(Settings.last_port)
+			if err == OK:
+				Events.notify("Your ship is open to friends on port %d." % Settings.last_port)
+			back()
+			open_crew(), "BigButton"))
+	elif multiplayer.is_server():
+		right.add_child(_button("Close the ship (friends leave)", func() -> void:
+			confirm("Close the ship? Your friends will be sent back to their own games.", "Close", func() -> void:
+				Net.leave()
+				back()), "DangerButton"))
+	else:
+		right.add_child(_button("Leave the crew", func() -> void:
+			confirm("Leave your friends' ship and go back to the title screen?", "Leave", _quit_to_title), "DangerButton"))
+	right.add_child(_label("Chat: %s     Emote wheel: hold %s" % [Settings.key_name("chat"), Settings.key_name("emote")], "MutedLabel"))
+	box.add_child(_button("Back", back))
+	_footer(box)
+	_show(box, "crew")
+
+
+func _lan_addresses() -> Array:
+	var out := []
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+			out.append(a)
+	return out.slice(0, 3)
+
+
+## Name field, a turning preview of your crewmate and colour pickers.
+func _profile_editor() -> Control:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	col.custom_minimum_size = Vector2(360, 0)
+	col.add_child(_label("You", "SubheadingLabel"))
+	var name_edit := LineEdit.new()
+	name_edit.name = "PlayerName"
+	name_edit.max_length = Social.MAX_NAME
+	name_edit.text = Settings.player_name
+	name_edit.placeholder_text = "Your name"
+	name_edit.text_changed.connect(func(t: String) -> void:
+		if t.strip_edges() != "":
+			Social.set_my_name(t))
+	col.add_child(name_edit)
+
+	var vpc := SubViewportContainer.new()
+	vpc.stretch = true
+	vpc.custom_minimum_size = Vector2(360, 260)
+	col.add_child(vpc)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vpc.add_child(vp)
+	var model: Node3D = load("res://assets/characters/player/player.glb").instantiate()
+	model.name = "Preview"
+	vp.add_child(model)
+	var anim := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if anim and anim.has_animation("idle"):
+		anim.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
+		anim.play("idle")
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 0.95, 2.5)
+	cam.fov = 38
+	vp.add_child(cam)
+	cam.look_at(Vector3(0, 0.85, 0))
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-35, 30, 0)
+	vp.add_child(light)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.85, 0.8, 0.75)
+	env.environment.ambient_light_energy = 0.6
+	vp.add_child(env)
+	model.create_tween().set_loops().tween_property(model, "rotation:y", TAU, 9.0).from(0.0)
+	Social.apply_look_to(model, Settings.look)
+
+	for part in Social.LOOK_PARTS:
+		var info: Array = Social.LOOK_PARTS[part]
+		var palette: Array = info[1]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var l := _label(info[0])
+		l.custom_minimum_size = Vector2(96, 0)
+		row.add_child(l)
+		var swatches: Array = []
+		for i in palette.size():
+			var sw := Button.new()
+			sw.custom_minimum_size = Vector2(30, 30)
+			sw.tooltip_text = "%s colour %d" % [info[0], i + 1]
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = palette[i]
+			sb.set_corner_radius_all(15)
+			sb.set_border_width_all(2)
+			sb.border_color = Color(0.2, 0.12, 0.06)
+			var sel := sb.duplicate() as StyleBoxFlat
+			sel.border_color = GOLD
+			sel.set_border_width_all(4)
+			sw.set_meta("normal", sb)
+			sw.set_meta("selected", sel)
+			for state in ["normal", "hover", "pressed", "focus"]:
+				sw.add_theme_stylebox_override(state, sb if state != "focus" else sel)
+			swatches.append(sw)
+			var pick := func() -> void:
+				Social.set_my_look(part, i)
+				Social.apply_look_to(model, Settings.look)
+				for j in swatches.size():
+					var st: StyleBox = swatches[j].get_meta("selected" if j == i else "normal")
+					swatches[j].add_theme_stylebox_override("normal", st)
+					swatches[j].add_theme_stylebox_override("hover", st)
+			sw.pressed.connect(pick)
+			row.add_child(sw)
+		var current := int(Settings.look.get(part, 0))
+		if current < swatches.size():
+			var st: StyleBox = swatches[current].get_meta("selected")
+			swatches[current].add_theme_stylebox_override("normal", st)
+			swatches[current].add_theme_stylebox_override("hover", st)
+		col.add_child(row)
+	return col

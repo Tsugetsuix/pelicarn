@@ -28,6 +28,7 @@ Tutorial="*res://scripts/world/tutorial.gd"
 Menus="*res://scripts/ui/menus.gd"
 Solidify="*res://scripts/world/solidify.gd"
 Net="*res://scripts/net/net.gd"
+Social="*res://scripts/net/social.gd"
 
 [display]
 
