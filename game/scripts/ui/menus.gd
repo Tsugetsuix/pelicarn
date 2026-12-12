@@ -194,6 +194,9 @@ func close_all() -> void:
 		var entry: Dictionary = _stack.pop_back()
 		entry.node.queue_free()
 	_rebind_action = ""
+	if _held_ui:
+		_held_ui = false
+		Events.ui_open = false
 	screens_changed.emit()
 
 
@@ -324,9 +327,15 @@ func _show(box: VBoxContainer, kind: String) -> Control:
 func open_pause() -> void:
 	if is_open() or _changing:
 		return
-	get_tree().paused = true
+	# In an online co-op game the world keeps running for everyone else; only
+	# this player's controls stop (through Events.ui_open).
+	if _online():
+		_held_ui = true
+		Events.ui_open = true
+	else:
+		get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var box := _screen("Paused", 520, 0.45)
+	var box := _screen("Paused" if not _online() else "Menu", 520, 0.45)
 	var where := ""
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship and ship.get("current_anchor"):
@@ -341,6 +350,11 @@ func open_pause() -> void:
 	var stuck := _button("I'm stuck: back to the ship", unstick)
 	stuck.tooltip_text = "Puts you back on the Pelicarn's deck. Anything you carry comes along."
 	buttons.add_child(stuck)
+	var tutorial := get_node_or_null("/root/Tutorial")
+	if tutorial and tutorial.has_method("is_active") and tutorial.is_active():
+		buttons.add_child(_button("Skip the tutorial", func() -> void:
+			tutorial.skip()
+			resume()))
 	buttons.add_child(_button("Save game", _save_now))
 	buttons.add_child(_button("Settings", open_settings))
 	buttons.add_child(_button("Controls", open_controls))
@@ -355,6 +369,23 @@ func open_pause() -> void:
 	_show(box, "pause")
 
 
+## True when playing with others over the network: menus must not pause the world.
+func _online() -> bool:
+	var mp := get_tree().get_multiplayer()
+	return mp.has_multiplayer_peer() and not (mp.multiplayer_peer is OfflineMultiplayerPeer)
+
+
+var _held_ui := false
+
+
+## The player controlled on this computer (in co-op, others are remote).
+func _local_player() -> Node3D:
+	for p in get_tree().get_nodes_in_group("player"):
+		if p.is_multiplayer_authority():
+			return p
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
 func resume() -> void:
 	close_all()
 	get_tree().paused = false
@@ -365,7 +396,7 @@ func resume() -> void:
 
 ## "I'm stuck": puts the player back on the ship's deck and closes the pause menu.
 func unstick() -> void:
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := _local_player()
 	var ship := get_tree().get_first_node_in_group("ship") as Node3D
 	if player and ship:
 		if not player.get("riding"):

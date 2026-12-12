@@ -45,7 +45,7 @@ static func _load_font(path: String, weight: int) -> Font:
 	# Variable fonts: pick a weight; plain fonts just ignore it.
 	var v := FontVariation.new()
 	v.base_font = base
-	v.variation_opentype = {"wght": weight}
+	v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
 	return v
 
 

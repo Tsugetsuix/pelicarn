@@ -854,7 +854,7 @@ func _process(delta: float) -> void:
 ## Footsteps, jumps and landings worked out from the player's movement; each
 ## switches itself off once the player emits its own footstep / jumped / landed.
 func _fallback_movement(delta: float) -> void:
-	if not (_player is CharacterBody3D) or not _player.is_inside_tree():
+	if not is_instance_valid(_player) or not (_player is CharacterBody3D) or not _player.is_inside_tree():
 		return
 	var body := _player as CharacterBody3D
 	var on_floor := body.is_on_floor()
