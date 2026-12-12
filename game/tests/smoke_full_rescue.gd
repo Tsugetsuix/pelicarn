@@ -92,11 +92,17 @@ func run():
 
 	print("5. care setup")
 	var enc = ship.get_node("EnclosureA")
-	for st in ["FeedingBowl", "NookSpot", "Basin", "Basin", "LampPost"]:
+	for st in ["FeedingBowl", "NookSpot", "Basin", "LampPost"]:
 		var node = enc.get_node(st)
 		await goto(node.global_position + Vector3(0, 0.3, 1.3), 0.0)
 		print("   ", st, " prompt: ", player._prompt)
 		await press("interact")
+		if st != "FeedingBowl":
+			# Care stations open a list of options to pick from.
+			print("   picker open=", hud._options_panel.visible, " options=", hud._options_list.find_children("*", "Button", true, false).size())
+			var pick = {"NookSpot": ["nook", "burrow"], "Basin": ["basin", "sea"], "LampPost": ["lamp", "dusk"]}[st]
+			enc.set_option(pick[0], pick[1])
+			hud.close_options()
 	print("   needs met now: ", c.needs_met(), " mood: ", c.mood_label.text.replace("\n", " / "))
 	print("   goal: ", goal())
 	await goto(Vector3(1.2, 8.2, 64), -PI / 2)

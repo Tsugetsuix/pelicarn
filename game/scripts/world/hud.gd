@@ -24,6 +24,8 @@ var _map_list: VBoxContainer
 var _counters_label: Label
 var _workshop_panel: PanelContainer
 var _workshop_list: VBoxContainer
+var _options_panel: PanelContainer
+var _options_list: VBoxContainer
 
 
 func _ready() -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_build_workshop()
 	Events.map_requested.connect(_open_map)
 	Events.workshop_requested.connect(_open_workshop)
+	_build_options()
+	Events.options_requested.connect(open_options)
 	Progress.changed.connect(func() -> void:
 		if _workshop_panel.visible:
 			_fill_workshop())
@@ -74,6 +78,12 @@ func _input(event: InputEvent) -> void:
 	if _map_panel.visible:
 		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive"):
 			_close_map()
+			get_viewport().set_input_as_handled()
+		return
+	if _options_panel.visible:
+		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive") \
+				or event.is_action_pressed("interact"):
+			close_options()
 			get_viewport().set_input_as_handled()
 		return
 	if _workshop_panel.visible:
@@ -215,7 +225,7 @@ func _toggle_archive() -> void:
 
 
 func _archive_bbcode() -> String:
-	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered" % [Archive.species_seen().size(), SpeciesDB.SPECIES.size()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n\n"
+	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered" % [Archive.species_seen().size(), SpeciesDB.all_ids().size()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n\n"
 	var seen := Archive.species_seen()
 	if seen.is_empty():
 		return t + "No species registered yet. Bring a rescued creature to the archivist."
@@ -268,7 +278,16 @@ func _open_map() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 	_map_list.add_child(title)
 	var lookout := Progress.is_built("crows_nest")
-	for a in ship.anchors():
+	var sorted: Array = ship.anchors()
+	sorted.sort_custom(func(x, y): return IslandsDB.SEA_ORDER.find(x.sea_id) < IslandsDB.SEA_ORDER.find(y.sea_id))
+	var last_sea := ""
+	for a in sorted:
+		if a.sea_id != last_sea:
+			last_sea = a.sea_id
+			var sea: Dictionary = UpgradesDB.SEAS.get(last_sea, {})
+			var header := _make_label(sea.get("name", last_sea), 22)
+			header.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0) if Progress.can_enter_sea(last_sea) else Color(0.6, 0.6, 0.6))
+			_map_list.add_child(header)
 		var spotted := "  [Injured creature spotted!]" if lookout and a.has_injured_creature() else ""
 		if a == ship.current_anchor:
 			_map_list.add_child(_make_label("%s  (you are here)%s" % [a.island_name, spotted], 20))
@@ -385,6 +404,80 @@ func _fill_workshop() -> void:
 	var hint := _make_label("Earn supplies from releases, crew jobs and daily gathering. Esc to close.", 16)
 	hint.modulate = Color(1, 1, 1, 0.6)
 	_workshop_list.add_child(hint)
+
+
+# --- Care option picker (food crate, nook, basin, lamp) ----------------------
+
+const OPTION_TITLES := {"food": "Food crate: what goes in the bowl?", "nook": "Nook: where does it rest?",
+	"basin": "Basin: what goes in it?", "lamp": "Lamp: when is the space dim?"}
+
+
+func _build_options() -> void:
+	_options_panel = _make_panel()
+	_options_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_options_panel.offset_left = 330
+	_options_panel.offset_right = -330
+	_options_panel.offset_top = 90
+	_options_panel.offset_bottom = -90
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_options_panel.add_child(scroll)
+	_options_list = VBoxContainer.new()
+	_options_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_options_list)
+	_options_panel.visible = false
+	add_child(_options_panel)
+
+
+func open_options(enclosure: Node, setting: String) -> void:
+	for child in _options_list.get_children():
+		child.queue_free()
+	var title := _make_label(OPTION_TITLES.get(setting, setting), 24)
+	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+	_options_list.add_child(title)
+	var patient: Node = enclosure.patient()
+	if patient:
+		var need_id := SpeciesDB.need_for_setting(patient.species_id, setting)
+		var hint := "Not sure? Press Tab to read the archive and your field notes."
+		if need_id != "" and Archive.knows(patient.species_id, need_id):
+			hint = "The archive says: " + SpeciesDB.need(patient.species_id, need_id).archive
+		elif need_id != "" and Archive.has_note(patient.species_id, need_id):
+			hint = "Your field note: " + SpeciesDB.need(patient.species_id, need_id).clue
+		var h := _make_label(hint, 17)
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		h.custom_minimum_size = Vector2(800, 0)
+		h.modulate = Color(1, 1, 1, 0.8)
+		_options_list.add_child(h)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
+	_options_list.add_child(grid)
+	for value in enclosure.OPTIONS[setting]:
+		var b := Button.new()
+		b.text = enclosure.LABELS[value]
+		b.custom_minimum_size = Vector2(390, 0)
+		b.add_theme_font_size_override("font_size", 19)
+		if enclosure.settings[setting] == value:
+			b.text = "> " + b.text + " (now)"
+		var v: String = value
+		b.pressed.connect(func() -> void:
+			enclosure.set_option(setting, v)
+			close_options())
+		grid.add_child(b)
+	var close := _make_label("Click an option. Esc to close.", 16)
+	close.modulate = Color(1, 1, 1, 0.6)
+	_options_list.add_child(close)
+	_options_panel.visible = true
+	_archive_panel.visible = false
+	Events.ui_open = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_options() -> void:
+	_options_panel.visible = false
+	Events.ui_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 # --- Helpers ----------------------------------------------------------------

@@ -49,5 +49,8 @@ func interact(_player: Node3D) -> void:
 	elif kind == "sleep":
 		GameClock.skip_to_hour(7.0)
 		Events.notify("You sleep in the hammock and wake up rested. " + GameClock.describe())
+	elif enclosure and kind in ["food_type", "nook", "basin", "lamp"]:
+		# So many options now that a list to pick from beats cycling.
+		Events.options_requested.emit(enclosure, "food" if kind == "food_type" else kind)
 	elif enclosure:
 		enclosure.use_station(kind)

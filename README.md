@@ -57,3 +57,7 @@ The steam boiler also opens Redrock Basin. Scroll down at the helm to find it. A
 At 10 reputation, spend 10 supplies on brass hull plating at Nell's workbench. Fly through the Ice Gate to Frostbell Ridge in the Frostcrown Sea. Orin can point you towards the alpine marmot, alpine chough and rare whistling cragling. Search the orange rocks before and after 16:00.
 
 Both guides have a timber supply nearby that you can collect once a day. Each island has three patients and the ship holds two. You can leave a wild animal where you found it until an enclosure is free.
+
+## Every creature: eight more islands
+
+All 56 creatures from the catalogue can now be found. Eight more islands are on the world map, grouped by sea: Gullrock Skerries and Saltmere Harbour (open from the start), Hollowwood and Reedmarsh Flats (fog lantern), Coral Isles and Dune Spur (steam boiler), Eagle Crags (brass plating) and the floating Cloudreach Isles in the Skyreach (storm sails and bigger gasbag, reputation 15). Talk to the local guide at each landing to hear where injured creatures were seen. The food crate, nook, basin and lamp now open a list to click. See "Pelicarn milestone 4.md".

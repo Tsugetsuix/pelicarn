@@ -16,7 +16,7 @@ const UPGRADES := [
 		"text": "Drives the propellers through the windless Stillwater into the Sunspill Sea."},
 	{"id": "brass_plating", "name": "Brass hull plating", "supplies": 10, "reputation": 10,
 		"text": "Protects the hull through the drifting ice of the Ice Gate into the Frostcrown Sea."},
-	{"id": "storm_sails", "name": "Storm sails and bigger gasbag", "supplies": 12, "reputation": 15, "future": true,
+	{"id": "storm_sails", "name": "Storm sails and bigger gasbag", "supplies": 12, "reputation": 15,
 		"text": "Climbs through the Cloudwall storm front up to the Skyreach."},
 ]
 

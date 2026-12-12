@@ -228,7 +228,9 @@ func _on_day_started(_day: int) -> void:
 		if state == State.IN_CARE:
 			var base := BASE_RECOVERY if ate_right_food else WRONG_FOOD_RECOVERY
 			var others := met.size() - (1 if ate_right_food else 0)
-			recovery = minf(100.0, recovery + base + RECOVERY_PER_NEED * others)
+			# Species that need longer care (catalogue "care_days") heal more slowly.
+			var pace := 2.0 / maxf(1.0, float(SpeciesDB.get_species(species_id).get("care_days", 2)))
+			recovery = minf(100.0, recovery + (base + RECOVERY_PER_NEED * others) * pace)
 		for need_id in met:
 			if Archive.confirm(species_id, need_id):
 				Events.notify("New archive entry: " + SpeciesDB.need(species_id, need_id).archive)

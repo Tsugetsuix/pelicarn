@@ -1,6 +1,7 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/expedition_island.gd" id="13_expedition"]
+[ext_resource type="Script" path="res://scripts/world/wild_island.gd" id="14_wild"]
 [ext_resource type="PackedScene" path="res://scenes/world/shell_cay.tscn" id="12_reef"]
 [ext_resource type="Script" path="res://scripts/world/day_night.gd" id="1_daynight"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -42,7 +43,7 @@ roughness = 0.1
 
 [sub_resource type="PlaneMesh" id="Mesh_sea"]
 material = SubResource("Mat_sea")
-size = Vector2(2400, 2400)
+size = Vector2(3400, 3400)
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
 albedo_color = Color(0.93, 0.82, 0.55, 1)
@@ -258,6 +259,40 @@ island_id = "redrock"
 position = Vector3(-540, 0, -300)
 script = ExtResource("13_expedition")
 island_id = "frostbell"
+
+[node name="WildIslands" type="Node3D" parent="."]
+
+[node name="gullrock" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "gullrock"
+
+[node name="saltmere" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "saltmere"
+
+[node name="hollowwood" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "hollowwood"
+
+[node name="reedmarsh" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "reedmarsh"
+
+[node name="coral_isles" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "coral_isles"
+
+[node name="dune_spur" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "dune_spur"
+
+[node name="eagle_crags" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "eagle_crags"
+
+[node name="cloudreach" type="Node3D" parent="WildIslands"]
+script = ExtResource("14_wild")
+island_id = "cloudreach"
 
 [node name="Anchors" type="Node3D" parent="."]
 

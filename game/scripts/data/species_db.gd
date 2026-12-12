@@ -333,7 +333,18 @@ const SPECIES := {
 
 
 static func get_species(id: String) -> Dictionary:
-	return SPECIES.get(id, {})
+	if SPECIES.has(id):
+		return SPECIES[id]
+	return SpeciesCatalogue.SPECIES.get(id, {})
+
+
+## Every species in the game: the hand-tuned ones here, then the catalogue.
+static func all_ids() -> Array:
+	var ids: Array = SPECIES.keys()
+	for id in SpeciesCatalogue.SPECIES:
+		if id not in ids:
+			ids.append(id)
+	return ids
 
 
 static func need_ids(id: String) -> Array:
