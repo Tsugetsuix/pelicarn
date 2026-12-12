@@ -206,9 +206,9 @@ var using_gamepad := false
 
 
 func _input(event: InputEvent) -> void:
-	var pad := event is InputEventJoypadButton \
+	var pad: bool = event is InputEventJoypadButton \
 		or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4)
-	var kb := event is InputEventKey or event is InputEventMouseButton \
+	var kb: bool = event is InputEventKey or event is InputEventMouseButton \
 		or (event is InputEventMouseMotion and event.relative.length() > 3.0)
 	if pad and not using_gamepad:
 		using_gamepad = true
