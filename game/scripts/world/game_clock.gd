@@ -27,14 +27,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if paused:
+	# Co-op: only the host moves the clock; clients get it from Net.
+	if paused or not multiplayer.is_server():
 		return
 	advance_hours(delta * 24.0 / (minutes_per_day * 60.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Debug helper: skip ahead one hour.
-	if event.is_action_pressed("time_skip"):
+	if event.is_action_pressed("time_skip") and multiplayer.is_server():
 		advance_hours(1.0)
 
 
@@ -54,6 +55,21 @@ func advance_hours(hours: float) -> void:
 		if hour != _last_hour:
 			_last_hour = hour
 			hour_changed.emit(hour)
+
+
+## Co-op clients: the host's day and time arrived (see Net). Sets the clock
+## without running it and fires the hour/day signals for anything that shows
+## them (game logic listening to them only acts on the host).
+func set_from_host(new_day: int, new_time: float) -> void:
+	var new_hour := int(new_time + 0.00001)
+	var day_changed := new_day != day
+	day = new_day
+	time_of_day = new_time
+	if day_changed:
+		day_started.emit(day)
+	if new_hour != _last_hour:
+		_last_hour = new_hour
+		hour_changed.emit(new_hour)
 
 
 ## Skips ahead to the next time the clock shows this hour.

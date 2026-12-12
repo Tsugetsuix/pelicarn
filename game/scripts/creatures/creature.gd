@@ -336,7 +336,8 @@ func needs_met() -> Array:
 
 
 func _on_day_started(_day: int) -> void:
-	if state == State.WILD:
+	# Co-op: care is scored on the host only; clients are sent the result.
+	if state == State.WILD or not multiplayer.is_server():
 		return
 	if fed_today:
 		days_unfed = 0

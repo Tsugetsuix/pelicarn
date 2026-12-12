@@ -41,19 +41,30 @@ func can_interact(_player: Node3D) -> bool:
 	return true
 
 
-func interact(_player: Node3D) -> void:
+func interact(player: Node3D) -> void:
 	# A little press so it feels like you touched it (looks only).
 	InteractFX.press(self)
 	if kind == "helm":
-		Events.map_requested.emit()
+		Events.request_map()
 	elif kind == "workbench":
-		Events.workshop_requested.emit()
+		Events.request_workshop()
 	elif kind == "sleep":
+		# Co-op: the night is skipped only once every player aboard lies in a
+		# hammock (always at once with one player).
+		var net := get_node_or_null("/root/Net")
+		if net and player and not net.lie_down(player, self):
+			var counts: Array = net.sleepers_aboard()
+			InteractFX.float_text(self, "Zzz", 1.2)
+			Events.notify("You lie down in the hammock. Waiting for the crew: %d of %d asleep." % [counts[0], counts[1]])
+			return
+		if net:
+			net.wake_all()
+			net.route_peer = 0  # everyone wakes up: tell the whole crew
 		GameClock.skip_to_hour(7.0)
 		InteractFX.float_text(self, "Rested", 1.6)
 		Events.notify("You sleep in the hammock and wake up rested. " + GameClock.describe())
 	elif enclosure and kind in ["food_type", "nook", "basin", "lamp"]:
 		# So many options now that a list to pick from beats cycling.
-		Events.options_requested.emit(enclosure, "food" if kind == "food_type" else kind)
+		Events.request_options(enclosure, "food" if kind == "food_type" else kind)
 	elif enclosure:
 		enclosure.use_station(kind)

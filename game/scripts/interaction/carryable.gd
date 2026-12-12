@@ -76,3 +76,28 @@ func refuse_drop() -> void:
 	var feel := get_node_or_null("CarryFeel")
 	if feel and feel.has_method("refuse"):
 		feel.refuse()
+
+
+## Co-op clients: the host put this down (or it was never carried). Places it
+## exactly where the host has it: under `parent`, at pos (local to the parent
+## when is_local, else global) facing yaw.
+func net_place(parent: Node, pos: Vector3, yaw: float, is_local: bool) -> void:
+	if carrier != null:
+		carrier = null
+		var feel := get_node_or_null("CarryFeel")
+		if feel:
+			feel.free()
+		collision_layer = _collision_layer
+	if get_parent() != parent:
+		if is_inside_tree():
+			reparent(parent, false)
+		else:
+			parent.add_child(self)
+	var p: Vector3 = to_global_from(parent, pos) if is_local else pos
+	if global_position.distance_to(p) > 0.01:
+		global_position = p
+		global_rotation = Vector3(0.0, yaw if not is_local else yaw + (parent as Node3D).global_rotation.y, 0.0)
+
+
+func to_global_from(parent: Node, pos: Vector3) -> Vector3:
+	return (parent as Node3D).to_global(pos) if parent is Node3D else pos

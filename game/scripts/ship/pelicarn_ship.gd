@@ -3,7 +3,10 @@ extends Node3D
 ##
 ## Tracks who is aboard (anyone inside the Aboard box), and flies between
 ## island anchors. During a voyage players aboard ride along and can look
-## around but not walk.
+## around but not walk (in co-op they can walk the deck while it flies).
+##
+## Co-op: the host flies (travel_to); the ship's position is synced to clients
+## by Net, which also calls net_voyage() on clients at take-off and landing.
 
 signal player_boarded(player: Node3D)
 signal player_left(player: Node3D)
@@ -236,16 +239,17 @@ func place_at(anchor: Node3D) -> void:
 func travel_to(anchor: Node3D) -> void:
 	if traveling or anchor == null or anchor == current_anchor:
 		return
+	# Co-op: only the host flies the ship; a client at the helm asks the host.
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_travel(anchor.island_id)
+		return
 	if not anchor.is_reachable():
 		Events.notify(anchor.locked_reason())
 		return
 	traveling = true
 	voyage_started.emit(anchor)
-	var riders: Array = []
-	for p in get_tree().get_nodes_in_group("player"):
-		if is_aboard(p):
-			riders.append(p)
-			p.start_riding(self)
+	var riders := _start_local_riders()
+	get_node("/root/Net").broadcast_voyage(true, anchor.island_id)
 	Events.notify("Pelicarn lifts off for %s. Enjoy the view!" % anchor.island_name)
 
 	var start := global_position
@@ -264,5 +268,38 @@ func travel_to(anchor: Node3D) -> void:
 	traveling = false
 	for p in riders:
 		p.stop_riding()
+	get_node("/root/Net").broadcast_voyage(false, anchor.island_id)
 	Events.notify("Welcome to %s. The beak is down." % anchor.island_name)
 	voyage_finished.emit(anchor)
+
+
+## Players this machine controls who are aboard start riding. In co-op every
+## machine does this for its own player; the others are shown it.
+func _start_local_riders() -> Array:
+	var riders: Array = []
+	for p in get_tree().get_nodes_in_group("player"):
+		if is_aboard(p) and p.is_multiplayer_authority():
+			riders.append(p)
+			p.start_riding(self)
+	return riders
+
+
+var _net_riders: Array = []
+
+
+## Co-op clients: the host's voyage started (true) or ended (false). The ship
+## itself follows the host's position; here our own player rides along.
+func net_voyage(started: bool, anchor: Node3D) -> void:
+	if started:
+		traveling = true
+		_net_riders = _start_local_riders()
+		voyage_started.emit(anchor)
+	else:
+		traveling = false
+		if anchor:
+			current_anchor = anchor
+		for p in _net_riders:
+			if is_instance_valid(p):
+				p.stop_riding()
+		_net_riders = []
+		voyage_finished.emit(anchor)

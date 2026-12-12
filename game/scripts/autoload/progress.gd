@@ -128,6 +128,9 @@ func why_not(id: String) -> String:
 
 
 func build(id: String) -> bool:
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_build(id)  # co-op: the host builds
+		return false
 	if why_not(id) != "":
 		return false
 	var u := UpgradesDB.upgrade(id)
@@ -229,6 +232,8 @@ func gather(spot_id: String, amount: int) -> void:
 # --- Daily routine --------------------------------------------------------------
 
 func _on_hour_changed(hour: int) -> void:
+	if not multiplayer.is_server():
+		return  # co-op: the host runs the daily routine and syncs the result
 	if hour == 7:
 		# New day, new jobs.
 		for crew_id in jobs:

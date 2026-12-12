@@ -23,6 +23,7 @@ Archive="*res://scripts/autoload/archive.gd"
 Progress="*res://scripts/autoload/progress.gd"
 SaveGame="*res://scripts/autoload/save_game.gd"
 Solidify="*res://scripts/world/solidify.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 

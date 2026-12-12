@@ -6,6 +6,14 @@ extends CharacterBody3D
 ## Input is read in one place (_read_input) so that later a co-op version can
 ## feed movement from the network for remote players instead.
 ##
+## Co-op: every player is moved by its own machine (its multiplayer
+## authority). That machine writes net_pos / net_yaw / ... each physics frame
+## and a MultiplayerSynchronizer ("NetSync") sends them; on other machines the
+## player is a "puppet" that only follows those values (_puppet_step) and reads
+## no input, owns no camera and shows no prompts. Aboard the ship, positions are
+## sent relative to the ship so everyone stays in step while it flies.
+## Offline every player is the authority, so nothing here changes.
+##
 ## Layout of this file, top to bottom: settings (exports), signals, state,
 ## input, the physics step (ground / air / swim / climb-out), camera, safe
 ## spot and respawn, footsteps, then interaction (owned by another worker).
@@ -157,6 +165,18 @@ var _carry_base: Vector3
 var _squash: Tween
 var _step_distance: float = 0.0
 
+# --- Co-op sync (written by the authority, read by puppets; see NetSync) ---
+## Position: relative to the ship while aboard (net_on_ship), else global.
+var net_pos: Vector3
+var net_on_ship: bool = false
+## Body facing (yaw), relative to the ship while aboard.
+var net_yaw: float = 0.0
+var net_on_floor: bool = true
+# Standing on the deck of a moving ship: the ship's transform last frame.
+var _deck_on: bool = false
+var _deck_last: Transform3D
+var _was_local: bool = true
+
 
 func _ready() -> void:
 	spring_arm.spring_length = third_person_distance
@@ -171,13 +191,170 @@ func _ready() -> void:
 	floor_stop_on_slope = true
 	floor_constant_speed = true
 	add_to_group("player")
-	_capture_mouse(true)
+	net_pos = global_position
+	_setup_net_sync()
+	_was_local = is_multiplayer_authority()
+	apply_net_identity()
+	if _was_local:
+		_capture_mouse(true)
+
+
+# --- Co-op ----------------------------------------------------------------------
+
+## The synchronizer that shows this player to the others (see Net.add_sync).
+func _setup_net_sync() -> void:
+	var net := get_node_or_null("/root/Net")
+	if net == null or has_node("NetSync"):
+		return
+	# [property, sent every frame, sent at spawn]
+	net.add_sync(self, [["net_pos", true, true], ["net_on_ship", true, true], ["net_yaw", true, true],
+		["velocity", true, false], ["net_on_floor", false, false], ["_swimming", false, false],
+		["riding", false, false], ["first_person", false, false]])
+
+
+## Local player or someone else's? Sets up the camera, and in co-op a name
+## tag and a coloured ring. Called again when joining or leaving a game.
+func apply_net_identity() -> void:
+	var local := is_multiplayer_authority()
+	if local:
+		camera.make_current()
+	else:
+		camera.current = false
+		_clear_focus()
+	var net := get_node_or_null("/root/Net")
+	var online: bool = net != null and net.is_online()
+	var peer := get_multiplayer_authority()
+	var tag := get_node_or_null("NetTag") as Label3D
+	var ring := visual.get_node_or_null("NetRing") as MeshInstance3D
+	if online and tag == null:
+		tag = Label3D.new()
+		tag.name = "NetTag"
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.font_size = 48
+		tag.outline_size = 12
+		tag.pixel_size = 0.006
+		tag.position = Vector3(0, 2.35, 0)
+		add_child(tag)
+		ring = MeshInstance3D.new()
+		ring.name = "NetRing"
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.3
+		torus.outer_radius = 0.38
+		ring.mesh = torus
+		ring.position = Vector3(0, 1.25, 0)
+		ring.material_override = StandardMaterial3D.new()
+		visual.add_child(ring)
+	if tag:
+		tag.visible = online and not local
+		ring.visible = online
+		if online:
+			tag.text = net.player_label(peer)
+			tag.modulate = net.slot_color(peer)
+			(ring.material_override as StandardMaterial3D).albedo_color = net.slot_color(peer)
+
+
+## Puppet: follow what the player's own machine sent. Runs every rendered
+## frame. Aboard, the smoothing happens in ship space, so a puppet never lags
+## behind a fast-moving ship.
+var _puppet_local: Vector3
+var _puppet_was_on_ship: bool = false
+
+
+func _process(delta: float) -> void:
+	if not is_multiplayer_authority():
+		_puppet_step(delta)
+
+
+func _puppet_step(delta: float) -> void:
+	var ship := _ship_node()
+	var on_ship := net_on_ship and ship != null
+	var yaw := net_yaw + (ship.global_rotation.y if on_ship else 0.0)
+	var smooth := 1.0 - exp(-20.0 * delta)
+	if on_ship:
+		if not _puppet_was_on_ship:
+			_puppet_local = ship.to_local(global_position)
+		if _puppet_local.distance_to(net_pos) > 4.0:
+			_puppet_local = net_pos
+		else:
+			_puppet_local = _puppet_local.lerp(net_pos, smooth)
+		global_position = ship.to_global(_puppet_local)
+	elif global_position.distance_to(net_pos) > 4.0:
+		global_position = net_pos
+	else:
+		global_position = global_position.lerp(net_pos, smooth)
+	_puppet_was_on_ship = on_ship
+	visual.global_rotation = Vector3(0.0, lerp_angle(visual.global_rotation.y, yaw, 1.0 - exp(-15.0 * delta)), 0.0)
+
+
+## Authority: what the others need to show us (sent by NetSync).
+func _write_net_state() -> void:
+	var ship := _ship_node()
+	net_on_ship = ship != null and (riding or ship.is_aboard(self))
+	if net_on_ship:
+		net_pos = ship.to_local(global_position)
+		net_yaw = visual.global_rotation.y - ship.global_rotation.y
+	else:
+		net_pos = global_position
+		net_yaw = visual.global_rotation.y
+	net_on_floor = is_on_floor()
+
+
+## Standing on the deck while the ship moves (co-op voyages, where players
+## aren't reparented): move along with it. Offline riders are children of the
+## ship, so this does nothing then.
+func _follow_deck() -> void:
+	var ship := _ship_node()
+	if ship == null or get_parent() == ship:
+		_deck_on = false
+		return
+	var now := ship.global_transform
+	if _deck_on and not now.is_equal_approx(_deck_last):
+		global_position = now * (_deck_last.affine_inverse() * global_position)
+		_last_global = global_position  # the camera moves with the ship, no lag
+	_deck_last = now
+
+
+func _ship_node() -> Node3D:
+	return get_tree().get_first_node_in_group("ship") as Node3D
+
+
+func _online() -> bool:
+	var net := get_node_or_null("/root/Net")
+	return net != null and net.is_online()
+
+
+func _clear_focus() -> void:
+	if _highlighted != null and is_instance_valid(_highlighted):
+		InteractFX.set_highlight(_highlighted as Node3D, false)
+	_highlighted = null
+	_focused = null
+	if _prompt != "":
+		_prompt = ""
+		prompt_changed.emit("")
+
+
+## Co-op client: the host says we now carry item (shown in our hands).
+func net_take(item: Node3D) -> void:
+	if carried and carried != item:
+		net_let_go()
+	pick_up(item)
+
+
+## Co-op client: the host says we no longer carry anything.
+func net_let_go() -> void:
+	if carried == null:
+		return
+	var item := carried
+	carried = null
+	_drop_plan = {}
+	put_down.emit(item)
 
 
 # --- Input ------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Events.ui_open:
+	# Co-op: only the player this machine controls reads input.
+	if Events.ui_open or not is_multiplayer_authority():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var rel: Vector2 = (event as InputEventMouseMotion).relative
@@ -233,13 +410,22 @@ func _setting(key: String, fallback: Variant) -> Variant:
 # --- Physics step -----------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	var local := is_multiplayer_authority()
+	if local != _was_local:
+		_was_local = local
+		apply_net_identity()
+	if not local:
+		return  # a puppet: placed in _process from what its owner sent
+	_follow_deck()
 	var input := _read_input()
 	if Events.ui_open:
 		input = {"move": Vector2.ZERO, "jump": false, "jump_held": false, "sprint": false, "look": Vector2.ZERO}
 	var stick: Vector2 = input.look
 	if stick != Vector2.ZERO:
 		_look(stick * float(_setting("stick_sensitivity", stick_sensitivity)) * delta)
-	if riding:
+	# Riding along: look around only. In co-op the deck carries us, so we can
+	# walk around while the ship flies.
+	if riding and not _online():
 		return
 
 	if _climbing:
@@ -483,6 +669,9 @@ func _after_move(delta: float, input: Dictionary, dir: Vector3, fall_before: flo
 	_update_safe_spot(delta, on_floor)
 	_update_camera(delta, input)
 	_update_focus()
+	_write_net_state()
+	var ship := _ship_node()
+	_deck_on = ship != null and get_parent() != ship and (riding or ship.is_aboard(self))
 
 
 # --- Camera -------------------------------------------------------------------
@@ -692,6 +881,20 @@ func _update_focus() -> void:
 
 
 func _on_interact_pressed() -> void:
+	# Co-op client: the host decides what happens (see Net.request_interact).
+	if not multiplayer.is_server():
+		if _focused or carried:
+			get_node("/root/Net").request_interact(_focused)
+		return
+	var net := get_node_or_null("/root/Net")
+	if net and net.is_online():
+		# Co-op host: messages and menus from this go to this player only.
+		net.run_for_peer(get_multiplayer_authority(), _interact_now)
+	else:
+		_interact_now()
+
+
+func _interact_now() -> void:
 	if _focused:
 		var target := _focused
 		target.interact(self)
@@ -706,7 +909,7 @@ func pick_up(item: Node3D) -> void:
 	carried = item
 	InteractFX.set_highlight(item, false)
 	item.on_picked_up(self, carry_point)
-	if _drop_marker == null:
+	if _drop_marker == null and is_multiplayer_authority():
 		_drop_marker = DropMarker.new()
 		_drop_marker.player = self
 		add_child(_drop_marker)
@@ -750,6 +953,12 @@ func start_riding(ship: Node3D) -> void:
 	# Wherever we ride along is a good place to come back to after a fall.
 	_safe_node = ship
 	_safe_local = ship.to_local(global_position)
+	# Co-op: synced players must keep their place in the tree (moving them
+	# would break their sync), so there the deck carries them instead
+	# (_follow_deck).
+	if _online():
+		_world_parent = null
+		return
 	_world_parent = get_parent()
 	reparent(ship, true)
 
@@ -757,6 +966,7 @@ func start_riding(ship: Node3D) -> void:
 func stop_riding() -> void:
 	if _world_parent:
 		reparent(_world_parent, true)
+	_world_parent = null
 	riding = false
 
 

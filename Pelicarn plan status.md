@@ -19,7 +19,7 @@ Last updated: 2026-12-12
 - **Platform.** Windows PC on Steam first. Solo developer working with AI.
 - **Tone.** Cozy. Creatures can die from neglect, with little or no effect on progression.
 - **Look.** Stylized 3D in the spirit of co-op "friendslop" games like RV There Yet?; references in `references/`.
-- **Players.** Single player first, built co-op-ready so online co-op can be added later with less rework.
+- **Players.** Online co-op for at least 4 players at launch (one host plus up to 3 friends, sharing the host's save), and fully playable alone (decided 2026-12-12; was "single player first, co-op-ready"). The networking foundation is in: see the "Co-op" section of `CLAUDE.md`.
 - **Camera.** Third person by default, with a first-person toggle.
 - **Art direction.** Bright, chunky stylized 3D with warm steampunk materials. The ship is an airship with a pelican head as its front, the beak big enough to hold a room.
 - **Creatures.** Real animals for familiar species, invented creatures for rare and legendary ones.
@@ -89,7 +89,7 @@ Answers (2026-12-12):
 
 Answers:
 
-1. Single player, co-op-ready (chosen 2026-12-12).
+1. Single player, co-op-ready (chosen 2026-12-12). Later the same day Romke changed this: online co-op for at least 4 players at launch.
 2. Third person as the default (coziest). A first-person toggle is wanted if viable; it is, so plan both with third person first.
 3. Yes: bright, chunky stylized 3D with warm steampunk materials (brass, wood, sails). The pelican-head building was the spark for the whole idea: an airship like a pelican, or with a pelican head as its front.
 

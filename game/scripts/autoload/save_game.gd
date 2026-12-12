@@ -17,7 +17,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("new_game"):
+	# Co-op: the save is the host's; clients can't start a new game.
+	if event.is_action_pressed("new_game") and multiplayer.is_server():
 		new_game()
 
 
@@ -38,6 +39,9 @@ func new_game() -> void:
 
 
 func save() -> void:
+	# Co-op: only the host (or single player) ever writes the save.
+	if not multiplayer.is_server():
+		return
 	var scene := get_tree().current_scene
 	if scene == null or not scene.is_in_group("world"):
 		return
@@ -46,7 +50,7 @@ func save() -> void:
 		"clock": {"day": GameClock.day, "time": GameClock.time_of_day},
 		"archive": Archive.data,
 		"progress": Progress.to_dict(),
-		"player": _vec(get_tree().get_first_node_in_group("player").global_position),
+		"player": _vec(_host_player().global_position),
 		"enclosures": [],
 		"creatures": [],
 		"ship_anchor": "",
@@ -79,7 +83,8 @@ func save() -> void:
 
 ## Called by the world scene once it is ready.
 func load_into(world: Node) -> void:
-	if not has_save():
+	# Co-op: clients get the host's world from Net instead of a save.
+	if not has_save() or not multiplayer.is_server():
 		return
 	var f := FileAccess.open(save_path, FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f else null
@@ -97,7 +102,7 @@ func load_into(world: Node) -> void:
 		var a = ship.find_anchor(data.ship_anchor)
 		if a:
 			ship.place_at(a)
-	var player := get_tree().get_first_node_in_group("player")
+	var player := _host_player()
 	if player:
 		player.global_position = _unvec(data.player) + Vector3.UP * 0.2
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
@@ -132,6 +137,14 @@ func load_into(world: Node) -> void:
 		var ei := int(cd.enclosure)
 		if ei >= 0 and ei < enclosures.size():
 			c.enclosure = enclosures[ei]
+
+
+## The host's own player (the save keeps where the host stood).
+func _host_player() -> Node3D:
+	for p in get_tree().get_nodes_in_group("player"):
+		if p.is_multiplayer_authority():
+			return p
+	return get_tree().get_first_node_in_group("player") as Node3D
 
 
 func _vec(v: Vector3) -> Array:

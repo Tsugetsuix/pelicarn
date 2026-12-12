@@ -156,7 +156,8 @@ func _species_present(id: String) -> bool:
 
 ## Makes sure a couple of injured creatures are waiting (new species first).
 func top_up() -> void:
-	if not Progress.can_enter_sea(data.sea):
+	# Co-op: only the host spawns creatures; clients are sent them.
+	if not multiplayer.is_server() or not Progress.can_enter_sea(data.sea):
 		return
 	var waiting := wild_here().size()
 	var archive: Node = get_tree().root.get_node("Archive")

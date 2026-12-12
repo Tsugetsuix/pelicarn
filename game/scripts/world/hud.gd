@@ -49,15 +49,33 @@ func _ready() -> void:
 			_fill_workshop())
 	Events.message.connect(_on_message)
 	Events.dialogue_requested.connect(_on_dialogue)
-	# Follow the first player; a co-op version would follow the local player.
+	# Follow the player this machine controls (co-op: Net says which one).
 	await get_tree().process_frame
-	var player := get_tree().get_first_node_in_group("player")
-	if player:
-		player.prompt_changed.connect(_set_prompt)
+	var net := get_node_or_null("/root/Net")
+	_follow_player(net.local_player() if net else get_tree().get_first_node_in_group("player"))
+	if net:
+		net.local_player_changed.connect(_follow_player)
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship:
-		ship.player_boarded.connect(func(_p: Node3D) -> void: location_label.text = "Aboard Pelicarn")
-		ship.player_left.connect(func(_p: Node3D) -> void: location_label.text = "")
+		ship.player_boarded.connect(func(p: Node3D) -> void:
+			if p == _player:
+				location_label.text = "Aboard Pelicarn")
+		ship.player_left.connect(func(p: Node3D) -> void:
+			if p == _player:
+				location_label.text = "")
+
+
+var _player: Node3D = null
+
+
+## Shows the prompt of this player (co-op: the local one changes on joining).
+func _follow_player(p: Node3D) -> void:
+	if _player and is_instance_valid(_player) and _player.prompt_changed.is_connected(_set_prompt):
+		_player.prompt_changed.disconnect(_set_prompt)
+	_player = p
+	_set_prompt("")
+	if p:
+		p.prompt_changed.connect(_set_prompt)
 
 
 func _process(_delta: float) -> void:
