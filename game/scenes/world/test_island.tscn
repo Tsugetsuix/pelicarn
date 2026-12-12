@@ -1,25 +1,25 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene format=3 uid="uid://ddltf7qh7d1vm"]
 
-[ext_resource type="Script" path="res://scripts/world/expedition_island.gd" id="13_expedition"]
-[ext_resource type="Script" path="res://scripts/world/wild_island.gd" id="14_wild"]
-[ext_resource type="PackedScene" path="res://scenes/world/shell_cay.tscn" id="12_reef"]
-[ext_resource type="Script" path="res://scripts/world/day_night.gd" id="1_daynight"]
+[ext_resource type="Script" uid="uid://dwsgs8kj35qux" path="res://scripts/world/day_night.gd" id="1_daynight"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
-[ext_resource type="Script" path="res://scripts/world/hud.gd" id="3_hud"]
+[ext_resource type="Script" uid="uid://bgattoi61h8ha" path="res://scripts/world/hud.gd" id="3_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ship/pelicarn_ship.tscn" id="4_ship"]
 [ext_resource type="PackedScene" path="res://scenes/props/injured_puffin.tscn" id="5_puffin"]
 [ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="6_npc"]
 [ext_resource type="PackedScene" path="res://scenes/world/clue_spot.tscn" id="7_clue"]
-[ext_resource type="Script" path="res://scripts/world/creature_spawner.gd" id="8_spawner"]
-[ext_resource type="Script" path="res://scripts/world/anchor.gd" id="9_anchor"]
+[ext_resource type="Script" uid="uid://dt588ouvlnl2d" path="res://scripts/world/creature_spawner.gd" id="8_spawner"]
+[ext_resource type="Script" uid="uid://c8r4ioxv22i6h" path="res://scripts/world/anchor.gd" id="9_anchor"]
 [ext_resource type="PackedScene" path="res://scenes/world/bramble_isle.tscn" id="10_bramble"]
 [ext_resource type="PackedScene" path="res://scenes/world/gather_spot.tscn" id="11_gather"]
+[ext_resource type="PackedScene" path="res://scenes/world/shell_cay.tscn" id="12_reef"]
+[ext_resource type="Script" uid="uid://b6qxp8h74etrw" path="res://scripts/world/expedition_island.gd" id="13_expedition"]
+[ext_resource type="Script" path="res://scripts/world/wild_island.gd" id="14_wild"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.32, 0.6, 0.95, 1)
 sky_horizon_color = Color(0.75, 0.88, 1, 1)
-ground_horizon_color = Color(0.75, 0.88, 1, 1)
 ground_bottom_color = Color(0.1, 0.25, 0.4, 1)
+ground_horizon_color = Color(0.75, 0.88, 1, 1)
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMat")
@@ -55,7 +55,6 @@ roughness = 0.9
 
 [sub_resource type="StandardMaterial3D" id="Mat_rock"]
 albedo_color = Color(0.55, 0.52, 0.5, 1)
-roughness = 1.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_pool"]
 albedo_color = Color(0.35, 0.75, 0.85, 1)
@@ -64,119 +63,113 @@ roughness = 0.05
 
 [sub_resource type="StandardMaterial3D" id="Mat_burrow"]
 albedo_color = Color(0.12, 0.09, 0.06, 1)
-roughness = 1.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_puffin"]
 albedo_color = Color(0.08, 0.08, 0.1, 1)
 roughness = 0.7
 
-[node name="TestIsland" type="Node3D" node_paths=PackedStringArray("sun", "world_environment")]
+[node name="TestIsland" type="Node3D" unique_id=237571219 node_paths=PackedStringArray("sun", "world_environment")]
 script = ExtResource("1_daynight")
 sun = NodePath("Sun")
 world_environment = NodePath("WorldEnvironment")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=725890268]
 environment = SubResource("Env")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.9, -0.5, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=797114072]
+transform = Transform3D(0.87758255, 0.37554693, -0.2980157, 0, 0.62161, 0.7833269, 0.47942555, -0.687434, 0.54551405, 0, 0, 0)
 shadow_enabled = true
 directional_shadow_max_distance = 150.0
 
-[node name="Sea" type="MeshInstance3D" parent="."]
+[node name="Sea" type="MeshInstance3D" parent="." unique_id=144809244]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -260)
 mesh = SubResource("Mesh_sea")
 
-[node name="Island" type="Node3D" parent="."]
+[node name="Island" type="Node3D" parent="." unique_id=433484818]
 
-[node name="Beach" type="CSGCylinder3D" parent="Island"]
-position = Vector3(0, 0.5, 0)
+[node name="Beach" type="CSGCylinder3D" parent="Island" unique_id=727280568]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 use_collision = true
 radius = 45.0
-height = 2.0
 sides = 48
 material = SubResource("Mat_sand")
 
-[node name="GrassHill" type="CSGSphere3D" parent="Island"]
-position = Vector3(10, -1, -10)
-scale = Vector3(1, 0.2, 1)
+[node name="GrassHill" type="CSGSphere3D" parent="Island" unique_id=1392743730]
+transform = Transform3D(1, 0, 0, 0, 0.2, 0, 0, 0, 1, 10, -1, -10)
 use_collision = true
 radius = 20.0
 radial_segments = 32
 rings = 16
 material = SubResource("Mat_grass")
 
-[node name="Cliff" type="CSGCylinder3D" parent="Island"]
-position = Vector3(-26, 5, 14)
+[node name="Cliff" type="CSGCylinder3D" parent="Island" unique_id=1136249624]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26, 5, 14)
 use_collision = true
 radius = 9.0
 height = 10.0
 sides = 10
 material = SubResource("Mat_rock")
 
-[node name="CliffTop" type="CSGCylinder3D" parent="Island/Cliff"]
-position = Vector3(0, 5.2, 0)
+[node name="CliffTop" type="CSGCylinder3D" parent="Island/Cliff" unique_id=86506889]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.2, 0)
 radius = 9.2
 height = 0.6
 sides = 10
 material = SubResource("Mat_grass")
 
-[node name="Rock1" type="CSGBox3D" parent="Island"]
-position = Vector3(18, 2, 22)
-rotation = Vector3(0.2, 0.6, 0.1)
+[node name="Rock1" type="CSGBox3D" parent="Island" unique_id=667321065]
+transform = Transform3D(0.83241147, 0.02922064, 0.5533872, 0.0978434, 0.9751704, -0.19866933, -0.54545206, 0.21951991, 0.80888385, 18, 2, 22)
 use_collision = true
 size = Vector3(3, 2, 2.5)
 material = SubResource("Mat_rock")
 
-[node name="Rock2" type="CSGBox3D" parent="Island"]
-position = Vector3(-10, 1.8, 30)
-rotation = Vector3(-0.1, 1.2, 0.25)
+[node name="Rock2" type="CSGBox3D" parent="Island" unique_id=1997640959]
+transform = Transform3D(0.32807228, -0.17980471, 0.92738277, 0.24616797, 0.9640719, 0.09983342, -0.9120142, 0.19553936, 0.36054742, -10, 1.8, 30)
 use_collision = true
 size = Vector3(2, 1.5, 2)
 material = SubResource("Mat_rock")
 
-[node name="Rock3" type="CSGBox3D" parent="Island"]
-position = Vector3(30, 1.9, -12)
-rotation = Vector3(0.15, -0.4, -0.2)
+[node name="Rock3" type="CSGBox3D" parent="Island" unique_id=577597054]
+transform = Transform3D(0.9142624, 0.12595263, -0.3850456, -0.19643849, 0.9690615, -0.14943814, 0.35431072, 0.21226346, 0.91071844, 30, 1.9, -12)
 use_collision = true
 size = Vector3(4, 2, 3)
 material = SubResource("Mat_rock")
 
-[node name="RockPool1" type="CSGCylinder3D" parent="Island"]
-position = Vector3(-14, 1.52, 24)
+[node name="RockPool1" type="CSGCylinder3D" parent="Island" unique_id=857142916]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.52, 24)
 radius = 2.0
 height = 0.05
 sides = 20
 material = SubResource("Mat_pool")
 
-[node name="RockPool2" type="CSGCylinder3D" parent="Island"]
-position = Vector3(-19, 1.52, 21)
+[node name="RockPool2" type="CSGCylinder3D" parent="Island" unique_id=915887332]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 1.52, 21)
 radius = 1.3
 height = 0.05
 sides = 20
 material = SubResource("Mat_pool")
 
-[node name="Burrow1" type="CSGSphere3D" parent="Island"]
+[node name="Burrow1" type="CSGSphere3D" parent="Island" unique_id=1718978540]
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 12, 2.79, -4)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
-[node name="Burrow2" type="CSGSphere3D" parent="Island"]
+[node name="Burrow2" type="CSGSphere3D" parent="Island" unique_id=1532723113]
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 16, 2.77, -7)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
-[node name="Burrow3" type="CSGSphere3D" parent="Island"]
+[node name="Burrow3" type="CSGSphere3D" parent="Island" unique_id=1325244986]
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 13, 2.93, -8)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
-[node name="Burrow4" type="CSGSphere3D" parent="Island"]
+[node name="Burrow4" type="CSGSphere3D" parent="Island" unique_id=934953537]
 transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 14, 2.82, -5.5)
 radius = 0.45
 material = SubResource("Mat_burrow")
 
-[node name="Fisher" parent="." instance=ExtResource("6_npc")]
+[node name="Fisher" parent="." unique_id=2016167508 instance=ExtResource("6_npc")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -22, 1.5, 30)
 npc_id = "maren"
 display_name = "Old Maren, fisher"
@@ -184,79 +177,77 @@ lines = Array[String](["Ahoy, airship folk. Come for the puffins, have you?", "C
 coat_color = Color(0.3, 0.38, 0.5, 1)
 hat_color = Color(0.95, 0.78, 0.1, 1)
 
-[node name="Clues" type="Node3D" parent="."]
+[node name="Clues" type="Node3D" parent="." unique_id=203974744]
 
-[node name="ShelterClue" parent="Clues" instance=ExtResource("7_clue")]
+[node name="ShelterClue" parent="Clues" unique_id=1489334223 instance=ExtResource("7_clue")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 2.82, -5.5)
 need_id = "shelter"
 
-[node name="BathClue" parent="Clues" instance=ExtResource("7_clue")]
+[node name="BathClue" parent="Clues" unique_id=1890733440 instance=ExtResource("7_clue")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38, 1.5, -18)
 need_id = "bath"
 
-[node name="BobbingPuffin1" type="CSGSphere3D" parent="Clues/BathClue"]
+[node name="BobbingPuffin1" type="CSGSphere3D" parent="Clues/BathClue" unique_id=1674928267]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, -1.45, -4)
 radius = 0.2
 material = SubResource("Mat_puffin")
 
-[node name="BobbingPuffin2" type="CSGSphere3D" parent="Clues/BathClue"]
+[node name="BobbingPuffin2" type="CSGSphere3D" parent="Clues/BathClue" unique_id=1504390678]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, -1.45, -2)
 radius = 0.2
 material = SubResource("Mat_puffin")
 
-[node name="BedtimeClue" parent="Clues" instance=ExtResource("7_clue")]
+[node name="BedtimeClue" parent="Clues" unique_id=233499776 instance=ExtResource("7_clue")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 3, -10)
 need_id = "bedtime"
 active_from = 18.0
 active_to = 21.0
 
-[node name="OnlyWhenActive" type="Node3D" parent="Clues/BedtimeClue"]
+[node name="OnlyWhenActive" type="Node3D" parent="Clues/BedtimeClue" unique_id=93805869]
 
-[node name="HomecomingPuffin1" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+[node name="HomecomingPuffin1" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive" unique_id=1564926895]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.1, 5)
 radius = 0.2
 material = SubResource("Mat_puffin")
 
-[node name="HomecomingPuffin2" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+[node name="HomecomingPuffin2" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive" unique_id=714585075]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 3)
 radius = 0.2
 material = SubResource("Mat_puffin")
 
-[node name="HomecomingPuffin3" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive"]
+[node name="HomecomingPuffin3" type="CSGSphere3D" parent="Clues/BedtimeClue/OnlyWhenActive" unique_id=2090665547]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 4, 1)
 radius = 0.2
 material = SubResource("Mat_puffin")
 
-[node name="CreatureSpawner" type="Node3D" parent="."]
+[node name="CreatureSpawner" type="Node3D" parent="." unique_id=1753846971]
 script = ExtResource("8_spawner")
 creature_scene = ExtResource("5_puffin")
-species_id = "puffin"
 
-[node name="Spot1" type="Marker3D" parent="CreatureSpawner"]
+[node name="Spot1" type="Marker3D" parent="CreatureSpawner" unique_id=911224072]
 transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, -16.5, 1.5, 22)
 
-[node name="Spot2" type="Marker3D" parent="CreatureSpawner"]
+[node name="Spot2" type="Marker3D" parent="CreatureSpawner" unique_id=1495490586]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 1.5, 28)
 
-[node name="Spot3" type="Marker3D" parent="CreatureSpawner"]
+[node name="Spot3" type="Marker3D" parent="CreatureSpawner" unique_id=1455603084]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1.5, -15)
 
-[node name="Driftwood" parent="." instance=ExtResource("11_gather")]
+[node name="Driftwood" parent="." unique_id=1182960547 instance=ExtResource("11_gather")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 1.5, 33)
 
-[node name="BrambleIsle" parent="." instance=ExtResource("10_bramble")]
+[node name="BrambleIsle" parent="." unique_id=400535152 instance=ExtResource("10_bramble")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -600)
 
-[node name="ShellCay" parent="." instance=ExtResource("12_reef")]
-position = Vector3(520, 0, -300)
+[node name="ShellCay" parent="." unique_id=1302158524 instance=ExtResource("12_reef")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 520, 0, -300)
 
-[node name="Redrock" type="Node3D" parent="."]
-position = Vector3(600, 0, 300)
+[node name="Redrock" type="Node3D" parent="." unique_id=1060874063]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 600, 0, 300)
 script = ExtResource("13_expedition")
-island_id = "redrock"
 
-[node name="Frostbell" type="Node3D" parent="."]
-position = Vector3(-540, 0, -300)
+[node name="Frostbell" type="Node3D" parent="." unique_id=1538035443]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -540, 0, -300)
 script = ExtResource("13_expedition")
 island_id = "frostbell"
 
@@ -294,17 +285,16 @@ island_id = "eagle_crags"
 script = ExtResource("14_wild")
 island_id = "cloudreach"
 
-[node name="Anchors" type="Node3D" parent="."]
+[node name="Anchors" type="Node3D" parent="." unique_id=1647549412]
 
-[node name="PuffinIsle" type="Marker3D" parent="Anchors"]
+[node name="PuffinIsle" type="Marker3D" parent="Anchors" unique_id=506727512]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)
 script = ExtResource("9_anchor")
 island_id = "puffin_isle"
 island_name = "Puffin Isle"
-sea_id = "hearthwater"
 description = "Sandy beach, grassy hill and sea cliffs. Home of the puffins and Old Maren the fisher."
 
-[node name="BrambleIsle" type="Marker3D" parent="Anchors"]
+[node name="BrambleIsle" type="Marker3D" parent="Anchors" unique_id=1938114743]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -520)
 script = ExtResource("9_anchor")
 island_id = "bramble_isle"
@@ -312,43 +302,43 @@ island_name = "Bramble Isle"
 sea_id = "greenmantle"
 description = "A small wooded island with a pond. Tobias the beekeeper lives here. The archive has one sighting of a hedgehog."
 
-[node name="ShellCay" type="Marker3D" parent="Anchors"]
-position = Vector3(520, 0, -220)
+[node name="ShellCay" type="Marker3D" parent="Anchors" unique_id=822136528]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 520, 0, -220)
 script = ExtResource("9_anchor")
 island_id = "shell_cay"
 island_name = "Shell Cay"
 sea_id = "sunspill"
 description = "Sunspill Sea. Meet Lio by the palms and search both shores for injured wildlife."
 
-[node name="Redrock" type="Marker3D" parent="Anchors"]
-position = Vector3(600, 0, 380)
+[node name="Redrock" type="Marker3D" parent="Anchors" unique_id=51423224]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 600, 0, 380)
 script = ExtResource("9_anchor")
 island_id = "redrock"
 island_name = "Redrock Basin"
 sea_id = "sunspill"
 description = "Sunspill Sea. Search the cactus flats, the spring and the red arch with Pia."
 
-[node name="Frostbell" type="Marker3D" parent="Anchors"]
-position = Vector3(-540, 0, -220)
+[node name="Frostbell" type="Marker3D" parent="Anchors" unique_id=839511715]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -540, 0, -220)
 script = ExtResource("9_anchor")
 island_id = "frostbell"
 island_name = "Frostbell Ridge"
 sea_id = "frostcrown"
 description = "Frostcrown Sea. Ask Orin about the whistles in the rocks before the sun dips."
 
-[node name="Pelicarn" parent="." instance=ExtResource("4_ship")]
+[node name="Pelicarn" parent="." unique_id=1001125932 instance=ExtResource("4_ship")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)
 
-[node name="InjuredPuffin" parent="." instance=ExtResource("5_puffin")]
+[node name="InjuredPuffin" parent="." unique_id=720489241 instance=ExtResource("5_puffin")]
 transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, -16.5, 1.5, 22)
 
-[node name="Player" parent="." instance=ExtResource("2_player")]
+[node name="Player" parent="." unique_id=1679169222 instance=ExtResource("2_player")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -8, 2.5, 24)
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1445918472]
 script = ExtResource("3_hud")
 
-[node name="Clock" type="Label" parent="HUD"]
+[node name="Clock" type="Label" parent="HUD" unique_id=783049426]
 offset_left = 20.0
 offset_top = 16.0
 offset_right = 420.0
@@ -358,7 +348,7 @@ theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 24
 text = "Day 1, 08:00"
 
-[node name="Prompt" type="Label" parent="HUD"]
+[node name="Prompt" type="Label" parent="HUD" unique_id=1699592546]
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -368,12 +358,12 @@ offset_left = -300.0
 offset_top = 60.0
 offset_right = 300.0
 offset_bottom = 96.0
-horizontal_alignment = 1
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
 
-[node name="Location" type="Label" parent="HUD"]
+[node name="Location" type="Label" parent="HUD" unique_id=412686309]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
@@ -382,12 +372,12 @@ offset_top = 16.0
 offset_right = -20.0
 offset_bottom = 50.0
 grow_horizontal = 0
-horizontal_alignment = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
 
-[node name="Controls" type="Label" parent="HUD"]
+[node name="Controls" type="Label" parent="HUD" unique_id=1007926552]
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
