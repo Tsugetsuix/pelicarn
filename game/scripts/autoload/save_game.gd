@@ -31,6 +31,7 @@ func new_game() -> void:
 	GameClock.day = 1
 	GameClock.time_of_day = GameClock.start_hour
 	Archive.data = {}
+	Progress.reset()
 	get_tree().reload_current_scene()
 	await get_tree().process_frame
 	Events.notify("Started a new game.")
@@ -44,6 +45,7 @@ func save() -> void:
 		"version": 2,
 		"clock": {"day": GameClock.day, "time": GameClock.time_of_day},
 		"archive": Archive.data,
+		"progress": Progress.to_dict(),
 		"player": _vec(get_tree().get_first_node_in_group("player").global_position),
 		"enclosures": [],
 		"creatures": [],
@@ -88,6 +90,8 @@ func load_into(world: Node) -> void:
 	Archive.data = data.archive
 	for id in Archive.data:
 		Archive.data[id].rescues = int(Archive.data[id].rescues)
+	# Progress first: it switches built rooms (like the second enclosure) on.
+	Progress.from_dict(data.get("progress", {}))
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship and data.get("ship_anchor", "") != "":
 		var a = ship.find_anchor(data.ship_anchor)

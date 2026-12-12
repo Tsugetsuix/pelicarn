@@ -17,11 +17,16 @@ var players_aboard: Array[Node3D] = []
 var current_anchor: Node3D = null
 var traveling: bool = false
 
+## Parts of the ship that only exist once their upgrade is built.
+const BUILDABLE := {"EnclosureB": "enclosure_2", "Galley": "galley", "CrowsNest": "crows_nest", "FogLantern": "fog_lantern"}
+
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
 
 func _ready() -> void:
 	add_to_group("ship")
+	Progress.changed.connect(_apply_upgrades)
+	_apply_upgrades()
 	await get_tree().process_frame
 	if current_anchor == null:
 		current_anchor = _nearest_anchor()
@@ -36,6 +41,13 @@ func _physics_process(_delta: float) -> void:
 		elif not inside and p in players_aboard:
 			players_aboard.erase(p)
 			player_left.emit(p)
+
+
+func _apply_upgrades() -> void:
+	for node_name in BUILDABLE:
+		var node := get_node_or_null(node_name)
+		if node:
+			Progress.set_node_active(node, Progress.is_built(BUILDABLE[node_name]))
 
 
 func is_aboard(player: Node3D) -> bool:
@@ -75,6 +87,9 @@ func place_at(anchor: Node3D) -> void:
 
 func travel_to(anchor: Node3D) -> void:
 	if traveling or anchor == null or anchor == current_anchor:
+		return
+	if not anchor.is_reachable():
+		Events.notify(anchor.locked_reason())
 		return
 	traveling = true
 	voyage_started.emit(anchor)

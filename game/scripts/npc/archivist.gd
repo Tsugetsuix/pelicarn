@@ -37,7 +37,7 @@ func _register(c: Node3D) -> Array:
 	Archive.register(id)
 	var out: Array = []
 	if first:
-		out.append("An injured bird! Let me search the archive...")
+		out.append("A new patient! Let me search the archive...")
 		out.append("Here: %s. %s" % [sp.name, sp.intro])
 	else:
 		out.append("Another %s! We've had one before. Here's what the archive says:" % sp.name)

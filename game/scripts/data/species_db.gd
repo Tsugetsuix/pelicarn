@@ -11,6 +11,7 @@ extends RefCounted
 const SPECIES := {
 	"puffin": {
 		"name": "Atlantic puffin",
+		"rarity": "common",
 		"scene": "res://scenes/props/injured_puffin.tscn",
 		"intro": "A small seabird with a bright, striped beak. Lives on grassy sea cliffs and dives for fish.",
 		"needs": {
@@ -42,6 +43,7 @@ const SPECIES := {
 	},
 	"hedgehog": {
 		"name": "European hedgehog",
+		"rarity": "uncommon",
 		"scene": "res://scenes/props/injured_hedgehog.tscn",
 		"intro": "A small, spiny mammal of hedges and woodland edges. Only one record: a sighting on Bramble Isle.",
 		"needs": {

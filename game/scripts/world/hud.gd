@@ -1,6 +1,7 @@
 extends CanvasLayer
-## On-screen UI: clock, interaction prompt, location, messages,
-## dialogue box and the archive screen (Tab).
+## On-screen UI: clock, supplies and reputation, interaction prompt,
+## location, messages, dialogue box, the archive screen (Tab), the world
+## map (at the helm) and the workshop (at Nell's workbench).
 
 const MESSAGE_SECONDS := 6.0
 const MAX_MESSAGES := 4
@@ -19,6 +20,9 @@ var _archive_text: RichTextLabel
 var _goal_label: Label
 var _map_panel: PanelContainer
 var _map_list: VBoxContainer
+var _counters_label: Label
+var _workshop_panel: PanelContainer
+var _workshop_list: VBoxContainer
 
 
 func _ready() -> void:
@@ -29,7 +33,13 @@ func _ready() -> void:
 	_build_dialogue()
 	_build_archive()
 	_build_map()
+	_build_counters()
+	_build_workshop()
 	Events.map_requested.connect(_open_map)
+	Events.workshop_requested.connect(_open_workshop)
+	Progress.changed.connect(func() -> void:
+		if _workshop_panel.visible:
+			_fill_workshop())
 	Events.message.connect(_on_message)
 	Events.dialogue_requested.connect(_on_dialogue)
 	# Follow the first player; a co-op version would follow the local player.
@@ -47,6 +57,7 @@ func _process(_delta: float) -> void:
 	clock_label.text = GameClock.describe() + ("  (night)" if GameClock.is_night() else "")
 	prompt_label.visible = not Events.ui_open
 	_goal_label.text = "Goal: " + Goals.current(get_tree())
+	_counters_label.text = "Supplies: %d    Reputation: %d" % [Progress.supplies, Progress.reputation]
 
 
 func _input(event: InputEvent) -> void:
@@ -59,6 +70,12 @@ func _input(event: InputEvent) -> void:
 	if _map_panel.visible:
 		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive"):
 			_close_map()
+			get_viewport().set_input_as_handled()
+		return
+	if _workshop_panel.visible:
+		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive") \
+				or event.is_action_pressed("interact"):
+			_close_workshop()
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("open_archive"):
@@ -229,18 +246,28 @@ func _open_map() -> void:
 	var title := _make_label("World map", 26)
 	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 	_map_list.add_child(title)
+	var lookout := Progress.is_built("crows_nest")
 	for a in ship.anchors():
+		var spotted := "  [Injured creature spotted!]" if lookout and a.has_injured_creature() else ""
 		if a == ship.current_anchor:
-			_map_list.add_child(_make_label("%s  (you are here)" % a.island_name, 20))
+			_map_list.add_child(_make_label("%s  (you are here)%s" % [a.island_name, spotted], 20))
 			continue
 		var b := Button.new()
-		b.text = "Fly to %s" % a.island_name
+		b.text = "Fly to %s%s" % [a.island_name, spotted]
 		b.add_theme_font_size_override("font_size", 22)
+		if not a.is_reachable():
+			b.disabled = true
+			b.text = "%s  (locked)" % a.island_name
+			b.tooltip_text = a.locked_reason()
 		b.pressed.connect(func() -> void:
 			_close_map()
 			ship.travel_to(a))
 		_map_list.add_child(b)
-		if a.description != "":
+		if not a.is_reachable():
+			var r := _make_label(a.locked_reason(), 18)
+			r.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
+			_map_list.add_child(r)
+		elif a.description != "":
 			var d := _make_label(a.description, 18)
 			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			d.modulate = Color(1, 1, 1, 0.8)
@@ -257,6 +284,86 @@ func _close_map() -> void:
 	_map_panel.visible = false
 	Events.ui_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# --- Supplies and reputation ------------------------------------------------
+
+func _build_counters() -> void:
+	_counters_label = _make_label("", 20)
+	_counters_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+	_counters_label.position = Vector2(20, 52)
+	add_child(_counters_label)
+
+
+# --- Workshop (Nell's workbench) ---------------------------------------------
+
+func _build_workshop() -> void:
+	_workshop_panel = _make_panel()
+	_workshop_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_workshop_panel.offset_left = 260
+	_workshop_panel.offset_right = -260
+	_workshop_panel.offset_top = 70
+	_workshop_panel.offset_bottom = -70
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_workshop_panel.add_child(scroll)
+	_workshop_list = VBoxContainer.new()
+	_workshop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_workshop_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(_workshop_list)
+	_workshop_panel.visible = false
+	add_child(_workshop_panel)
+
+
+func _open_workshop() -> void:
+	_fill_workshop()
+	_workshop_panel.visible = true
+	_archive_panel.visible = false
+	Events.ui_open = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_workshop() -> void:
+	_workshop_panel.visible = false
+	Events.ui_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _fill_workshop() -> void:
+	for child in _workshop_list.get_children():
+		child.queue_free()
+	var title := _make_label("Workshop", 26)
+	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+	_workshop_list.add_child(title)
+	_workshop_list.add_child(_make_label("You have %d supplies and %d reputation." % [Progress.supplies, Progress.reputation], 18))
+	for u in UpgradesDB.UPGRADES:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(300, 0)
+		b.add_theme_font_size_override("font_size", 20)
+		var why := Progress.why_not(u.id)
+		if why == "":
+			b.text = "Build %s (%d supplies)" % [u.name, u.supplies]
+			var id: String = u.id
+			b.pressed.connect(func() -> void: Progress.build(id))
+		else:
+			b.text = u.name
+			b.disabled = true
+		row.add_child(b)
+		var status := _make_label(why if why != "" else "Ready to build", 18)
+		status.add_theme_color_override("font_color",
+			Color(0.6, 0.9, 0.5) if why == "" or why == "Built" else Color(1.0, 0.75, 0.5))
+		row.add_child(status)
+		_workshop_list.add_child(row)
+		var d := _make_label(u.text, 16)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size = Vector2(900, 0)
+		d.modulate = Color(1, 1, 1, 0.75)
+		_workshop_list.add_child(d)
+	var hint := _make_label("Earn supplies from releases, crew jobs, driftwood and honey. Esc to close.", 16)
+	hint.modulate = Color(1, 1, 1, 0.6)
+	_workshop_list.add_child(hint)
 
 
 # --- Helpers ----------------------------------------------------------------

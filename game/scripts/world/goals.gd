@@ -13,10 +13,15 @@ static func current(tree: SceneTree) -> String:
 		return "Pelicarn is flying. Look around and enjoy the view."
 	var here: String = ship.current_anchor.island_id if ship and ship.current_anchor else ""
 
+	var progress: Node = tree.root.get_node("Progress")
 	var best_priority := 100
 	var best := ""
 	for c in tree.get_nodes_in_group("creature"):
 		var g := _goal_for(c, archive, ship, here)
+		if g[0] < best_priority:
+			best_priority = g[0]
+			best = g[1]
+	for g in _progress_goals(progress):
 		if g[0] < best_priority:
 			best_priority = g[0]
 			best = g[1]
@@ -45,6 +50,9 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			return [2, "Put the %s down inside a free enclosure on the deck (E)." % name]
 		if on_this_island:
 			return [4, "Find the injured %s on %s and pick it up (E)." % [name, island_name]]
+		var anchor: Node = ship.find_anchor(island) if ship else null
+		if anchor and not anchor.is_reachable():
+			return [9, "An injured %s was spotted on %s. %s Build it at Nell's workbench." % [name, island_name, anchor.locked_reason()]]
 		return [6, "An injured %s was spotted on %s. Take the helm on deck and fly there." % [name, island_name]]
 
 	# In care.
@@ -59,6 +67,35 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 	if not archive.unknown_needs(id).is_empty():
 		return [5, "Find out more about what %ss need: look for sparkles on %s at different times of day and talk to the locals." % [name, island_name]]
 	return [7, "The %s is well cared for (recovery %d%%). Let it rest. Sleep in the hammock to pass the night." % [name, int(c.recovery)]]
+
+
+## Crew jobs and upgrades, for when nothing more urgent is going on.
+static func _progress_goals(progress: Node) -> Array:
+	var goals := []
+	# Jobs already under way.
+	var nell: Dictionary = progress.job("nell")
+	if nell.state == "active":
+		var left: int = progress.job_points_left("nell")
+		if left > 0:
+			goals.append([6, "Nell's job: tighten the loose fittings around the ship (blue sparkles). %d left." % left])
+		else:
+			goals.append([6, "All fittings are tight. Tell Nell in the workshop cabin."])
+	if progress.is_built("galley"):
+		var bo: Dictionary = progress.job("bo")
+		if bo.state == "active":
+			goals.append([6, "Bo's job: fetch the fish bucket from Old Maren on Puffin Isle."])
+		elif bo.state == "ready":
+			goals.append([6, "Bring Maren's fish to Bo in the galley."])
+	# Things to start.
+	var u: Dictionary = progress.affordable_upgrade()
+	if not u.is_empty():
+		goals.append([8, "You have enough supplies for the %s. Build it at Nell's workbench (workshop cabin at the back of the deck)." % u.name.to_lower()])
+	match progress.crew_with_open_job():
+		"nell":
+			goals.append([8, "Nell the engineer has a job for you in the workshop cabin. Crew jobs pay supplies."])
+		"bo":
+			goals.append([8, "Bo the cook has a job for you in the galley."])
+	return goals
 
 
 ## The island a creature belongs to: the anchor nearest to where it was found.
