@@ -9,8 +9,21 @@ extends StaticBody3D
 @export var enclosure: Node3D
 
 
+const NAMES := {"food": "Feeding bowl", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock"}
+
+
 func _ready() -> void:
 	add_to_group("interactable")
+	# Small floating name so you can tell the stations apart.
+	var label := Label3D.new()
+	label.text = NAMES.get(kind, "")
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 32
+	label.outline_size = 8
+	label.pixel_size = 0.004
+	label.visibility_range_end = 10.0
+	label.position = Vector3(0, 1.4 if kind != "lamp" else 2.8, 0)
+	add_child(label)
 
 
 func get_prompt() -> String:

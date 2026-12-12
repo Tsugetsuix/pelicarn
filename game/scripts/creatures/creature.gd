@@ -42,6 +42,7 @@ func species_short_name() -> String:
 
 
 func _process(_delta: float) -> void:
+	mood_label.visible = carrier == null
 	mood_label.text = _mood_text()
 	if state == State.READY:
 		# Flap: a little hop and wiggle.

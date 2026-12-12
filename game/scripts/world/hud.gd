@@ -16,11 +16,13 @@ var _dialogue_text: Label
 var _dialogue_lines: Array = []
 var _archive_panel: PanelContainer
 var _archive_text: RichTextLabel
+var _goal_label: Label
 
 
 func _ready() -> void:
 	prompt_label.text = ""
 	location_label.text = ""
+	_build_goal()
 	_build_messages()
 	_build_dialogue()
 	_build_archive()
@@ -40,6 +42,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	clock_label.text = GameClock.describe() + ("  (night)" if GameClock.is_night() else "")
 	prompt_label.visible = not Events.ui_open
+	_goal_label.text = "Goal: " + Goals.current(get_tree())
 
 
 func _input(event: InputEvent) -> void:
@@ -57,11 +60,26 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- Goal -------------------------------------------------------------------
+
+func _build_goal() -> void:
+	_goal_label = _make_label("", 22)
+	_goal_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
+	_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal_label.anchor_left = 0.5
+	_goal_label.anchor_right = 0.5
+	_goal_label.offset_left = -420
+	_goal_label.offset_right = 420
+	_goal_label.offset_top = 14
+	add_child(_goal_label)
+
+
 # --- Messages ---------------------------------------------------------------
 
 func _build_messages() -> void:
 	_messages = VBoxContainer.new()
-	_messages.position = Vector2(20, 60)
+	_messages.position = Vector2(20, 110)
 	_messages.custom_minimum_size = Vector2(700, 0)
 	add_child(_messages)
 

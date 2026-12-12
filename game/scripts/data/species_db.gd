@@ -10,6 +10,7 @@ extends RefCounted
 const SPECIES := {
 	"puffin": {
 		"name": "Atlantic puffin",
+		"scene": "res://scenes/props/injured_puffin.tscn",
 		"intro": "A small seabird with a bright, striped beak. Lives on grassy sea cliffs and dives for fish.",
 		"needs": {
 			"food": {

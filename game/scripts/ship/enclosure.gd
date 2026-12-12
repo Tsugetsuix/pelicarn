@@ -54,6 +54,11 @@ func _process(_delta: float) -> void:
 	lamp.light_energy = 2.0 if bright else 0.25
 
 
+## Re-applies the visuals after settings were changed from outside (loading).
+func refresh() -> void:
+	_update_visuals()
+
+
 func _update_visuals() -> void:
 	nook_visual.visible = has_nook
 	water_visual.visible = basin != "empty"

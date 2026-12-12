@@ -19,9 +19,12 @@ A cozy wildlife care game aboard a pelican-shaped airship. Built solo with AI he
 
 ## Controls (test island)
 
-WASD move, mouse look, Space jump, Shift sprint, E use / talk / pick up / put down, Tab archive, V switch first/third person, T skip one hour, Esc free the mouse (click to capture it again).
+WASD move, mouse look, Space jump, Shift sprint, E use / talk / pick up / put down, Tab archive, V switch first/third person, T skip one hour, F9 start a new game (deletes the save), Esc free the mouse (click to capture it again).
 
 ## How to play the first rescue
+
+The goal at the top of the screen always tells you what to do next. The game saves by itself every in-game hour and when you close it.
+
 
 1. Find the injured puffin in its basket near the rock pools and pick it up (E).
 2. Walk up Pelicarn's beak and talk to Archivist Wren in the head room.

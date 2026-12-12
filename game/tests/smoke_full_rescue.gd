@@ -5,8 +5,10 @@ var scene; var player; var ship; var hud
 var Ev; var Ar; var Clock
 
 func _initialize():
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://pelicarn_save.json"))
 	scene = load("res://scenes/world/test_island.tscn").instantiate()
 	root.add_child(scene)
+	current_scene = scene
 	player = scene.get_node("Player"); ship = scene.get_node("Pelicarn"); hud = scene.get_node("HUD")
 	Ev = root.get_node("Events"); Ar = root.get_node("Archive"); Clock = root.get_node("GameClock")
 	Ev.message.connect(func(t): print("  [msg] ", t))
@@ -39,14 +41,19 @@ func creature():
 	var c = get_nodes_in_group("creature")
 	return c[0] if c.size() > 0 else null
 
+func goal():
+	return load("res://scripts/world/goals.gd").current(self)
+
 func run():
 	await frames(10)
+	print("   goal: ", goal())
 	var c = creature()
 	print("1. pick up. prompt before: ", player._prompt)
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	print("   prompt: ", player._prompt)
 	await press("interact")
 	print("   carrying=", player.carried == c)
+	print("   goal: ", goal())
 
 	print("2. archivist")
 	await goto(Vector3(1.2, 8.2, 64), -PI / 2)
@@ -54,11 +61,13 @@ func run():
 	await press("interact")
 	await close_dialogue()
 	print("   registered=", Ar.is_registered("puffin"), " ui_open=", Ev.ui_open)
+	print("   goal: ", goal())
 
 	print("3. enclosure")
 	await goto(Vector3(0, 8.2, 107), 0.0)
 	await press("interact")
 	print("   state=", c.state, " enclosure=", c.enclosure)
+	print("   goal: ", goal())
 
 	print("4. clues")
 	var clues = scene.get_node("Clues")
@@ -82,6 +91,7 @@ func run():
 		print("   ", st, " prompt: ", player._prompt)
 		await press("interact")
 	print("   needs met now: ", c.needs_met(), " mood: ", c.mood_label.text.replace("\n", " / "))
+	print("   goal: ", goal())
 	await goto(Vector3(1.2, 8.2, 64), -PI / 2)
 	await press("interact"); await close_dialogue()
 
@@ -123,4 +133,22 @@ func run():
 
 	print("10. archive screen")
 	print(hud._archive_bbcode())
+
+	print("11. save and load")
+	var enc2 = ship.get_node("Enclosure")
+	var sg = root.get_node("SaveGame")
+	Clock.skip_to_hour(7.0); await frames(2)
+	var cs = creature()
+	cs.recovery = 42.0
+	var found_before = cs.found_position
+	sg.save()
+	var day_before = Clock.day
+	var rescues_before = Ar.data.puffin.rescues
+	Ar.data = {}
+	enc2.has_nook = false
+	Clock.day = 99
+	sg.load_into(scene)
+	await frames(3)
+	print("   day restored=", Clock.day == day_before, " rescues restored=", Ar.data.puffin.rescues == rescues_before, " nook restored=", enc2.has_nook, " creatures=", get_nodes_in_group("creature").size(), " recovery=", creature().recovery, " found ok=", creature().found_position.is_equal_approx(found_before))
+	print("   goal: ", goal())
 	quit()

@@ -147,14 +147,14 @@ size = Vector3(16, 1.2, 0.3)
 material = SubResource("Mat_brass")
 
 [node name="Mast" type="CSGCylinder3D" parent="Deck"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, -12)
 use_collision = true
 radius = 0.4
 height = 18.0
 material = SubResource("Mat_wood")
 
 [node name="Hull" type="CSGSphere3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 2.6, 0, 6.6, 12)
+transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 2.6, 0, 3.4, 12)
 radius = 10.0
 radial_segments = 24
 rings = 12
@@ -162,6 +162,7 @@ material = SubResource("Mat_wood")
 
 [node name="Envelope" type="CSGSphere3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.6, 0, 0, 0, 2.3, 0, 30, 10)
+cast_shadow = 0
 radius = 11.0
 radial_segments = 24
 rings = 12
@@ -169,11 +170,13 @@ material = SubResource("Mat_brass")
 
 [node name="SailL" type="CSGBox3D" parent="."]
 transform = Transform3D(0.921, 0.389, 0, -0.389, 0.921, 0, 0, 0, 1, -13, 12, 16)
+cast_shadow = 0
 size = Vector3(10, 0.3, 14)
 material = SubResource("Mat_sail")
 
 [node name="SailR" type="CSGBox3D" parent="."]
 transform = Transform3D(0.921, -0.389, 0, 0.389, 0.921, 0, 0, 0, 1, 13, 12, 16)
+cast_shadow = 0
 size = Vector3(10, 0.3, 14)
 material = SubResource("Mat_sail")
 
@@ -187,7 +190,7 @@ shape = SubResource("Shape_aboard")
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3, 8, -16)
 script = ExtResource("3_archivist")
 display_name = "Archivist Wren"
-coat_color = Color(0.25, 0.35, 0.55, 1)
+coat_color = Color(0.45, 0.2, 0.45, 1)
 
 [node name="ArchiveDesk" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.6, 8.5, -16)

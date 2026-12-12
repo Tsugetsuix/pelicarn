@@ -14,6 +14,13 @@ extends Node3D
 @export var night_sky_horizon: Color = Color(0.1, 0.12, 0.25)
 
 
+func _ready() -> void:
+	add_to_group("world")
+	# Wait until everything in the scene is ready, then load the save.
+	await get_tree().process_frame
+	SaveGame.load_into(self)
+
+
 func _process(_delta: float) -> void:
 	if sun == null:
 		return

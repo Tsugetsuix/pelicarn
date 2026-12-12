@@ -19,7 +19,10 @@
 - `scripts/interaction/carryable.gd`: `Carryable` (StaticBody3D); anything in group `interactable` with `get_prompt()`, `can_interact(player)`, `interact(player)` can be used with E.
 - `scenes/props/injured_puffin.tscn`: placeholder puffin in a basket (a Carryable).
 - Player scene root in `test_island.tscn` is rotated 180°; player code uses global rotations for that reason.
-- Autoloads: `GameClock`, `Events` (`notify`, `say`, `ui_open`), `Archive` (per species: registered, notes, entries, rescues).
+- Autoloads: `GameClock`, `Events` (`notify`, `say`, `ui_open`), `Archive` (per species: registered, notes, entries, rescues), `SaveGame` (autosave each in-game hour and on close to `user://pelicarn_save.json`; loaded by the world root after its first frame; F9 = new game). New saved state must be added to `save()` and `load_into()`.
+- `scripts/world/goals.gd`: `Goals.current(tree)` gives the goal line shown at the top of the screen. Keep it in step with new gameplay.
+- Seeing the game: `tests/screenshot.gd` renders a PNG with `xvfb-run` (falls back to OpenGL/llvmpipe in a container, so colours look brighter than on Windows). Use it to check layouts visually; Romke can't easily describe visual bugs.
+- Autoload names can't be used in scripts that a `--script` test compiles directly (or in classes those depend on, e.g. `Goals`, `Creature`); tests load such scripts with `load()` at runtime.
 - `scripts/data/species_db.gd`: all species and their needs (archive text, clue text, known at start). Add species here.
 - `scripts/creatures/creature.gd`: `Creature` extends `Carryable`; states WILD, IN_CARE, READY; daily care scoring at midnight, release, passing away.
 - `scripts/ship/enclosure.gd` + `scripts/interaction/station.gd`: enclosure settings and the stations that change them (also the hammock, kind `sleep`).

@@ -26,7 +26,9 @@ tonemap_mode = 2
 ssao_enabled = true
 glow_enabled = true
 fog_enabled = true
-fog_density = 0.002
+fog_light_color = Color(0.72, 0.84, 0.97, 1)
+fog_density = 0.0007
+fog_sky_affect = 0.2
 
 [sub_resource type="StandardMaterial3D" id="Mat_sea"]
 albedo_color = Color(0.15, 0.5, 0.7, 1)
@@ -171,7 +173,8 @@ material = SubResource("Mat_burrow")
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -22, 1.5, 30)
 display_name = "Old Maren, fisher"
 lines = Array[String](["Ahoy, airship folk. Come for the puffins, have you?", "Cheeky little things. They bob about in the waves by the far rocks all day long.", "And every evening, right as the sun goes down, they all come home to the hill at once. Quite a sight. Worth a look around dusk."])
-coat_color = Color(0.75, 0.55, 0.15, 1)
+coat_color = Color(0.3, 0.38, 0.5, 1)
+hat_color = Color(0.95, 0.78, 0.1, 1)
 
 [node name="Clues" type="Node3D" parent="."]
 
@@ -292,4 +295,4 @@ grow_vertical = 0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 18
-text = "WASD move   Mouse look   Space jump   Shift sprint   E use / talk / pick up   Tab archive   V first/third person   T skip 1 hour   Esc free mouse"
+text = "WASD move   Mouse look   Space jump   Shift sprint   E use / talk / pick up   Tab archive   V first/third person   T skip 1 hour   F9 new game   Esc free mouse"

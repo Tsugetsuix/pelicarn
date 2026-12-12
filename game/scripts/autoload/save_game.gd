@@ -1,0 +1,120 @@
+extends Node
+## Saving and loading (autoload "SaveGame").
+##
+## Autosaves every in-game hour and when the window closes. Loads the save
+## when the island scene starts. F9 deletes the save and starts fresh.
+
+const PATH := "user://pelicarn_save.json"
+
+
+func _ready() -> void:
+	GameClock.hour_changed.connect(func(_h: int) -> void: save())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("new_game"):
+		new_game()
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(PATH)
+
+
+func new_game() -> void:
+	if has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	GameClock.day = 1
+	GameClock.time_of_day = GameClock.start_hour
+	Archive.data = {}
+	get_tree().reload_current_scene()
+	await get_tree().process_frame
+	Events.notify("Started a new game.")
+
+
+func save() -> void:
+	var scene := get_tree().current_scene
+	if scene == null or not scene.is_in_group("world"):
+		return
+	var data := {
+		"version": 1,
+		"clock": {"day": GameClock.day, "time": GameClock.time_of_day},
+		"archive": Archive.data,
+		"player": _vec(get_tree().get_first_node_in_group("player").global_position),
+		"enclosures": [],
+		"creatures": [],
+	}
+	for e in get_tree().get_nodes_in_group("enclosure"):
+		data.enclosures.append({"nook": e.has_nook, "basin": e.basin, "dimming": e.evening_dimming})
+	var enclosures := get_tree().get_nodes_in_group("enclosure")
+	for c in get_tree().get_nodes_in_group("creature"):
+		data.creatures.append({
+			"species": c.species_id,
+			"state": c.state,
+			"registered": c.registered,
+			"recovery": c.recovery,
+			"fed_today": c.fed_today,
+			"days_unfed": c.days_unfed,
+			"found": _vec(c.found_position),
+			"position": _vec(c.global_position),
+			"enclosure": enclosures.find(c.enclosure),
+		})
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data, "  "))
+
+
+## Called by the world scene once it is ready.
+func load_into(world: Node) -> void:
+	if not has_save():
+		return
+	var f := FileAccess.open(PATH, FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text()) if f else null
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	GameClock.day = int(data.clock.day)
+	GameClock.time_of_day = float(data.clock.time)
+	Archive.data = data.archive
+	for id in Archive.data:
+		Archive.data[id].rescues = int(Archive.data[id].rescues)
+	var player := get_tree().get_first_node_in_group("player")
+	if player:
+		player.global_position = _unvec(data.player) + Vector3.UP * 0.2
+	var enclosures := get_tree().get_nodes_in_group("enclosure")
+	for i in mini(enclosures.size(), data.enclosures.size()):
+		var e = enclosures[i]
+		e.has_nook = data.enclosures[i].nook
+		e.basin = data.enclosures[i].basin
+		e.evening_dimming = data.enclosures[i].dimming
+		e.refresh()
+	for c in get_tree().get_nodes_in_group("creature"):
+		c.remove_from_group("creature")
+		c.queue_free()
+	for cd in data.creatures:
+		var scene_path: String = SpeciesDB.get_species(cd.species).get("scene", "")
+		if scene_path.is_empty():
+			continue
+		var c: Node3D = load(scene_path).instantiate()
+		world.add_child(c)
+		c.global_position = _unvec(cd.position)
+		c.found_position = _unvec(cd.found)
+		c.state = int(cd.state)
+		c.registered = cd.registered
+		c.recovery = float(cd.recovery)
+		c.fed_today = cd.fed_today
+		c.days_unfed = int(cd.days_unfed)
+		var ei := int(cd.enclosure)
+		if ei >= 0 and ei < enclosures.size():
+			c.enclosure = enclosures[ei]
+
+
+func _vec(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]
+
+
+func _unvec(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))

@@ -4,6 +4,8 @@ extends StaticBody3D
 @export var display_name: String = "Someone"
 @export_multiline var lines: Array[String] = []
 @export var coat_color: Color = Color(0.3, 0.4, 0.6)
+## Optional hat; leave transparent for no hat.
+@export var hat_color: Color = Color(0, 0, 0, 0)
 
 
 func _ready() -> void:
@@ -14,6 +16,12 @@ func _ready() -> void:
 		mat.albedo_color = coat_color
 		mat.roughness = 0.8
 		body.material_override = mat
+	var hat := get_node_or_null("Hat") as MeshInstance3D
+	if hat and hat_color.a > 0.0:
+		var hat_mat := StandardMaterial3D.new()
+		hat_mat.albedo_color = hat_color
+		hat.material_override = hat_mat
+		hat.visible = true
 	if has_node("NameLabel"):
 		$NameLabel.text = display_name
 
