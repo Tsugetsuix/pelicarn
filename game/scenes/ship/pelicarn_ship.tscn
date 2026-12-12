@@ -188,7 +188,7 @@ material = SubResource("Mat_sail")
 
 [node name="Model" parent="." instance=ExtResource("8_model")]
 
-[node name="AnimationPlayer" parent="Model" index="1"]
+[node name="AnimationPlayer" parent="Model" index="3"]
 autoplay = "cruise"
 
 [node name="Aboard" type="Node3D" parent="."]

@@ -1,8 +1,10 @@
 shader_type spatial;
-// Pelicarn chunky stylized surface: soft two-band toon light, rim light, optional
-// top/side colours (grass on top, earth on the sides), large-scale noise tint,
-// faceted (low-poly) normals, toon glint for metals and emission for glowing bits.
-// Usually made through ArtKit.material(color, kind).
+// Pelicarn chunky stylized surface: soft three-step toon ramp with cool shadows,
+// painterly brush-noise along the light/shadow edge, rim light, soft backlight
+// (subsurface look) on foliage-coloured surfaces, optional top/side colours (grass on
+// top, earth on the sides), large-scale noise tint, faceted (low-poly) normals,
+// toon glint + sheen for metals and emission for glowing bits.
+// Usually made through ArtKit.material(color, kind) or scripts/art/look_toonify.gd.
 render_mode blend_mix, depth_draw_opaque, cull_back;
 
 uniform vec3 albedo : source_color = vec3(0.8);
@@ -22,10 +24,18 @@ uniform float glint_size : hint_range(0.0, 1.0) = 0.25;
 uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float emission_strength : hint_range(0.0, 16.0) = 0.0;
+// Painterly finish (on by default, subtle):
+uniform float brush_strength : hint_range(0.0, 0.5) = 0.05;   // soft strokes in the colour
+uniform float brush_scale = 1.4;                              // strokes per metre
+uniform float ramp_mid : hint_range(0.0, 1.0) = 0.62;         // middle step of the light ramp
+uniform vec3 shadow_tint : source_color = vec3(0.80, 0.80, 1.0); // cool shift of sunlight in the shade
+uniform float backlight : hint_range(0.0, 2.0) = 0.55;        // only on foliage-coloured (green) surfaces
 
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying vec3 local_pos;
+varying float brush_n;
+varying float leafy;
 
 float hash13(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -70,39 +80,30 @@ void fragment() {
 		float g = vnoise3(local_pos * vec3(7.0, 0.35, 7.0));
 		col *= 1.0 - grain_strength * smoothstep(0.35, 0.75, g);
 	}
+	// Brush strokes: stretched world-space noise, faded out with distance so far
+	// surfaces stay calm (and don't shimmer).
+	brush_n = 0.5;
+	float brush_fade = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
+	if (brush_strength > 0.0 && brush_fade > 0.0) {
+		vec3 bp = world_pos * brush_scale;
+		vec3 stretch = abs(n_world.y) > 0.6 ? vec3(1.0, 1.0, 3.2) : vec3(1.0, 3.2, 1.0);
+		float b = vnoise3(bp * stretch) * 0.7 + vnoise3(bp * stretch * 2.3 + 7.0) * 0.3;
+		brush_n = mix(0.5, b, brush_fade);
+		col *= 1.0 + (brush_n - 0.5) * 2.0 * brush_strength;
+	}
+	// How "leafy" the colour is (green dominant): drives the soft backlight.
+	leafy = smoothstep(0.02, 0.12, col.g - max(col.r, col.b) * 0.92) * step(metallic, 0.2)
+		* (1.0 - smoothstep(0.45, 0.85, n_world.y));  // not on flat ground
 	ALBEDO = clamp(col, 0.0, 1.0);
 	METALLIC = metallic;
 	ROUGHNESS = roughness;
 	EMISSION = col * emission_strength;
 }
 
-void light() {
-	float ndl = dot(NORMAL, LIGHT);
-	float soft = band_softness;
-	// Two soft bands: shadow side keeps a little light, lit side is flat and bright.
-	float band = smoothstep(-soft * 0.3, soft, ndl);
-	float lit;
-	if (LIGHT_IS_DIRECTIONAL) {
-		// ATTENUATION is the shadow here: shadows fall into the same soft dark band.
-		lit = mix(shade_level, 1.0, band * smoothstep(0.1, 0.6, ATTENUATION));
-		// A gentle falloff inside the lit band keeps round shapes readable.
-		lit *= mix(0.78, 1.0, clamp(ndl, 0.0, 1.0));
-	} else {
-		lit = band * ATTENUATION;
-	}
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * lit;
-
-	// Rim light on the edges facing away from the camera, a bit stronger on the lit side.
-	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float rim = smoothstep(1.0 - rim_width, 1.0 - rim_width + 0.18, 1.0 - ndv);
-	rim *= mix(0.35, 1.0, smoothstep(-0.3, 0.4, ndl));
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * rim * rim_strength * (LIGHT_IS_DIRECTIONAL ? mix(0.5, 1.0, ATTENUATION) : ATTENUATION);
-
-	// Toon glint (polished brass etc.).
-	if (glint_strength > 0.0) {
-		vec3 hv = normalize(LIGHT + VIEW);
-		float s = pow(max(dot(NORMAL, hv), 0.0), mix(160.0, 12.0, glint_size));
-		s = smoothstep(0.45, 0.6, s);
-		SPECULAR_LIGHT += LIGHT_COLOR / PI * s * glint_strength * ATTENUATION;
-	}
-}
+// Lighting lives in the shared include (also used by foliage.gdshader).
+#define TOON_BRUSH brush_n
+#define TOON_LEAFY leafy
+#define TOON_RAMP_MID ramp_mid
+#define TOON_SHADOW_TINT shadow_tint
+#define TOON_BACKLIGHT backlight
+#include "res://shaders/toon_light.gdshaderinc"

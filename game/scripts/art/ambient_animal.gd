@@ -1,0 +1,298 @@
+extends Node3D
+## A decorative wild animal that lives on an island (made by ambient_island.gd).
+## No collision and never interactable: it only makes the island feel alive.
+##
+## Modes:
+##   walk   - wanders between nearby free spots, idles, sleeps at night.
+##            Birds that can fly hop into the air and land further away when
+##            someone walks up; others trot away.
+##   shore  - like walk but short scuttles along the beach (crabs go sideways).
+##   lounge - stays put on the ground, dozing and looking around (seals, herons).
+##   swim   - paddles about on the water near its home spot, bobbing.
+##   fly    - circles over the island (gulls, eagles, bats at night).
+
+const FLEE_DIST := 4.5
+
+var life: Node3D
+var species := ""
+var mode := "walk"
+var scale_factor := 1.6
+var walk_speed := 0.9
+var can_fly := false
+var nocturnal := false
+var sideways := false
+## Hidden in the hours it is asleep instead of dozing (bats, owls).
+var hide_when_asleep := false
+## For fly mode: circle centre (global), radius, height above it, speed (m/s).
+var circle_center := Vector3.ZERO
+var circle_radius := 25.0
+var circle_height := 15.0
+var fly_speed := 6.0
+## For swim mode: water height and how far it drifts from home.
+var water_y := 0.0
+var swim_range := 4.0
+var on_back := false
+
+var _model: Node3D
+var _anim: AnimationPlayer
+var _clip := ""
+var _state := "idle"
+var _timer := 0.0
+var _target := Vector3.ZERO
+var _speed := 0.0
+var _home := Vector3.ZERO
+var _angle := 0.0
+var _phase := 0.0
+var _ground_timer := 0.0
+var _ground_y := 0.0
+var _hop_from := Vector3.ZERO
+var _hop_to := Vector3.ZERO
+var _hop_t := 0.0
+var _hop_len := 1.0
+var _hop_h := 4.0
+var _asleep := false
+
+
+func setup(model_scene: PackedScene) -> void:
+	_model = model_scene.instantiate() as Node3D
+	_model.name = "Model"
+	_model.scale = Vector3.ONE * scale_factor
+	add_child(_model)
+	var bandage := _model.find_child("Bandage", true, false)
+	if bandage is Node3D:
+		bandage.visible = false
+	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
+		var g := gi as GeometryInstance3D
+		g.visibility_range_end = 140.0 if mode != "fly" else 260.0
+		if scale_factor * 0.5 < 0.5:
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _anim:
+		for clip in _anim.get_animation_list():
+			_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	if sideways:
+		_model.rotation.y = PI / 2
+	if on_back:
+		_model.rotation.z = PI
+		_model.position.y = 0.25 * scale_factor
+	_phase = randf() * TAU
+
+
+func _ready() -> void:
+	_home = global_position
+	_ground_y = global_position.y
+	_angle = randf() * TAU
+	match mode:
+		"fly":
+			_state = "circle"
+			_play("fly", randf_range(0.9, 1.15))
+			_angle = randf() * TAU
+		"swim":
+			_state = "swim"
+			_target = _home
+			_play("idle", randf_range(0.8, 1.1))
+		"lounge":
+			_state = "idle"
+			_play("idle" if randf() < 0.6 else "sleep")
+			_timer = randf_range(3, 12)
+		_:
+			_state = "idle"
+			_timer = randf_range(0.5, 5.0)
+			_play("idle")
+	if _anim and _anim.current_animation_length > 0.0:
+		_anim.seek(randf() * _anim.current_animation_length, true)
+
+
+func _play(clip: String, speed := 1.0) -> void:
+	if _anim == null:
+		return
+	if not _anim.has_animation(clip):
+		clip = "idle"
+	_anim.speed_scale = speed
+	if _clip != clip:
+		_clip = clip
+		_anim.play(clip, 0.3)
+
+
+## Whether this animal should be asleep now.
+func _sleep_time() -> bool:
+	var h: float = life.hour if life else 12.0
+	var night := h >= 21.0 or h < 5.5
+	return not night if nocturnal else night
+
+
+func _process(delta: float) -> void:
+	_phase += delta
+	var sleepy := _sleep_time()
+	if hide_when_asleep:
+		visible = not sleepy
+		if sleepy:
+			return
+	match _state:
+		"circle":
+			_do_circle(delta)
+		"swim":
+			_do_swim(delta)
+		"hop":
+			_do_hop(delta)
+		"walk", "flee":
+			if sleepy and _state == "walk":
+				_start_sleep()
+			else:
+				_do_walk(delta)
+		"sleep":
+			if not sleepy:
+				_state = "idle"
+				_timer = randf_range(1, 3)
+				_play("idle")
+		_:
+			_do_idle(delta, sleepy)
+
+
+func _do_idle(delta: float, sleepy: bool) -> void:
+	if sleepy and mode != "swim":
+		_start_sleep()
+		return
+	if mode != "lounge" and _check_flee():
+		return
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	if mode == "lounge":
+		_play("sleep" if _clip == "idle" and randf() < 0.4 else "idle")
+		_timer = randf_range(5, 14)
+		if _clip == "idle":
+			rotation.y += randf_range(-0.8, 0.8)
+		return
+	var reach := 2.5 if mode == "shore" else 7.0
+	var p: Variant = life.pick_near(global_position, reach * 0.4, reach, mode == "shore")
+	if p == null:
+		_timer = randf_range(1, 3)
+		return
+	_target = p
+	_state = "walk"
+	_speed = walk_speed * randf_range(0.8, 1.2)
+	_play("walk", clampf(_speed / maxf(walk_speed, 0.1), 0.7, 2.5))
+
+
+func _start_sleep() -> void:
+	_state = "sleep"
+	_play("sleep", 0.8)
+
+
+func _check_flee() -> bool:
+	var v: Variant = life.nearest_viewer(global_position, FLEE_DIST)
+	if v == null:
+		return false
+	var away: Vector3 = global_position - (v as Vector3)
+	away.y = 0
+	if away.length() < 0.1:
+		away = Vector3(randf() - 0.5, 0, randf() - 0.5)
+	away = away.normalized()
+	if can_fly:
+		var land: Variant = life.pick_away(global_position, away, 12.0, 24.0, mode == "shore")
+		if land != null:
+			_start_hop(land, randf_range(3.5, 6.0))
+			return true
+	var run: Variant = life.pick_away(global_position, away, 3.0, 7.0, mode == "shore")
+	if run == null:
+		return false
+	_target = run
+	_state = "flee"
+	_speed = maxf(walk_speed * 3.0, 2.2)
+	_play("walk", 2.4)
+	return true
+
+
+func _do_walk(delta: float) -> void:
+	var to := _target - global_position
+	to.y = 0
+	var dist := to.length()
+	if dist < 0.15:
+		_state = "idle"
+		_timer = randf_range(2.0, 7.0) if mode != "shore" else randf_range(0.6, 2.5)
+		_play("idle")
+		return
+	if _state == "walk" and _check_flee():
+		return
+	var dir := to / dist
+	var step := minf(_speed * delta, dist)
+	var p := global_position + dir * step
+	_ground_timer -= delta
+	if _ground_timer <= 0.0:
+		_ground_timer = 0.25
+		var g: Variant = life.ground_at(p)
+		if g != null:
+			_ground_y = (g as Vector3).y
+	p.y = lerpf(global_position.y, _ground_y, minf(1.0, delta * 8.0))
+	global_position = p
+	_face(dir, delta)
+
+
+func _face(dir: Vector3, delta: float, rate := 6.0) -> void:
+	var want := atan2(-dir.x, -dir.z)
+	rotation.y = lerp_angle(rotation.y, want, minf(1.0, rate * delta))
+
+
+func _start_hop(to: Vector3, height: float) -> void:
+	_hop_from = global_position
+	_hop_to = to
+	_hop_t = 0.0
+	_hop_h = height
+	_hop_len = maxf(1.0, _hop_from.distance_to(_hop_to) / 5.5)
+	_state = "hop"
+	_play("fly", 1.3)
+
+
+func _do_hop(delta: float) -> void:
+	_hop_t += delta / _hop_len
+	var t := minf(_hop_t, 1.0)
+	var p := _hop_from.lerp(_hop_to, t)
+	p.y += sin(t * PI) * _hop_h
+	var dir := _hop_to - _hop_from
+	dir.y = 0
+	if dir.length() > 0.01:
+		_face(dir.normalized(), delta, 8.0)
+	global_position = p
+	if t >= 1.0:
+		_ground_y = _hop_to.y
+		_state = "idle"
+		_timer = randf_range(3, 8)
+		_play("idle")
+
+
+func _do_circle(delta: float) -> void:
+	_angle += delta * fly_speed / maxf(circle_radius, 1.0)
+	var r := circle_radius * (1.0 + 0.15 * sin(_angle * 0.7 + _phase))
+	var p := circle_center + Vector3(sin(_angle) * r, circle_height + sin(_angle * 1.3 + _phase) * 2.0, cos(_angle) * r)
+	var dir := p - global_position
+	global_position = p
+	if dir.length() > 0.001:
+		var flat := Vector3(dir.x, 0, dir.z).normalized()
+		rotation.y = atan2(-flat.x, -flat.z)
+		# Bank into the turn.
+		rotation.z = lerpf(rotation.z, -0.35, minf(1.0, delta * 2.0))
+
+
+func _do_swim(delta: float) -> void:
+	var to := _target - global_position
+	to.y = 0
+	var dist := to.length()
+	if dist < 0.2:
+		_timer -= delta
+		if _timer <= 0.0:
+			var a := randf() * TAU
+			_target = _home + Vector3(sin(a), 0, cos(a)) * randf_range(0.5, swim_range)
+			_timer = randf_range(2.0, 6.0)
+	else:
+		var dir := to / dist
+		var v: Variant = life.nearest_viewer(global_position, 6.0)
+		var spd := 0.35
+		if v != null:
+			spd = 1.2
+		global_position += dir * minf(spd * delta, dist)
+		_face(dir, delta, 2.0)
+	var p := global_position
+	p.y = water_y + sin(_phase * 1.7) * 0.05
+	global_position = p
+	rotation.z = sin(_phase * 0.9) * 0.06

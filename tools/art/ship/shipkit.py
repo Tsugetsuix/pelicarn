@@ -64,6 +64,32 @@ PALETTE = {
     "book": ("#7a2f2f", 0.7, 0.0),
     "paper": ("#fbf3dc", 0.9, 0.0),
     "green": ("#5a8f3c", 0.8, 0.0),
+    # round 2
+    "winglow": ("#ffc96b", 0.3, 0.0, 2.2),   # lit windows / portholes (warm, glows at night)
+    "lampglow": ("#ffe2a0", 0.3, 0.0, 2.6),  # lantern flames
+    "blush": ("#ff8f9c", 0.7, 0.0),
+    "lash": ("#2a2230", 0.5, 0.0),
+    "browfeather": ("#e9cf8f", 0.8, 0.0),
+    "mint": ("#9fdcc0", 0.7, 0.0),
+    "mintdark": ("#5fb79a", 0.7, 0.0),
+    "whitewall": ("#f6f4ec", 0.8, 0.0),
+    "crossred": ("#e2464a", 0.55, 0.0),
+    "navy": ("#2a3f6e", 0.7, 0.0),
+    "navydark": ("#1d2c4f", 0.7, 0.0),
+    "gold": ("#f2c34e", 0.3, 0.9),
+    "leaf": ("#6fb547", 0.8, 0.0),
+    "leafdark": ("#4a8a35", 0.8, 0.0),
+    "soil": ("#5b3b26", 0.95, 0.0),
+    "terracotta": ("#d0704a", 0.8, 0.0),
+    "flowerpink": ("#ff8fb4", 0.7, 0.0),
+    "floweryellow": ("#ffd84a", 0.7, 0.0),
+    "tomato": ("#e8453a", 0.5, 0.0),
+    "hay": ("#e8c766", 0.95, 0.0),
+    "sky": ("#7fc6e8", 0.6, 0.0),
+    "lilac": ("#b49ae0", 0.7, 0.0),
+    "seam": ("#9e2f2c", 0.6, 0.0),
+    "sea": ("#5fb4d8", 0.8, 0.0),
+    "land": ("#9ccf6a", 0.8, 0.0),
 }
 
 
@@ -278,7 +304,7 @@ def solidify(obj, t=0.05):
     return obj
 
 
-def spheres(name, material, centers, r, parent=None, segs=6, rings=4):
+def spheres(name, material, centers, r, parent=None, segs=5, rings=3):
     """Many small spheres (rivets) in one mesh."""
     bm = bmesh.new()
     for c in centers:
@@ -328,7 +354,7 @@ def bake_and_join(keep_separate=()):
                 bpy.ops.object.modifier_apply(modifier=m.name)
     groups = {}
     for o in meshes:
-        if o.name in keep_separate:
+        if o.name in keep_separate or "colonly" in o.name:
             continue
         groups.setdefault(o.parent.name if o.parent else "", []).append(o)
     for key, objs in groups.items():

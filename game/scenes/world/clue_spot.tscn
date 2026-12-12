@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/world/clue_spot.gd" id="1_clue"]
 [ext_resource type="Shader" path="res://shaders/toon_surface.gdshader" id="2_toon"]
+[ext_resource type="PackedScene" path="res://scenes/fx/clue_sparkle.tscn" id="r2_sparkle"]
 
 [sub_resource type="ShaderMaterial" id="Mat_star"]
 shader = ExtResource("2_toon")
@@ -136,3 +137,6 @@ libraries = {
 &"": SubResource("AnimLib")
 }
 autoplay = &"twinkle"
+
+[node name="Sparkle" parent="Marker" instance=ExtResource("r2_sparkle")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, 0)

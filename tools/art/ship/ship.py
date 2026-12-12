@@ -7,13 +7,23 @@ Every walkable surface sits on the CSG collision in pelicarn_ship.tscn:
   head room floor y 8 / walls x +-5.5 / ceiling 14.5 (z -20..-8),
   beak ramp (BeakRamp transform, 5 x 0.5 x 21.6, sides +-2.45..2.75).
 Nothing is built behind the deck (Godot z > 56.4): that space is kept free for
-rooms added at runtime.
+rooms added at runtime (aft.py builds their art as separate GLBs).
+
+Top-level nodes of the GLB (paths from the Model instance):
+  Pelicarn         everything else (animated parts are child pivots)
+  RailBackVisual   the back rail + stern flag + lifebuoys; hide it when the aft
+                   deck is built (Model/RailBackVisual)
+  Colliders        "-convcolonly" boxes -> StaticBody3D around deck clutter
+  AnimationPlayer  "cruise" loop (autoplayed from pelicarn_ship.tscn)
+Round 2 detail (clutter, bunting, laundry, flags, ladders, net) is in dressing.py
+and deckprops.py.
 """
 import math
 
 from mathutils import Quaternion, Vector
 
 import kit
+import dressing
 from shipkit import (B, M, boolean, cube, cutter_box, cylinder_between, disc, loft, mesh_obj, obox, pivot,
                      ring, solidify, sphere, spheres, superellipsoid, sweep)
 
@@ -150,12 +160,12 @@ def build_hull(root):
             c = math.sqrt(1 - s * s)
             x = c ** (2 / HULL_K) * w
             ring("PortRing", M("brass"), (sx * (x + 0.02), y, zz), 0.5, 0.12, "X", root, seg=16, mseg=6)
-            disc("PortGlass", M("glass"), (sx * x, y, zz), 0.46, 0.12, "X", root, verts=14)
+            disc("PortGlass", M("winglow"), (sx * x, y, zz), 0.46, 0.12, "X", root, verts=14)
         y -= 6.0
 
     # Transom trim: brass frame and two lanterns' worth of windows.
     for x in (-4.5, 0.0, 4.5):
-        cube("SternWin", M("glass"), (x - 0.8, STERN - 0.08, 5.0), (x + 0.8, STERN + 0.1, 6.6), root, bevel=0.1)
+        cube("SternWin", M("winglow"), (x - 0.8, STERN - 0.08, 5.0), (x + 0.8, STERN + 0.1, 6.6), root, bevel=0.1)
         cube("SternWinFrame", M("brass"), (x - 1.0, STERN - 0.04, 4.8), (x + 1.0, STERN + 0.1, 6.8), root, bevel=0.08)
     cube("SternBand", M("brass"), (-8.0, STERN - 0.06, 7.2), (8.0, STERN + 0.1, 7.5), root, bevel=0.05)
     # Keel fin, copper, along the bottom.
@@ -204,14 +214,21 @@ def build_deck(root):
 
     side_rail(-1)
     side_rail(1)
-    # Back rail (Godot z 55.7..56.0 -> Blender y -56..-55.7).
-    cube("BulwarkBack", M("teal"), (-8.32, STERN, 7.9), (8.32, -55.7, 8.62), root, bevel=0.06)
-    cube("BulwarkBackCap", M("wood"), (-8.34, STERN - 0.02, 8.55), (8.34, -55.68, 8.7), root, bevel=0.05)
-    cube("RailBackTop", M("brass"), (-8.04, -56.04, 9.03), (8.04, -55.68, 9.22), root, bevel=0.07)
+    for sx in (-1, 1):
+        dressing.lifebuoy(root, (sx * 8.42, -28.0 if sx < 0 else -30.5, 8.2), "X")
+    # Back rail (Godot z 55.7..56.0 -> Blender y -56..-55.7). Its own top-level
+    # node "RailBackVisual" so the game can hide it when the aft deck is built.
+    rb = pivot("RailBackVisual")
+    cube("BulwarkBack", M("teal"), (-8.32, STERN, 7.9), (8.32, -55.7, 8.62), rb, bevel=0.06)
+    cube("BulwarkBackCap", M("wood"), (-8.34, STERN - 0.02, 8.55), (8.34, -55.68, 8.7), rb, bevel=0.05)
+    cube("RailBackTop", M("brass"), (-8.04, -56.04, 9.03), (8.04, -55.68, 9.22), rb, bevel=0.07)
     x = -7.2
     while x < 7.3:
-        cylinder_between("RailPost", M("brass"), (x, -55.86, 8.65), (x, -55.86, 9.05), 0.07, root, verts=6)
+        cylinder_between("RailPost", M("brass"), (x, -55.86, 8.65), (x, -55.86, 9.05), 0.07, rb, verts=6)
         x += 1.6
+    for x in (-3.6, 3.6):
+        dressing.lifebuoy(rb, (x, STERN - 0.2, 8.15), "Y")
+    return rb
     # Brass lanterns sitting on the rail tops (above the collision, safe).
     for sx in (-1, 1):
         for y in (6.5, -8.0, -24.0, -40.0, -54.5):
@@ -265,7 +282,7 @@ def build_head(root):
     spheres("ClockTicks", M("brass"), [(0.4 * math.cos(k * math.pi / 6), 7.68, 15.55 + 0.4 * math.sin(k * math.pi / 6)) for k in range(12)], 0.04, root)
     # Cheek blush.
     for sx in (-1, 1):
-        sphere("Cheek", M("palate"), (sx * 6.55, 18.6, 10.6), (0.5, 1.0, 0.6), root, segs=12)
+        sphere("Cheek", M("blush"), (sx * 6.62, 18.4, 10.7), (0.3, 1.15, 0.7), root, segs=12)
 
     # Big friendly eyes with brass goggle rims (Godot eyes at x +-6, y 13, z -16.5).
     for sx in (-1, 1):
@@ -277,7 +294,8 @@ def build_head(root):
         sphere("EyeGlint", M("white"), (ex + sx * 0.88, 17.4, 13.7), (0.08, 0.3, 0.3), root, segs=10)
         sphere("EyeGlint2", M("white"), (ex + sx * 0.86, 16.85, 12.85), (0.06, 0.13, 0.13), root, segs=8)
         # friendly brow
-        sphere("Brow", M("feather2"), (sx * 6.6, 16.3, 15.15), (0.6, 2.0, 0.42), root, segs=12)
+        bw = sphere("Brow", M("browfeather"), (sx * 6.7, 16.2, 15.25), (0.6, 2.1, 0.45), root, segs=12)
+        bw.rotation_euler = (math.radians(-12), 0, 0)
         # brass bolts on the rim
         bolts = [(ex + sx * 0.48, 16.6 + 1.8 * math.cos(a), 13.1 + 1.8 * math.sin(a))
                  for a in [k * math.pi / 3 for k in range(6)]]
@@ -487,7 +505,7 @@ def env_point(u, a, grow=0.0):
 
 def build_envelope(root):
     ep = pivot("Envelope", tuple(ENV_C), root)
-    K = 24
+    K = 48
     us = [0.0, 0.004, 0.015, 0.035, 0.06, 0.09, 0.13, 0.18, 0.24, 0.31]
     u = 0.38
     while u < 0.985:
@@ -499,7 +517,7 @@ def build_envelope(root):
         rings.append([env_point(u, 2 * math.pi * k / K) - ENV_C for k in range(K)])
     rings[0] = [Vector((0, rings[0][0].y, 0))] * K  # pinch the nose point
     mats = [M("red"), M("cream")]
-    env = loft("EnvelopeSkin", rings, mats, lambda i, j: (j % 2) if i < len(us) else 1, ep, closed=True, cap_end=True)
+    env = loft("EnvelopeSkin", rings, mats, lambda i, j: ((j // 2) % 2) if i < len(us) else 1, ep, closed=True, cap_end=True)
     # remove doubles at the nose
     import bmesh
     bm = bmesh.new()
@@ -660,6 +678,51 @@ def build_engines(root):
     return props
 
 
+# --- Round 2 dressing ------------------------------------------------------------
+
+def rope_point(y, sx, f, inner=False):
+    """Point at fraction f along the rigging rope from the rail at y (see
+    build_mast_and_rigging)."""
+    u = (ENV_NOSE - y) / (ENV_NOSE - ENV_TAIL)
+    if inner:
+        a = Vector((sx * 7.9, y + 1.2, 9.22))
+        b = env_point(u, math.radians(-90 + sx * 25), -0.15)
+    else:
+        a = Vector((sx * 8.0, y, 9.22))
+        b = env_point(u, math.radians(-90 + sx * 50), -0.15)
+    return a.lerp(b, f)
+
+
+def build_dressing(root, env, rail_back):
+    tracks = []
+    dressing.deck_clutter(root)
+    dressing.head_detail(root)
+    dressing.envelope_net(env)
+    tracks += dressing.envelope_pennant(env)
+    dressing.head_room_cosy(root)
+    # bunting from the mast: to the head, and out to the rigging fore and aft
+    mast_top = Vector((0, -4.0, 19.6))
+    tracks += dressing.bunting(root, mast_top + Vector((0, 0.38, 0)), (0, 7.6, 16.35), 10, sag=0.7, name="BuntF")
+    for sx in (-1, 1):
+        nm = "L" if sx < 0 else "R"
+        tracks += dressing.bunting(root, mast_top + Vector((sx * 0.36, -0.2, -0.4)), rope_point(-32.0, sx, 0.42), 16,
+                                   sag=1.0, name="BuntA" + nm)
+        tracks += dressing.bunting(root, mast_top + Vector((sx * 0.36, 0.2, -0.9)), rope_point(5.0, sx, 0.5, True), 9,
+                                   sag=0.6, name="BuntB" + nm)
+    # laundry line from the mast to a pole on the left rail, high over the hammock
+    pole = Vector((-7.86, 3.0, 9.22))
+    cylinder_between("LinePole", M("wooddark"), pole, pole + Vector((0, 0, 3.5)), 0.07, root, verts=6)
+    sphere("LinePoleKnob", M("brass"), pole + Vector((0, 0, 3.55)), 0.1, root, segs=8)
+    tracks += dressing.laundry_line(root, (-0.38, -3.7, 13.4), pole + Vector((0, 0, 3.4)))
+    # rope ladders: up the mast to the crow's nest, and over the sides
+    dressing.slanted_ladder(root, (0, -2.75, 8.0), (0, -3.5, 21.2), width=0.62)
+    dressing.hanging_ladder(root, (-8.6, -23.0, 9.05), 4.6)
+    dressing.hanging_ladder(root, (8.6, -35.0, 9.05), 4.6)
+    # flag at the stern (hidden with the back rail when the aft deck is built)
+    tracks += dressing.flag_pole(rail_back, (0, STERN - 0.3, 7.4), 7.0, dict(name="SternFlag", bands=("teal", "cream", "teal")))
+    return tracks
+
+
 # --- Build ---------------------------------------------------------------------------
 
 def build():
@@ -668,13 +731,14 @@ def build():
     bpy.context.scene.frame_end = kit.LOOP
     root = pivot("Pelicarn")
     build_hull(root)
-    build_deck(root)
+    rail_back = build_deck(root)
     build_head(root)
     build_ramp(root)
     build_mast_and_rigging(root)
     env, tail_prop, side_props = build_envelope(root)
     wings = build_wings(root)
     engine_props = build_engines(root)
+    extra = build_dressing(root, env, rail_back)
 
     a = kit.Anim("cruise_loop")
     a.STEP = 2
@@ -685,4 +749,6 @@ def build():
     for i, w in enumerate(wings):
         sx = -1 if i == 0 else 1
         a.rot(w, lambda t, sx=sx: (1.5 * math.sin(2 * t + 0.6), -sx * 3.5 * math.sin(2 * t), 0))
+    for p, kind, fn in extra:
+        a.rot(p, fn)
     kit.animate([a])
