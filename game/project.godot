@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Pelicarn"
 config/description="A cozy wildlife care centre aboard a pelican-shaped airship."
-run/main_scene="res://scenes/world/test_island.tscn"
+run/main_scene="res://scenes/ui/title_screen.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
@@ -31,6 +31,12 @@ Menus="*res://scripts/ui/menus.gd"
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom="res://ui/pelicarn_theme.tres"
 
 [input]
 

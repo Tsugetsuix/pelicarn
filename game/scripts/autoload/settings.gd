@@ -40,6 +40,8 @@ var stick_sensitivity := 2.5
 var invert_y := false
 var camera_fov := 70.0
 var show_hints := true
+## Hide the "Goal:" line at the top of the screen (for players who know the ropes).
+var hide_goal := false
 ## action -> Array of keyboard/mouse events saved as dictionaries.
 var bindings := {}
 
@@ -183,7 +185,8 @@ func key_name(action: String) -> String:
 func event_name(e: InputEvent) -> String:
 	if e is InputEventKey:
 		var code: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
-		if e.physical_keycode != 0:
+		# Show the key as printed on this keyboard layout (not available headless).
+		if e.physical_keycode != 0 and DisplayServer.get_name() != "headless":
 			code = DisplayServer.keyboard_get_keycode_from_physical(e.physical_keycode)
 		return OS.get_keycode_string(code)
 	if e is InputEventMouseButton:
@@ -261,6 +264,7 @@ func load_settings() -> void:
 	stick_sensitivity = float(cfg.get_value("controls", "stick_sensitivity", stick_sensitivity))
 	invert_y = bool(cfg.get_value("controls", "invert_y", invert_y))
 	show_hints = bool(cfg.get_value("gameplay", "show_hints", show_hints))
+	hide_goal = bool(cfg.get_value("gameplay", "hide_goal", hide_goal))
 	bindings = cfg.get_value("controls", "bindings", {})
 	for action in bindings:
 		if not InputMap.has_action(action):
@@ -288,6 +292,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "invert_y", invert_y)
 	cfg.set_value("controls", "bindings", bindings)
 	cfg.set_value("gameplay", "show_hints", show_hints)
+	cfg.set_value("gameplay", "hide_goal", hide_goal)
 	cfg.save(PATH)
 
 
