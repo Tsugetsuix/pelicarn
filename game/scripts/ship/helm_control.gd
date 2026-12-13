@@ -283,6 +283,7 @@ func _build_hud() -> void:
 	box.add_child(_dock)
 	_hint = HudStyle.rich(16, 820)
 	box.add_child(_hint)
+	FlightArt.style_helm(_hud, _panel, self)  # art: brass frame, compass and telegraph dials
 
 
 const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]

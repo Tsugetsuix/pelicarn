@@ -124,6 +124,7 @@ func _build_look(height: float) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	swirl.material_override = m
 	add_child(swirl)
+	FlightArt.dress_updraft(self, height)  # art: warm column, swirl, lifted leaves
 
 
 func _process(delta: float) -> void:

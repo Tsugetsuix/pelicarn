@@ -82,6 +82,7 @@ func _ready() -> void:
 	top_handle.set("up", false)
 	top_handle.position = Vector3(3.9, -1.2, 0.9)
 	add_child(top_handle)
+	FlightArt.dress_winch_line(self)  # art: davit, braided rope, hook (scripts/art/flight_art.gd)
 	_end = global_position + Vector3.DOWN * 5.0
 
 

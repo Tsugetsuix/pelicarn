@@ -141,6 +141,7 @@ func _build_barriers() -> void:
 			puff.scale = Vector3(r * 1.4, r * 0.8, r * 1.4)
 			puff.position = Vector3(cos(ang) * SkyDB.BARRIER_RADIUS, seed_rng.randf_range(25.0, 80.0), sin(ang) * SkyDB.BARRIER_RADIUS)
 			b.add_child(puff)
+		FlightArt.dress_barrier(b, sea, SkyDB.BARRIER_RADIUS)  # art: per-sea weather wall (scripts/art/flight_art.gd)
 
 
 ## The locked-sea zone at `pos` (empty when the way is open).
@@ -191,6 +192,7 @@ func _build_streams() -> void:
 			basis = basis * Basis(Vector3(0, 0, 1), rng.randf_range(-0.9, 0.9))
 			ribbon.transform = Transform3D(basis, (from + to) * 0.5 + basis * off)
 			node.add_child(ribbon)
+		FlightArt.dress_stream(node, s)  # art: air ribbons and motes (scripts/art/flight_art.gd)
 
 
 ## The push of the wind streams at `pos` (m/s).
@@ -321,6 +323,7 @@ func _make_crate(id: int) -> Node3D:
 	tag.position = Vector3(0, 6.0, 0)
 	tag.visibility_range_end = 220.0
 	crate.add_child(tag)
+	FlightArt.swap(crate, "salvage_crate")  # art: model from assets/flight when it exists
 	return crate
 
 

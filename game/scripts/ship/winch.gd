@@ -56,6 +56,7 @@ func _ready() -> void:
 	crank.material_override = brass
 	crank.position = Vector3(-0.65, 1.1, 0.0)
 	model.add_child(crank)
+	FlightArt.swap(model, "winch")  # art: model from assets/flight when it exists
 	var label := Label3D.new()
 	label.text = "Salvage winch"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

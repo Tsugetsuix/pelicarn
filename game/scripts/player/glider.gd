@@ -329,6 +329,7 @@ func _build_umbrella() -> Node3D:
 	knob.material_override = brass
 	knob.position = Vector3(0, 0.32, 0)
 	canopy.add_child(knob)
+	FlightArt.swap(root, "umbrella")  # art: model from assets/flight when it exists
 	return root
 
 
