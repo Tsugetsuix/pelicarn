@@ -191,8 +191,9 @@ def cabin(kind):
     open towards the bow). Local Blender: X +-3.5, Y +-3.5 (bow at +Y), Z 0..4.
     Inside faces: x +-3.2, back wall y -2.9, ceiling 3.7."""
     r = pivot("Workshop" if kind == "workshop" else "Galley")
-    wall = M("wood") if kind == "workshop" else M("cream")
-    trim = M("teal") if kind == "workshop" else M("red")
+    # concept A (2026-12-13): both cabins teal with cream trim under dark teal roofs
+    wall = M("cabinteal")
+    trim = M("framecream")
     # walls: left, right, back (collision walls are 0.3 thick; back 0.6)
     for sx in (-1, 1):
         lo, hi = (3.2, 3.52) if sx > 0 else (-3.52, -3.2)
@@ -204,15 +205,15 @@ def cabin(kind):
             y = -3.3
             k = 0
             while y < 3.3:
-                cube("Board", M(("wood2", "wood3")[k % 2]), (sx * 3.52 - 0.02 if sx > 0 else -3.56, y, 0.05),
+                cube("Board", M(("cabinteal", "cabinteal2")[k % 2]), (sx * 3.52 - 0.02 if sx > 0 else -3.56, y, 0.05),
                      (3.56 if sx > 0 else -3.5, y + 0.42, 3.65), r, bevel=0)
                 y += 0.48
                 k += 1
     else:
         for sx in (-1, 1):
             for y in (-3.4, -1.2, 1.2, 3.38):
-                cube("Timber", M("wooddark"), (sx * 3.5 - 0.06 if sx > 0 else -3.58, y - 0.1, 0), (3.58 if sx > 0 else -3.44, y + 0.1, 3.72), r, bevel=0.02)
-            cube("TimberMid", M("wooddark"), (3.44 if sx > 0 else -3.58, -3.4, 1.7), (3.58 if sx > 0 else -3.44, 3.4, 1.86), r, bevel=0.02)
+                cube("Timber", M("framecream"), (sx * 3.5 - 0.06 if sx > 0 else -3.58, y - 0.1, 0), (3.58 if sx > 0 else -3.44, y + 0.1, 3.72), r, bevel=0.02)
+            cube("TimberMid", M("framecream"), (3.44 if sx > 0 else -3.58, -3.4, 1.7), (3.58 if sx > 0 else -3.44, 3.4, 1.86), r, bevel=0.02)
     # front frame: corner posts within the side walls, lintel above the opening (y > 3.7 local z)
     for sx in (-1, 1):
         lo, hi = (3.18, 3.6) if sx > 0 else (-3.6, -3.18)
@@ -235,8 +236,8 @@ def cabin(kind):
             a = math.pi * k / N
             row.append(Vector((math.cos(a) * 3.95, y, 3.95 + math.sin(a) * 1.25)))
         rings.append(row)
-    roof_m = M("copper") if kind == "workshop" else M("red")
-    roof_m2 = M("brass") if kind == "workshop" else M("cream")
+    roof_m = M("roofteal")
+    roof_m2 = M("brass") if kind == "workshop" else M("roofteal2")
     o = loft("Roof", rings, [roof_m, roof_m2], lambda i, j: (j // 2) % 2 if kind == "galley" else (1 if j % 4 == 0 else 0),
              r, closed=False)
     solidify(o, 0.16)
@@ -245,10 +246,15 @@ def cabin(kind):
         pts = [Vector((math.cos(math.pi * k / N) * 3.6, y, 3.95 + math.sin(math.pi * k / N) * 1.05)) for k in range(N + 1)]
         solidify(mesh_obj("Gable", pts, [tuple(range(N + 1))], [wall], None, r, smooth=False), 0.12)
     cube("Eave", trim, (-3.75, -3.75, 3.72), (3.75, 3.75, 4.0), r, bevel=0.06)
-    # round windows on the sides
+    # square lit windows with cream frames on the sides (concept A)
     for sx in (-1, 1):
-        ring("Win", M("brass"), (sx * 3.58, 0.0, 2.2), 0.55, 0.1, "X", r, seg=18, mseg=6)
-        disc("WinGlass", M("glass"), (sx * 3.53, 0.0, 2.2), 0.52, 0.08, "X", r, verts=16)
+        for y in (-1.6, 0.0, 1.6):
+            x0, x1 = (3.5, 3.64) if sx > 0 else (-3.64, -3.5)
+            cube("WinFrame", M("framecream"), (x0, y - 0.48, 1.55), (x1, y + 0.48, 2.75), r, bevel=0.03)
+            gx0, gx1 = (3.58, 3.66) if sx > 0 else (-3.66, -3.58)
+            cube("WinGlass", M("winglow"), (gx0, y - 0.36, 1.67), (gx1, y + 0.36, 2.63), r, bevel=0.0)
+            cube("WinBar", M("framecream"), (gx0 - 0.01 * sx, y - 0.03, 1.67), (gx1 + 0.01 * sx, y + 0.03, 2.63), r, bevel=0.0)
+            cube("WinSill", M("framecream"), (x0 - 0.06 if sx < 0 else x0, y - 0.55, 1.47), (x1 + 0.06 if sx > 0 else x1, y + 0.55, 1.57), r, bevel=0.02)
     if kind == "workshop":
         # gear emblem on the gable and a copper pipe
         disc("Emblem", M("brass"), (0, 3.85, 4.5), 0.5, 0.1, "Y", r, verts=12)
@@ -269,7 +275,7 @@ def cabin(kind):
             y = 3.64 + 0.85 * k
             z = 2.95 - 0.4 * k
             rings.append([Vector((x, y, z)) for x in [-3.4 + 6.8 * i / 10 for i in range(11)]])
-        o = loft("Awning", rings, [M("red"), M("cream")], lambda i, j: j % 2, r, closed=False)
+        o = loft("Awning", rings, [M("cabinteal"), M("framecream")], lambda i, j: j % 2, r, closed=False)
         solidify(o, 0.05)
         # shelves with jars on the back wall (high)
         cube("Shelf", M("wooddark"), (-2.8, -2.9, 2.4), (0.6, -2.62, 2.48), r, bevel=0.02)

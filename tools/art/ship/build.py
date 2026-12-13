@@ -14,6 +14,7 @@ import ship  # noqa: E402
 import props  # noqa: E402
 import aft  # noqa: E402
 import rooms  # noqa: E402
+import greenhouse  # noqa: E402
 
 OUT = os.environ.get("SHIP_OUT") or os.path.join(HERE, "..", "..", "..", "game", "assets", "ship")
 
@@ -21,6 +22,7 @@ PARTS = {"pelicarn": ship.build}
 PARTS.update(props.PARTS)
 PARTS.update(aft.PARTS)
 PARTS["head_room"] = rooms.head_room
+PARTS.update(greenhouse.PARTS)
 
 
 def main(names):
