@@ -8,6 +8,10 @@ const VERSION := "Early access build 0.6"
 const SKY_SHADER := preload("res://shaders/stylized_sky.gdshader")
 const WATER_SHADER := preload("res://shaders/stylized_water.gdshader")
 const SHIP_MODEL := "res://assets/ship/pelicarn.glb"
+## Painted logo (wordmark + ship emblem + tagline ribbon), made by tools/art/concept/logo.py.
+## When it is missing the old text logo is used.
+const LOGO_IMAGE := "res://assets/ui/title/pelicarn_logo.png"
+const LOGO_WIDTH := 560.0
 
 const SHIP_POS := Vector3(0, 26, 0)
 
@@ -17,7 +21,7 @@ var _t := 0.0
 var _ui: Control
 var _menu: VBoxContainer
 var _column: VBoxContainer
-var _logo: Label
+var _logo: Control
 var _continue: Button
 var _load: Button
 var _last_focus: Control
@@ -240,20 +244,35 @@ func _build_ui() -> void:
 	column.add_theme_constant_override("separation", 0)
 	_ui.add_child(column)
 
+	var logo_tex: Texture2D = load(LOGO_IMAGE) if ResourceLoader.exists(LOGO_IMAGE) else null
 	var logo_holder := Control.new()
 	logo_holder.custom_minimum_size = Vector2(640, 150)
 	column.add_child(logo_holder)
-	_logo = Label.new()
-	_logo.text = "PELICARN"
-	_logo.add_theme_font_override("font", _fredoka(700))
-	_logo.add_theme_font_size_override("font_size", 132)
-	_logo.add_theme_color_override("font_color", Color(1.0, 0.87, 0.52))
-	_logo.add_theme_color_override("font_outline_color", Color(0.24, 0.12, 0.04))
-	_logo.add_theme_constant_override("outline_size", 26)
-	_logo.add_theme_color_override("font_shadow_color", Color(0.08, 0.03, 0.0, 0.55))
-	_logo.add_theme_constant_override("shadow_offset_x", 0)
-	_logo.add_theme_constant_override("shadow_offset_y", 10)
-	_logo.add_theme_constant_override("shadow_outline_size", 26)
+	if logo_tex:
+		# The image carries the tagline ribbon, so the column starts higher and the label goes.
+		column.offset_top = 52
+		var logo_size := Vector2(LOGO_WIDTH, LOGO_WIDTH * logo_tex.get_height() / logo_tex.get_width())
+		logo_holder.custom_minimum_size = logo_size
+		var rect := TextureRect.new()
+		rect.texture = logo_tex
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		rect.size = logo_size
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_logo = rect
+	else:
+		var label := Label.new()
+		label.text = "PELICARN"
+		label.add_theme_font_override("font", _fredoka(700))
+		label.add_theme_font_size_override("font_size", 132)
+		label.add_theme_color_override("font_color", Color(1.0, 0.87, 0.52))
+		label.add_theme_color_override("font_outline_color", Color(0.24, 0.12, 0.04))
+		label.add_theme_constant_override("outline_size", 26)
+		label.add_theme_color_override("font_shadow_color", Color(0.08, 0.03, 0.0, 0.55))
+		label.add_theme_constant_override("shadow_offset_x", 0)
+		label.add_theme_constant_override("shadow_offset_y", 10)
+		label.add_theme_constant_override("shadow_outline_size", 26)
+		_logo = label
 	logo_holder.add_child(_logo)
 
 	var tagline := Label.new()
@@ -264,10 +283,11 @@ func _build_ui() -> void:
 	tagline.add_theme_color_override("font_outline_color", Color(0.24, 0.12, 0.04))
 	tagline.add_theme_constant_override("outline_size", 10)
 	tagline.position = Vector2(8, 0)
+	tagline.visible = logo_tex == null
 	column.add_child(tagline)
 
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 48)
+	gap.custom_minimum_size = Vector2(0, 48 if logo_tex == null else 26)
 	column.add_child(gap)
 
 	_menu = VBoxContainer.new()
