@@ -8,7 +8,9 @@ models light and easy to generate.
 Conventions (so every creature drops into the game the same way):
   - 1 Blender unit = 1 metre. Feet / belly rest on z = 0.
   - The creature faces +Y in Blender, which becomes -Z (Godot "forward").
-  - Animations: "idle", "walk", "sleep" (always), plus optional "fly", "swim".
+  - Animations: "idle", "walk", "sleep" (always), plus optional "fly", made
+    in creatures/<id>.py. clips.py then adds the behaviour clips the loose
+    creature AI uses: "hide" and "eat" (all), "hop", "swim" (some).
     Each is a seamless loop of LOOP frames at 24 fps.
 
 Run a creature script with:  python -I tools/creature_art/build.py <id> [...]
@@ -23,6 +25,7 @@ FPS = 24
 LOOP = 48  # frames per loop: 2 seconds
 
 _materials = {}
+_clips = []  # every Anim made since reset(), so clips.py can reuse their poses
 
 
 # --- Scene -------------------------------------------------------------------
@@ -30,6 +33,7 @@ _materials = {}
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _materials.clear()
+    _clips.clear()
     scene = bpy.context.scene
     scene.render.fps = FPS
     scene.frame_start = 0
@@ -169,6 +173,7 @@ class Anim:
     def __init__(self, name):
         self.name = name
         self.tracks = []  # (obj, kind, fn)
+        _clips.append(self)
 
     def rot(self, obj, fn):
         self.tracks.append((obj, "rotation_euler", fn))

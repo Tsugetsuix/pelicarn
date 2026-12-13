@@ -19,7 +19,7 @@ Last updated: 2026-12-12
 - **Platform.** Windows PC on Steam first. Solo developer working with AI.
 - **Tone.** Cozy. Creatures can die from neglect, with little or no effect on progression.
 - **Look.** Stylized 3D in the spirit of co-op "friendslop" games like RV There Yet?; references in `references/`.
-- **Players.** Online co-op for at least 4 players at launch (Romke, 2026-12-12), still fully playable alone. New systems are built for co-op from the start; see "Pelicarn road to sale.md".
+- **Players.** Online co-op for at least 4 players at launch (one host plus up to 3 friends, sharing the host's save), and fully playable alone (decided 2026-12-12; was "single player first, co-op-ready"). The networking foundation is in: see the "Co-op" section of `CLAUDE.md`. Plan to sale: "Pelicarn road to sale.md".
 - **Camera.** Third person by default, with a first-person toggle.
 - **Art direction.** Bright, chunky stylized 3D with warm steampunk materials. The ship is an airship with a pelican head as its front, the beak big enough to hold a room.
 - **Creatures.** Real animals for familiar species, invented creatures for rare and legendary ones.
@@ -30,6 +30,8 @@ Last updated: 2026-12-12
 - **Tools.** Godot 4.8 stable (in `godot/`), code on GitHub.
 - **Next milestone.** After the first playable: a second island and creature (chosen 2026-12-12); see "Pelicarn milestone 2.md".
 - **Depth (milestone 5, 2026-12-12).** Aft deck rooms (third enclosure, sick bay, map room), crew Ada and Juno, rescue tools by creature size (binoculars, carry crate, rescue cart, lure satchel), reputation titles, sea charts, and an ending when all 56 creatures are home and every sea is open. See "Pelicarn milestone 5.md".
+- **Guided first hour and HUD (2026-12-12).** The first rescue is taught by small hint cards on the right that tick off as you do things (never blocking, F1 skips, off with "show hints"), crew chatter lines instead of dialogue walls, an objective marker over the current target, a shorter goal line (hideable after the tutorial), and a morning summary card at 07:00 (new patients, who is nearly ready, an affordable upgrade, a rumour). Steps are data in `game/scripts/world/tutorial.gd`, so the new hands-on verbs can be added as steps later.
+- **UI overhaul (2026-12-13, replaces the hint cards above).** After Romke's playtest ("static", "too many text boxes and blinking popups"), two outside reviewers (Fable and Sonnet) critiqued the build and the new UI follows where they agreed: a nearly empty screen (small time dial only), an objective line that appears when the goal changes and fades, one hint line instead of tutorial cards, one message channel, notebook stamps for discoveries, prompts floating over the thing you look at, no floating name labels or sound words, subtitles for crew, a paper-and-brass field-kit look, a two-page notebook, a drawn sea chart and workshop cards; plus a context camera, catch moments, island titles and a sleep fade. Rules: "Pelicarn UI overhaul.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
 ## World map
@@ -89,7 +91,7 @@ Answers (2026-12-12):
 
 Answers:
 
-1. Single player, co-op-ready (chosen 2026-12-12).
+1. Single player, co-op-ready (chosen 2026-12-12). Later the same day Romke changed this: online co-op for at least 4 players at launch.
 2. Third person as the default (coziest). A first-person toggle is wanted if viable; it is, so plan both with third person first.
 3. Yes: bright, chunky stylized 3D with warm steampunk materials (brass, wood, sails). The pelican-head building was the spark for the whole idea: an airship like a pelican, or with a pelican head as its front.
 

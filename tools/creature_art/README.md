@@ -12,7 +12,12 @@ no skinning and every model stays small.
 
 Every model has the animations `idle`, `walk` and `sleep` (2-second loops),
 plus `fly` for birds and other fliers, and a node named `Bandage` the game
-hides once the creature has healed. Feet rest at height 0 and the creature
+hides once the creature has healed. `clips.py` then adds the behaviour clips
+the loose-creature AI (`creature_brain.gd`) plays: `hide` and `eat` for every
+creature, `hop` for hop / fly style species (hopper and night families) and
+`swim` for swim style species. Its family lists copy
+`game/scripts/data/creature_families.gd`; keep them in step (a new creature
+also needs an entry in `PLAN`, its body plan). Feet rest at height 0 and the creature
 faces -Z in Godot.
 
 ## Rebuild a model (cloud container or any PC with Python 3.13)
@@ -42,7 +47,9 @@ when it is ready for release, and `fly` (or `walk` for walkers) when released.
 
     godot --headless --path game --script res://tests/creature_models_check.gd
 
-loads every model and checks for `idle`, `walk`, `sleep` and `Bandage`.
+loads every model and checks for `idle`, `walk`, `sleep` and `Bandage`;
+`tests/creature_clips_check.gd` checks the behaviour clips per style, and
+`tests/creature_clips_sheet.gd` (with `xvfb-run -a`) draws a pose sheet of them.
 All 56 catalogue creatures have a model; only puffin and hedgehog are in the
 game so far (the others need a species entry and an injured_<id>.tscn scene,
 copying injured_puffin.tscn).

@@ -1,5 +1,7 @@
 """Build the Pelicarn airship art:  /opt/tools/venv/bin/python -I tools/art/ship/build.py [part ...]
-Parts: ship (main model with animation) and the small props (see props.py).
+Parts: ship (main model with animation), the small props (see props.py) and the
+aft deck rooms (aft_deck, sick_bay, map_room; see aft.py) and the head room's
+furnishing (head_room; see rooms.py, cosy.py).
 Writes game/assets/ship/<part>.glb."""
 import os
 import sys
@@ -10,11 +12,15 @@ import shipkit  # noqa: E402  (adds tools/creature_art to the path)
 import kit  # noqa: E402
 import ship  # noqa: E402
 import props  # noqa: E402
+import aft  # noqa: E402
+import rooms  # noqa: E402
 
 OUT = os.environ.get("SHIP_OUT") or os.path.join(HERE, "..", "..", "..", "game", "assets", "ship")
 
 PARTS = {"pelicarn": ship.build}
 PARTS.update(props.PARTS)
+PARTS.update(aft.PARTS)
+PARTS["head_room"] = rooms.head_room
 
 
 def main(names):

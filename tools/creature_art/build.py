@@ -8,6 +8,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import kit  # noqa: E402
+import clips  # noqa: E402
 
 OUT = os.environ.get("CREATURE_OUT") or os.path.join(HERE, "..", "..", "game", "assets", "creatures")
 
@@ -19,6 +20,7 @@ def main(ids):
         mod = importlib.import_module("creatures." + cid)
         kit.reset()
         mod.build()
+        clips.add(cid)  # hide, eat, hop, swim (see clips.py)
         d = os.path.join(OUT, cid)
         os.makedirs(d, exist_ok=True)
         kit.export(os.path.join(d, cid + ".glb"))

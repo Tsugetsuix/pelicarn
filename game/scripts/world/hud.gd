@@ -1,46 +1,107 @@
 extends CanvasLayer
-## On-screen UI: clock, supplies and reputation, interaction prompt,
-## location, messages, dialogue box, the archive screen (Tab), the world
-## map (at the helm) and the workshop (at Nell's workbench).
+## On-screen UI, rebuilt in the UI overhaul (2026-12-13, "Pelicarn UI
+## overhaul.md"): normal play shows only a small time dial. Everything else
+## appears when it matters and leaves by itself.
+## Pieces (all in scripts/ui/):
+##   hud_objective.gd  time dial, objective line, hint line, status chips
+##   hud_feed.gd       the one message channel: toasts, notebook stamps, subtitles
+##   hud_prompt.gd     key cap + verb floating over the thing you look at
+##   hud_tutorial.gd   tutorial steps and tips as hint lines, chatter as subtitles
+##   hud_marker.gd     objective marker (quiet: no metres, no bobbing)
+##   hud_moments.gd    island titles, sleep fade
+##   notebook_screen.gd, map_chart.gd  the notebook and the drawn map
+## Screens built here: dialogue (subtitle style), world map, workshop, care
+## picker, morning note. Shared look: scripts/ui/hud_style.gd.
 
-const MESSAGE_SECONDS := 6.0
-const MAX_MESSAGES := 4
+## Typewriter speed of the dialogue, in characters per second.
+const TYPE_SPEED := 55.0
+const MORNING_SECONDS := 9.0
 
 @onready var clock_label: Label = $Clock
 @onready var prompt_label: Label = $Prompt
 @onready var location_label: Label = $Location
 
-@onready var _full_controls: String = $Controls.text
-var _messages: VBoxContainer
-var _dialogue_panel: PanelContainer
+var objective: Control
+var feed: Control
+var prompt: Control
+var _moments: Control
+var _marker: Control
+var _tutorial_cards: Control
+
+var _dialogue_panel: Control
+var _dialogue_box: PanelContainer
 var _dialogue_speaker: Label
 var _dialogue_text: Label
+var _dialogue_next: HudIcon
 var _dialogue_lines: Array = []
-var _archive_panel: PanelContainer
-var _archive_text: RichTextLabel
-var _goal_label: Label
+var _typing: bool = false
+var dialogue_speaker_name := ""
+
+var _archive_panel: Control
 var _map_panel: PanelContainer
 var _map_list: VBoxContainer
+var _map_chart: MapChart
+var _map_side: VBoxContainer
 var _counters_label: Label
 var _workshop_panel: PanelContainer
 var _workshop_list: VBoxContainer
+var _workshop_purse: Label
 var _options_panel: PanelContainer
 var _options_list: VBoxContainer
 
+var _morning_panel: PanelContainer
+var _morning_list: VBoxContainer
+var _morning_title: Label
+var _morning_left: float = 0.0
+var _morning_tween: Tween
+var _headless := DisplayServer.get_name() == "headless"
+var _player: Node3D = null
+## Dims the world behind an open screen (notebook, map, workshop, picker).
+var _dim: ColorRect
+
 
 func _ready() -> void:
-	prompt_label.text = ""
+	for n in [clock_label, prompt_label, location_label, get_node_or_null("Controls")]:
+		if n:
+			n.visible = false
 	location_label.text = ""
-	_build_goal()
-	_build_messages()
+	_marker = preload("res://scripts/ui/hud_marker.gd").new()
+	_marker.name = "ObjectiveMarker"
+	add_child(_marker)
+	objective = preload("res://scripts/ui/hud_objective.gd").new()
+	objective.name = "Objective"
+	add_child(objective)
+	prompt = preload("res://scripts/ui/hud_prompt.gd").new()
+	prompt.name = "PromptFloat"
+	add_child(prompt)
+	feed = preload("res://scripts/ui/hud_feed.gd").new()
+	feed.name = "Feed"
+	add_child(feed)
+	_tutorial_cards = preload("res://scripts/ui/hud_tutorial.gd").new()
+	_tutorial_cards.name = "TutorialCards"
+	_tutorial_cards.objective = objective
+	_tutorial_cards.feed = feed
+	add_child(_tutorial_cards)
+	_moments = preload("res://scripts/ui/hud_moments.gd").new()
+	_moments.name = "Moments"
+	add_child(_moments)
+	_dim = ColorRect.new()
+	_dim.name = "ScreenDim"
+	_dim.color = Color(0.05, 0.03, 0.02, 0.32)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.visible = false
+	add_child(_dim)
+	_build_morning()
 	_build_dialogue()
 	_build_archive()
 	_build_map()
 	_build_counters()
 	_build_workshop()
+	_build_options()
+	add_child(preload("res://scripts/ui/world_quiet.gd").new())
 	Events.map_requested.connect(_open_map)
 	Events.workshop_requested.connect(_open_workshop)
-	_build_options()
 	Events.options_requested.connect(open_options)
 	Events.ending_reached.connect(_on_ending)
 	Progress.changed.connect(func() -> void:
@@ -48,34 +109,58 @@ func _ready() -> void:
 			_fill_workshop())
 	Events.message.connect(_on_message)
 	Events.dialogue_requested.connect(_on_dialogue)
-	# Follow the first player; a co-op version would follow the local player.
+	GameClock.hour_changed.connect(_on_hour_changed)
+	# Follow the player this machine controls (co-op: Net says which one).
 	await get_tree().process_frame
-	var player := get_tree().get_first_node_in_group("player")
-	if player:
-		player.prompt_changed.connect(func(t: String) -> void: prompt_label.text = t)
-	var ship := get_tree().get_first_node_in_group("ship")
-	if ship:
-		ship.player_boarded.connect(func(_p: Node3D) -> void: location_label.text = "Aboard Pelicarn")
-		ship.player_left.connect(func(_p: Node3D) -> void: location_label.text = "")
+	var net := get_node_or_null("/root/Net")
+	_follow_player(net.local_player() if net else get_tree().get_first_node_in_group("player"))
+	if net:
+		net.local_player_changed.connect(_follow_player)
 
 
-func _process(_delta: float) -> void:
-	clock_label.text = GameClock.describe() + ("  (night)" if GameClock.is_night() else "")
-	var show_world := not (_map_panel.visible or _archive_panel.visible or _workshop_panel.visible)
-	for widget in [clock_label, _counters_label, _goal_label, location_label, _messages, $Controls]:
+## Shows the prompt of this player (co-op: the local one changes on joining).
+func _follow_player(p: Node3D) -> void:
+	if _player and is_instance_valid(_player) and _player.prompt_changed.is_connected(_set_prompt):
+		_player.prompt_changed.disconnect(_set_prompt)
+	_player = p
+	prompt.player = p
+	_set_prompt("")
+	if p:
+		p.prompt_changed.connect(_set_prompt)
+
+
+func _set_prompt(text: String) -> void:
+	prompt_label.text = text
+	prompt.set_text(text)
+
+
+func _process(delta: float) -> void:
+	var show_world := not (_map_panel.visible or _archive_panel.visible or _workshop_panel.visible or _options_panel.visible)
+	for widget in [objective, feed, _tutorial_cards, _marker]:
 		widget.visible = show_world
-	prompt_label.visible = not Events.ui_open
-	_goal_label.text = "Goal: " + Goals.current(get_tree())
-	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Helped home: %d of %d%s" % [
+	_dim.visible = not show_world
+	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Discovered: %d of %d    Helped home: %d" % [
 		Progress.supplies, Progress.reputation, UpgradesDB.rank_for(Progress.reputation),
-		Progress.released_count(), SpeciesDB.all_ids().size(), "    Archive complete!" if Progress.completed else ""]
+		Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()]
+	feed.set("bottom_gap", 0.0)
+	_update_dialogue(delta)
+	_layout_morning()
+	if _morning_panel.visible and not _morning_panel.has_meta("sliding"):
+		_morning_panel.visible = show_world and not Events.ui_open
+	if _morning_left > 0.0 and not Events.ui_open:
+		_morning_left -= delta
+		if _morning_left <= 0.0:
+			_fade_out(_morning_panel, Vector2(24, 0))
 
 
 func _input(event: InputEvent) -> void:
 	if _dialogue_panel.visible:
 		if event.is_action_pressed("interact") or event.is_action_pressed("jump") \
 				or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
-			_next_line()
+			if _typing:
+				_finish_typing()
+			else:
+				_next_line()
 			get_viewport().set_input_as_handled()
 		return
 	if _map_panel.visible:
@@ -103,176 +188,318 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# --- Goal -------------------------------------------------------------------
-
-func _fit_goal() -> void:
-	var compact := get_viewport().get_visible_rect().size.x < 1220
-	$Controls.text = "WASD move   E interact   Tab archive   V camera   Shift sprint   Space jump   Esc mouse" if compact else _full_controls
-	_goal_label.add_theme_font_size_override("font_size", 18 if compact else 22)
-	var half_width := clampf(get_viewport().get_visible_rect().size.x * 0.5 - 290, 145, 420)
-	_goal_label.offset_left = -half_width
-	_goal_label.offset_right = half_width
+func _play_ui(sound: String) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_ui"):
+		audio.play_ui(sound)
 
 
-func _build_goal() -> void:
-	_goal_label = _make_label("", 22)
-	_goal_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
-	_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_goal_label.anchor_left = 0.5
-	_goal_label.anchor_right = 0.5
-	_fit_goal()
-	get_viewport().size_changed.connect(_fit_goal)
-	_goal_label.offset_top = 14
-	add_child(_goal_label)
+## The goal line's full text (also shown in the notebook).
+func goal_text() -> String:
+	return Goals.current(get_tree())
 
 
-# --- Messages ---------------------------------------------------------------
-
-func _build_messages() -> void:
-	_messages = VBoxContainer.new()
-	_messages.position = Vector2(20, 110)
-	_messages.custom_minimum_size = Vector2(700, 0)
-	add_child(_messages)
-
+# --- Messages: one channel (hud_feed.gd); moments take some over -----------------
 
 func _on_message(text: String) -> void:
-	var l := _make_label(text, 20)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(700, 0)
-	_messages.add_child(l)
-	while _messages.get_child_count() > MAX_MESSAGES:
-		_messages.get_child(0).free()
-	var tween := l.create_tween()
-	tween.tween_interval(MESSAGE_SECONDS)
-	tween.tween_property(l, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(l.queue_free)
+	if _moments.consumes(text):
+		return
+	feed.push(text)
 
 
-# --- Dialogue ---------------------------------------------------------------
+## Opens a screen: the world's own HUD steps aside, the screen grows in.
+func _open_screen(c: Control) -> void:
+	HudStyle.open_anim(c)
+	_play_ui("open")
+
+
+func _close_screen(c: Control) -> void:
+	if c.visible:
+		_play_ui("close")
+	c.visible = false
+	objective.reveal(4.0)
+
+
+# --- Morning note (the daily hook) ------------------------------------------------------
+
+func _build_morning() -> void:
+	_morning_panel = HudStyle.chip(8, 12)
+	_morning_panel.custom_minimum_size = Vector2(380, 0)
+	_morning_panel.visible = false
+	add_child(_morning_panel)
+	_morning_list = VBoxContainer.new()
+	_morning_list.add_theme_constant_override("separation", 6)
+	_morning_panel.add_child(_morning_list)
+	_morning_title = HudStyle.ink_label("", 20, true)
+	_morning_list.add_child(_morning_title)
+
+
+func _layout_morning() -> void:
+	if _morning_panel.has_meta("sliding"):
+		return
+	var vp := get_viewport().get_visible_rect().size
+	_morning_panel.size = _morning_panel.get_combined_minimum_size()
+	_morning_panel.position = Vector2(vp.x - _morning_panel.size.x - 24, 74)
+
+
+func _on_hour_changed(hour: int) -> void:
+	if hour != 7:
+		return
+	# Let the lookouts (creature spawners) do their 07:00 rounds first.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	show_morning_summary(1.8 if _moments.is_busy() else 0.0)
+
+
+## Shows this morning's note: at most three short lines (news first, a rumour
+## last). Slides in at the top right and leaves by itself.
+func show_morning_summary(delay := 0.0) -> void:
+	var lines: Array = MorningReport.lines(get_tree())
+	while _morning_list.get_child_count() > 1:
+		_morning_list.get_child(1).free()
+	_morning_title.text = "Morning, day %d" % GameClock.day
+	var shown: Array = lines.slice(0, 2)
+	if lines.size() > 2:
+		shown.append(lines[-1])
+	for line in shown:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var icon := HudIcon.make(line[0], 20)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		row.add_child(icon)
+		var l := HudStyle.ink_label(line[1], 16, false, HudStyle.INK if line[0] != "rumour" else Color("#5d4a7a"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(320, 0)
+		row.add_child(l)
+		_morning_list.add_child(row)
+	_morning_panel.reset_size()
+	_morning_left = MORNING_SECONDS + delay
+	_morning_panel.remove_meta("sliding")
+	_layout_morning()
+	_morning_panel.visible = true
+	_morning_panel.modulate.a = 0.0
+	_morning_panel.set_meta("sliding", true)
+	var x := _morning_panel.position.x
+	_morning_panel.position.x = x + 40
+	if _morning_tween and _morning_tween.is_valid():
+		_morning_tween.kill()
+	var tw := _morning_panel.create_tween().set_parallel()
+	_morning_tween = tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_morning_panel, "position:x", x, 0.45).set_delay(delay)
+	tw.tween_property(_morning_panel, "modulate:a", 1.0, 0.4).set_delay(delay)
+	tw.chain().tween_callback(func() -> void: _morning_panel.remove_meta("sliding"))
+	_play_ui("open")
+
+
+func morning_summary_visible() -> bool:
+	return _morning_panel.visible
+
+
+func _fade_out(p: Control, by: Vector2) -> void:
+	p.set_meta("sliding", true)
+	if _morning_tween and _morning_tween.is_valid():
+		_morning_tween.kill()
+	var tw := p.create_tween().set_parallel()
+	_morning_tween = tw
+	tw.tween_property(p, "position", p.position + by, 0.35)
+	tw.tween_property(p, "modulate:a", 0.0, 0.35)
+	tw.chain().tween_callback(func() -> void:
+		p.visible = false
+		p.remove_meta("sliding"))
+
+
+# --- Dialogue: subtitles at the bottom, the camera turns to the speaker -----------
 
 func _build_dialogue() -> void:
-	_dialogue_panel = _make_panel()
+	_dialogue_panel = Control.new()
+	_dialogue_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dialogue_panel.anchor_left = 0.5
 	_dialogue_panel.anchor_right = 0.5
 	_dialogue_panel.anchor_top = 1.0
 	_dialogue_panel.anchor_bottom = 1.0
-	_dialogue_panel.offset_left = -450
-	_dialogue_panel.offset_right = 450
-	_dialogue_panel.offset_top = -260
-	_dialogue_panel.offset_bottom = -70
+	_dialogue_panel.offset_left = -470
+	_dialogue_panel.offset_right = 470
+	_dialogue_panel.offset_top = -190
+	_dialogue_panel.offset_bottom = -36
+	_dialogue_box = PanelContainer.new()
+	_dialogue_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.04, 0.03, 0.62)
+	sb.set_corner_radius_all(14)
+	sb.shadow_color = Color(0.06, 0.04, 0.03, 0.35)
+	sb.shadow_size = 26
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 12
+	_dialogue_box.add_theme_stylebox_override("panel", sb)
+	_dialogue_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_panel.add_child(_dialogue_box)
 	var box := VBoxContainer.new()
-	_dialogue_panel.add_child(box)
-	_dialogue_speaker = _make_label("", 24)
-	_dialogue_speaker.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+	box.add_theme_constant_override("separation", 4)
+	_dialogue_box.add_child(box)
+	_dialogue_speaker = HudStyle.bare_label("", 17, true, HudStyle.GOLD)
 	box.add_child(_dialogue_speaker)
-	_dialogue_text = _make_label("", 22)
+	_dialogue_text = HudStyle.bare_label("", 23)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dialogue_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_dialogue_text.add_theme_constant_override("line_spacing", 5)
 	box.add_child(_dialogue_text)
-	var hint := _make_label("E to continue", 16)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(hint)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_theme_constant_override("separation", 8)
+	box.add_child(foot)
+	_dialogue_next = HudIcon.make("next", 18)
+	foot.add_child(_dialogue_next)
 	_dialogue_panel.visible = false
 	add_child(_dialogue_panel)
 
 
 func _on_dialogue(speaker: String, lines: Array) -> void:
 	_dialogue_lines = lines.duplicate()
-	_dialogue_speaker.text = speaker
+	dialogue_speaker_name = speaker
+	_dialogue_speaker.text = speaker.to_upper()
+	_dialogue_speaker.visible = speaker != ""
+	if not _dialogue_panel.visible:
+		HudStyle.open_anim(_dialogue_panel)
 	_dialogue_panel.visible = true
 	_archive_panel.visible = false
 	Events.ui_open = true
+	_play_ui("open")
 	_next_line()
 
 
 func _next_line() -> void:
 	if _dialogue_lines.is_empty():
 		_dialogue_panel.visible = false
+		_typing = false
 		Events.ui_open = false
+		dialogue_speaker_name = ""
 		return
 	_dialogue_text.text = str(_dialogue_lines.pop_front())
+	_dialogue_text.visible_characters = 0
+	_typing = not _headless
+	if not _typing:
+		_finish_typing()
+
+
+func _finish_typing() -> void:
+	_typing = false
+	_dialogue_text.visible_characters = -1
+
+
+func _update_dialogue(delta: float) -> void:
+	if not _dialogue_panel.visible:
+		return
+	if _typing:
+		_dialogue_text.visible_characters += maxi(1, int(TYPE_SPEED * delta + 0.5))
+		if _dialogue_text.visible_characters >= _dialogue_text.get_total_character_count():
+			_finish_typing()
+	_dialogue_next.visible = not _typing
+	_dialogue_next.position.y = sin(Time.get_ticks_msec() / 180.0) * 2.0
 
 
 func is_dialogue_open() -> bool:
 	return _dialogue_panel.visible
 
 
-# --- Archive screen ---------------------------------------------------------
+# --- Field notebook (Tab) ------------------------------------------------------------
 
 func _build_archive() -> void:
-	_archive_panel = _make_panel()
+	_archive_panel = preload("res://scripts/ui/notebook_screen.gd").new()
+	_archive_panel.name = "Notebook"
 	_archive_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_archive_panel.offset_left = 200
-	_archive_panel.offset_right = -200
-	_archive_panel.offset_top = 80
-	_archive_panel.offset_bottom = -80
-	_archive_text = RichTextLabel.new()
-	_archive_text.bbcode_enabled = true
-	_archive_text.add_theme_font_size_override("normal_font_size", 20)
-	_archive_text.add_theme_font_size_override("bold_font_size", 26)
-	_archive_panel.add_child(_archive_text)
+	_archive_panel.offset_left = 120
+	_archive_panel.offset_right = -120
+	_archive_panel.offset_top = 60
+	_archive_panel.offset_bottom = -60
 	_archive_panel.visible = false
 	add_child(_archive_panel)
 
 
 func _toggle_archive() -> void:
-	_archive_panel.visible = not _archive_panel.visible
-	Events.ui_open = _archive_panel.visible
 	if _archive_panel.visible:
-		_archive_text.text = _archive_bbcode()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	else:
+		_close_screen(_archive_panel)
+		Events.ui_open = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		_archive_panel.call("open")
+		_play_ui("open")
+		Events.ui_open = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _archive_bbcode() -> String:
-	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered, %d helped home" % [Archive.species_seen().size(), SpeciesDB.all_ids().size(), Progress.released_count()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n"
+	var t := "[b]Field notebook[/b]   %d of %d species discovered, %d helped home" % [Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n"
+	t += "[color=#ffd36b]Goal:[/color] %s\n" % Goals.current(get_tree())
 	t += "Seas: "
 	for sea_id in IslandsDB.SEA_ORDER:
 		var sea: Dictionary = UpgradesDB.SEAS[sea_id]
 		var mark := "charted" if sea_id in Progress.charted else ("open" if Progress.can_enter_sea(sea_id) else "locked")
-		t += "%s %d/%d (%s)   " % [sea.name, Progress.released_count(sea_id), Progress.species_in_sea(sea_id).size(), mark]
+		t += "%s %d/%d (%s)   " % [sea.name, Progress.discovered_count(sea_id), Progress.species_in_sea(sea_id).size(), mark]
 	var next := UpgradesDB.next_rank(Progress.reputation)
-	t += "\nHonours: [b]%s[/b]%s\n\n" % [UpgradesDB.rank_for(Progress.reputation), "" if next.is_empty() else "   (next: %s at reputation %d)" % [next[1], next[0]]]
-	var seen := Archive.species_seen()
-	if seen.is_empty():
-		return t + "No species registered yet. Bring a rescued creature to the archivist."
-	for id in seen:
+	t += "\nHonours: [b]%s[/b]%s\n" % [UpgradesDB.rank_for(Progress.reputation), "" if next.is_empty() else "   (next: %s at reputation %d)" % [next[1], next[0]]]
+	t += "[color=#bbbbbb]Get close to wild animals to discover them. Stay quiet and watch them eat, shelter, bathe and sleep to fill their pages.[/color]\n\n"
+	var found: Array = SpeciesDB.all_ids().filter(func(id): return Archive.is_discovered(id))
+	if found.is_empty():
+		return t + "No species discovered yet. Go ashore and look around."
+	for id in found:
 		var sp := SpeciesDB.get_species(id)
-		t += "[b]%s[/b]   [color=#bbbbbb](released: %d)[/color]\n%s\n\n" % [sp.name, Archive.data[id].rescues, sp.intro]
+		var where: Array = IslandsDB.islands_of(id).map(func(i): return _island_label(i))
+		t += "[b]%s[/b]   [color=#bbbbbb]%s · %d/%d needs known · helped home: %d[/color]\n%s\n" % [sp.name,
+			", ".join(where) if not where.is_empty() else "?", Archive.needs_known(id), SpeciesDB.need_ids(id).size(),
+			int(Archive.data[id].get("rescues", 0)), sp.get("intro", "")]
 		for need_id in SpeciesDB.need_ids(id):
 			var n := SpeciesDB.need(id, need_id)
 			if Archive.knows(id, need_id):
 				t += "[color=#9be37a]Known[/color]  %s: %s\n" % [n.label, n.archive]
 			elif Archive.has_note(id, need_id):
-				t += "[color=#f0c060]Field note[/color]  %s: %s [i](not tried yet)[/i]\n" % [n.label, n.clue]
+				t += "[color=#f0c060]Field note[/color]  %s: %s [i](not tried in care yet)[/i]\n" % [n.label, n.clue if str(n.clue) != "" else n.archive]
 			else:
 				t += "[color=#888888]Unknown[/color]  %s: ???\n" % n.label
 		t += "\n"
 	return t
 
 
-# --- World map --------------------------------------------------------------
+func _island_label(island_id: String) -> String:
+	var ship := get_tree().get_first_node_in_group("ship")
+	var a: Node = ship.find_anchor(island_id) if ship else null
+	return a.island_name if a else island_id.capitalize()
+
+
+# --- World map: a drawn chart --------------------------------------------------------
 
 func _build_map() -> void:
-	_map_panel = _make_panel()
-	_map_panel.anchor_left = 0.5
-	_map_panel.anchor_right = 0.5
-	_map_panel.anchor_top = 0.5
-	_map_panel.anchor_bottom = 0.5
-	_map_panel.offset_left = -380
-	_map_panel.offset_right = 380
-	_map_panel.offset_top = -230
-	_map_panel.offset_bottom = 230
+	_map_panel = HudStyle.page(20)
+	_map_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_panel.offset_left = 110
+	_map_panel.offset_right = -110
+	_map_panel.offset_top = 60
+	_map_panel.offset_bottom = -60
 	_map_list = VBoxContainer.new()
-	_map_list.add_theme_constant_override("separation", 12)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_map_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map_panel.add_child(scroll)
-	scroll.add_child(_map_list)
+	_map_list.add_theme_constant_override("separation", 10)
+	_map_panel.add_child(_map_list)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	_map_list.add_child(head)
+	head.add_child(HudStyle.ink_label("Chart of the Five Seas", 28, true))
+	var hint := HudStyle.ink_label("Pick an island to fly there.   Esc to close", 15, false, HudStyle.INK_MUTED)
+	hint.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(hint)
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 18)
+	_map_list.add_child(body)
+	_map_chart = MapChart.new()
+	_map_chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_chart.clip_contents = true
+	body.add_child(_map_chart)
+	_map_side = VBoxContainer.new()
+	_map_side.custom_minimum_size = Vector2(330, 0)
+	_map_side.add_theme_constant_override("separation", 8)
+	body.add_child(_map_side)
 	_map_panel.visible = false
 	add_child(_map_panel)
 
@@ -281,105 +508,149 @@ func _open_map() -> void:
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship == null or ship.traveling:
 		return
-	for child in _map_list.get_children():
-		child.queue_free()
-	_map_list.get_parent().scroll_vertical = 0
-	var title := _make_label("World map   ·   Scroll for more destinations", 23)
-	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
-	_map_list.add_child(title)
+	for child in _map_chart.get_children():
+		child.free()
 	var lookout := Progress.is_built("crows_nest")
-	var sorted: Array = ship.anchors()
-	sorted.sort_custom(func(x, y): return IslandsDB.SEA_ORDER.find(x.sea_id) < IslandsDB.SEA_ORDER.find(y.sea_id))
-	var last_sea := ""
-	for a in sorted:
-		if a.sea_id != last_sea:
-			last_sea = a.sea_id
-			var sea: Dictionary = UpgradesDB.SEAS.get(last_sea, {})
-			var header := _make_label(sea.get("name", last_sea), 22)
-			header.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0) if Progress.can_enter_sea(last_sea) else Color(0.6, 0.6, 0.6))
-			_map_list.add_child(header)
-		var spotted := "  [Injured creature spotted!]" if lookout and a.has_injured_creature() else ""
-		if a == ship.current_anchor:
-			_map_list.add_child(_make_label("%s  (you are here)%s" % [a.island_name, spotted], 20))
-			continue
-		var b := Button.new()
-		b.text = "Fly to %s%s" % [a.island_name, spotted]
-		b.add_theme_font_size_override("font_size", 22)
-		if not a.is_reachable():
+	var data: Array = []
+	var first_pick: Node = null
+	for a in ship.anchors():
+		var here: bool = a == ship.current_anchor
+		var spotted: bool = lookout and a.has_injured_creature()
+		var b := HudStyle.paper_button(("! " if spotted else "") + str(a.island_name), 15)
+		b.add_theme_stylebox_override("normal", _pin_style(here))
+		if here:
 			b.disabled = true
-			b.text = "%s  (locked)" % a.island_name
+			b.tooltip_text = "You are here"
+		elif not a.is_reachable():
+			b.disabled = true
 			b.tooltip_text = a.locked_reason()
+		var anchor: Node = a
+		b.mouse_entered.connect(func() -> void: _show_island(anchor))
+		b.focus_entered.connect(func() -> void: _show_island(anchor))
 		b.pressed.connect(func() -> void:
 			_close_map()
-			ship.travel_to(a))
-		_map_list.add_child(b)
-		if not a.is_reachable():
-			var r := _make_label(a.locked_reason(), 18)
-			r.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
-			_map_list.add_child(r)
-		elif a.description != "" or Progress.is_built("map_room"):
-			var text: String = a.description
-			if Progress.is_built("map_room"):
-				var ids: Array = IslandsDB.species_of_island(a.island_id)
-				var missing := ids.filter(func(id): return not Archive.is_registered(id)).size()
-				text += ("  Juno's chart: %d species here not yet in the archive." % missing) if missing > 0 else "  Juno's chart: every species here is in the archive."
-			var d := _make_label(text, 18)
-			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			d.modulate = Color(1, 1, 1, 0.8)
-			_map_list.add_child(d)
-	var hint := _make_label("Click an island to fly there. Esc to close.", 16)
-	hint.modulate = Color(1, 1, 1, 0.6)
-	_map_list.add_child(hint)
-	_map_panel.visible = true
+			ship.travel_to(anchor))
+		_map_chart.add_child(b)
+		var gp: Vector3 = a.global_position
+		data.append({"id": a.island_id, "name": a.island_name, "sea": a.sea_id, "world": Vector2(gp.x, gp.z),
+			"open": Progress.can_enter_sea(a.sea_id), "here": here, "button": b})
+		if first_pick == null and not here and a.is_reachable():
+			first_pick = a
+	var sp: Vector3 = ship.global_position
+	_map_chart.set_data(data, Vector2(sp.x, sp.z))
+	_show_island(first_pick if first_pick else ship.current_anchor)
+	_open_screen(_map_panel)
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await get_tree().process_frame
+	_map_chart.place_pins()
+
+
+func _pin_style(here: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(HudStyle.PAPER, 0.92) if not here else Color("#f7d99a")
+	sb.set_corner_radius_all(5)
+	sb.border_color = Color(HudStyle.INK, 0.4)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 3
+	return sb
+
+
+## The side column: what is known about the island under the mouse.
+func _show_island(a: Node) -> void:
+	for child in _map_side.get_children():
+		child.free()
+	if a == null:
+		return
+	_map_chart.hover_id = str(a.island_id)
+	var sea: Dictionary = UpgradesDB.SEAS.get(a.sea_id, {})
+	_map_side.add_child(HudStyle.ink_label(str(sea.get("name", a.sea_id)).to_upper(), 14, true, HudStyle.BRASS_INK))
+	var name := HudStyle.ink_label(str(a.island_name), 26, true)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.custom_minimum_size = Vector2(320, 0)
+	_map_side.add_child(name)
+	var ship := get_tree().get_first_node_in_group("ship")
+	var text := str(a.description)
+	if a == (ship.current_anchor if ship else null):
+		text = "You are here.  " + text
+	if not a.is_reachable():
+		text = a.locked_reason()
+	var d := HudStyle.ink_label(text, 16, false, HudStyle.SIGNAL if not a.is_reachable() else HudStyle.INK)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(320, 0)
+	_map_side.add_child(d)
+	var ids: Array = IslandsDB.pool_of(a.island_id)
+	var seen := ids.filter(func(id): return Archive.is_discovered(id)).size()
+	_map_side.add_child(HudStyle.ink_label("Notebook: %d of %d species found here" % [seen, ids.size()], 15, true, HudStyle.VERDIGRIS))
+	if Progress.is_built("map_room"):
+		var missing := IslandsDB.species_of_island(a.island_id).filter(func(id): return not Archive.is_registered(id)).size()
+		var j := HudStyle.ink_label(("Juno's chart: %d species here not yet in the archive." % missing) if missing > 0 else "Juno's chart: every species here is in the archive.", 15, false, HudStyle.INK_MUTED)
+		j.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		j.custom_minimum_size = Vector2(320, 0)
+		_map_side.add_child(j)
+	if Progress.is_built("crows_nest") and a.has_injured_creature():
+		_map_side.add_child(HudStyle.ink_label("The lookout saw a hurt animal here.", 15, true, HudStyle.SIGNAL))
 
 
 func _close_map() -> void:
-	_map_panel.visible = false
+	_close_screen(_map_panel)
 	Events.ui_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-# --- Supplies and reputation ------------------------------------------------
+# --- Workshop (Nell's workbench): cards ----------------------------------------------
 
 func _build_counters() -> void:
-	_counters_label = _make_label("", 20)
-	_counters_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
-	_counters_label.position = Vector2(20, 52)
+	# Kept for older code and tests that read it; the notebook shows these now.
+	_counters_label = HudStyle.ink_label("", 18)
+	_counters_label.visible = false
 	add_child(_counters_label)
 
 
-# --- Workshop (Nell's workbench) ---------------------------------------------
-
 func _build_workshop() -> void:
-	_workshop_panel = _make_panel()
+	_workshop_panel = HudStyle.page(22)
+	_workshop_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_workshop_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_workshop_panel.anchor_left = 0.1
-	_workshop_panel.anchor_right = 0.9
-	_workshop_panel.offset_top = 70
-	_workshop_panel.offset_bottom = -70
+	_workshop_panel.offset_left = 140
+	_workshop_panel.offset_right = -140
+	_workshop_panel.offset_top = 60
+	_workshop_panel.offset_bottom = -60
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	_workshop_panel.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	col.add_child(head)
+	head.add_child(HudStyle.ink_label("Nell's workshop", 28, true))
+	_workshop_purse = HudStyle.ink_label("", 17, true, HudStyle.BRASS_INK)
+	_workshop_purse.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(_workshop_purse)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_workshop_panel.add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
 	_workshop_list = VBoxContainer.new()
 	_workshop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_workshop_list.add_theme_constant_override("separation", 6)
+	_workshop_list.add_theme_constant_override("separation", 10)
 	scroll.add_child(_workshop_list)
+	col.add_child(HudStyle.ink_label("Supplies come from releases, crew jobs, salvage and gathering.   Esc to close", 14, false, HudStyle.INK_MUTED))
 	_workshop_panel.visible = false
 	add_child(_workshop_panel)
 
 
 func _open_workshop() -> void:
 	_fill_workshop()
-	_workshop_panel.visible = true
 	_archive_panel.visible = false
+	_open_screen(_workshop_panel)
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _close_workshop() -> void:
-	_workshop_panel.visible = false
+	_close_screen(_workshop_panel)
 	Events.ui_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -387,58 +658,87 @@ func _close_workshop() -> void:
 func _fill_workshop() -> void:
 	for child in _workshop_list.get_children():
 		child.queue_free()
-	var title := _make_label("Workshop", 26)
-	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
-	_workshop_list.add_child(title)
-	_workshop_list.add_child(_make_label("You have %d supplies and %d reputation." % [Progress.supplies, Progress.reputation], 18))
+	_workshop_purse.text = "%d supplies    ·    reputation %d" % [Progress.supplies, Progress.reputation]
+	var vp := get_viewport().get_visible_rect().size
+	var columns := 3 if vp.x >= 1400 else 2
 	var section := ""
+	var grid: GridContainer = null
 	for u in UpgradesDB.UPGRADES:
-		var this_section: String = "Rescue tools" if u.get("kind", "") == "tool" else "Ship"
+		var this_section: String = "Rescue tools" if u.get("kind", "") == "tool" else "The ship"
 		if this_section != section:
 			section = this_section
-			var header := _make_label(section, 22)
-			header.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
-			_workshop_list.add_child(header)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(300, 0)
-		b.add_theme_font_size_override("font_size", 20)
-		var why := Progress.why_not(u.id)
-		if why == "":
-			b.text = "Build %s (%d supplies)" % [u.name, u.supplies]
+			_workshop_list.add_child(HudStyle.ink_label(section.to_upper(), 15, true, HudStyle.BRASS_INK))
+			grid = GridContainer.new()
+			grid.columns = columns
+			grid.add_theme_constant_override("h_separation", 10)
+			grid.add_theme_constant_override("v_separation", 10)
+			_workshop_list.add_child(grid)
+		grid.add_child(_upgrade_card(u, (vp.x - 380) / columns - 16))
+
+
+func _upgrade_card(u: Dictionary, width: float) -> Control:
+	var why := Progress.why_not(u.id)
+	var built := why == "Built"
+	var ready := why == ""
+	var card := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.4) if ready else (Color(HudStyle.VERDIGRIS, 0.12) if built else Color(HudStyle.PAPER_DARK, 0.35))
+	sb.set_corner_radius_all(8)
+	sb.border_color = HudStyle.BRASS_INK if ready else Color(HudStyle.INK, 0.15)
+	sb.set_border_width_all(2 if ready else 1)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	card.add_theme_stylebox_override("panel", sb)
+	card.custom_minimum_size = Vector2(maxf(width, 260), 0)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	card.add_child(col)
+	var title := HudStyle.ink_label(str(u.name), 19, true, HudStyle.INK if not built else HudStyle.VERDIGRIS)
+	col.add_child(title)
+	var d := HudStyle.ink_label(str(u.text), 15, false, HudStyle.INK_MUTED)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(maxf(width, 260) - 30, 0)
+	d.max_lines_visible = 3
+	col.add_child(d)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	col.add_child(row)
+	var status := HudStyle.ink_label("Built" if built else ("%d supplies" % int(u.supplies) if ready else why), 15, true,
+		HudStyle.VERDIGRIS if built else (HudStyle.BRASS_INK if ready else HudStyle.SIGNAL))
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(120, 0)
+	row.add_child(status)
+	if not built:
+		var b := HudStyle.paper_button("Build %s" % u.name if ready else "Build", 15)
+		b.disabled = not ready
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+		if ready:
 			var id: String = u.id
-			b.pressed.connect(func() -> void: Progress.build(id))
-		else:
-			b.text = u.name
-			b.disabled = true
+			b.text = "Build %s" % u.name
+			b.pressed.connect(func() -> void:
+				_play_ui("purchase")
+				Progress.build(id))
+			b.set_meta("upgrade", id)
+			b.tooltip_text = "Build %s (%d supplies)" % [u.name, u.supplies]
 		row.add_child(b)
-		var status := _make_label(why if why != "" else "Ready to build", 18)
-		status.add_theme_color_override("font_color",
-			Color(0.6, 0.9, 0.5) if why == "" or why == "Built" else Color(1.0, 0.75, 0.5))
-		row.add_child(status)
-		_workshop_list.add_child(row)
-		var d := _make_label(u.text, 16)
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		d.modulate = Color(1, 1, 1, 0.75)
-		_workshop_list.add_child(d)
-	var hint := _make_label("Earn supplies from releases, crew jobs and daily gathering. Esc to close.", 16)
-	hint.modulate = Color(1, 1, 1, 0.6)
-	_workshop_list.add_child(hint)
+	return card
 
 
-# --- Care option picker (food crate, nook, basin, lamp) ----------------------
+# --- Care option picker (pantry crate, pump, nook store, pen record) ------------
 
 const OPTION_TITLES := {"food": "Food crate: what goes in the bowl?", "nook": "Nook: where does it rest?",
 	"basin": "Basin: what goes in it?", "lamp": "Lamp: when is the space dim?"}
 
 
 func _build_options() -> void:
-	_options_panel = _make_panel()
+	_options_panel = HudStyle.page(22)
+	_options_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_options_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_options_panel.offset_left = 330
-	_options_panel.offset_right = -330
+	_options_panel.anchor_left = 0.5
+	_options_panel.anchor_right = 0.5
 	_options_panel.offset_top = 90
 	_options_panel.offset_bottom = -90
 	var scroll := ScrollContainer.new()
@@ -446,58 +746,99 @@ func _build_options() -> void:
 	_options_panel.add_child(scroll)
 	_options_list = VBoxContainer.new()
 	_options_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_options_list.add_theme_constant_override("separation", 10)
 	scroll.add_child(_options_list)
 	_options_panel.visible = false
 	add_child(_options_panel)
 
 
 func open_options(enclosure: Node, setting: String) -> void:
+	# Fit the window: two columns of options when there's room, else one.
+	var vp := get_viewport().get_visible_rect().size
+	var width := minf(820.0, vp.x - 120.0)
+	_options_panel.offset_left = -width * 0.5
+	_options_panel.offset_right = width * 0.5
+	_options_panel.anchor_top = 0.0
+	_options_panel.anchor_bottom = 1.0
+	_options_panel.offset_top = 70 if vp.y < 800 else 110
+	_options_panel.offset_bottom = -_options_panel.offset_top
+	var columns := 3 if width >= 780 else (2 if width >= 520 else 1)
+	var button_width := (width - 60 - 10 * (columns - 1)) / columns - 4
 	for child in _options_list.get_children():
 		child.queue_free()
-	var title := _make_label(OPTION_TITLES.get(setting, setting), 24)
-	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
-	_options_list.add_child(title)
-	var patient: Node = enclosure.patient()
-	if patient:
-		var need_id := SpeciesDB.need_for_setting(patient.species_id, setting)
-		var hint := "Not sure? Press Tab to read the archive and your field notes."
-		if need_id != "" and Archive.knows(patient.species_id, need_id):
-			hint = "The archive says: " + SpeciesDB.need(patient.species_id, need_id).archive
-		elif need_id != "" and Archive.has_note(patient.species_id, need_id):
-			hint = "Your field note: " + SpeciesDB.need(patient.species_id, need_id).clue
-		var h := _make_label(hint, 17)
+	# Hands-on care: the node says what to list (pantry crate, pump, nook store,
+	# or a pen's read-only record "view:<setting>"); see picker_spec().
+	var spec: Dictionary = {}
+	if enclosure.has_method("picker_spec"):
+		spec = enclosure.picker_spec(setting)
+	else:
+		spec = {"title": OPTION_TITLES.get(setting, setting), "options": enclosure.OPTIONS[setting],
+			"labels": enclosure.LABELS, "current": enclosure.settings.get(setting, ""), "hint": "",
+			"read_only": false, "footer": "Click an option. Esc to close."}
+	var read_only: bool = spec.get("read_only", false)
+	var labels: Dictionary = spec.get("labels", {})
+	_options_list.add_child(HudStyle.ink_label(str(spec.get("title", setting)), 24, true))
+	var hint_text := str(spec.get("hint", ""))
+	if hint_text != "":
+		var h := HudStyle.ink_label(hint_text, 16, false, HudStyle.INK_MUTED)
 		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		h.custom_minimum_size = Vector2(800, 0)
-		h.modulate = Color(1, 1, 1, 0.8)
+		h.custom_minimum_size = Vector2(width - 70, 0)
 		_options_list.add_child(h)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = columns
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 8)
 	_options_list.add_child(grid)
-	for value in enclosure.OPTIONS[setting]:
-		var b := Button.new()
-		b.text = enclosure.LABELS[value]
-		b.custom_minimum_size = Vector2(390, 0)
-		b.add_theme_font_size_override("font_size", 19)
-		if enclosure.settings[setting] == value:
-			b.text = "> " + b.text + " (now)"
+	var current := str(spec.get("current", ""))
+	var first: Button = null
+	for value in spec.get("options", []):
 		var v: String = value
+		if read_only:
+			# The pen's record: a plain list, the current setting marked.
+			var l := HudStyle.ink_label(("•  " if v == current else "    ") + str(labels.get(v, v)), 17, v == current,
+				HudStyle.BRASS_INK if v == current else Color(HudStyle.INK_MUTED, 0.75))
+			l.custom_minimum_size = Vector2(button_width, 0)
+			grid.add_child(l)
+			continue
+		var b := HudStyle.paper_button(str(labels.get(v, v)), 16)
+		b.custom_minimum_size = Vector2(button_width, 0)
+		if current != "" and current == v:
+			b.text = "• " + b.text
 		b.pressed.connect(func() -> void:
-			enclosure.set_option(setting, v)
+			_play_ui("confirm")
+			if enclosure.has_method("picker_choose"):
+				enclosure.picker_choose(setting, v)
+			else:
+				enclosure.set_option(setting, v)
 			close_options())
 		grid.add_child(b)
-	var close := _make_label("Click an option. Esc to close.", 16)
-	close.modulate = Color(1, 1, 1, 0.6)
+		if first == null:
+			first = b
+	var close := HudStyle.ink_label(str(spec.get("footer", "Click an option. Esc to close.")), 14, false, HudStyle.INK_MUTED)
+	close.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	close.custom_minimum_size = Vector2(width - 70, 0)
 	_options_list.add_child(close)
-	_options_panel.visible = true
 	_archive_panel.visible = false
+	_open_screen(_options_panel)
+	_fit_options.call_deferred()
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Shrinks the picker page to its content (centred), up to the window.
+func _fit_options() -> void:
+	await get_tree().process_frame
+	var vp := get_viewport().get_visible_rect().size
+	var h := minf(_options_list.get_combined_minimum_size().y + 56.0, vp.y - 140.0)
+	_options_panel.anchor_top = 0.5
+	_options_panel.anchor_bottom = 0.5
+	_options_panel.offset_top = -h * 0.5
+	_options_panel.offset_bottom = h * 0.5
+	_options_panel.pivot_offset = _options_panel.size * 0.5
+
+
 func close_options() -> void:
-	_options_panel.visible = false
+	_close_screen(_options_panel)
 	Events.ui_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -515,24 +856,4 @@ func _on_ending() -> void:
 	])
 
 
-# --- Helpers ----------------------------------------------------------------
 
-func _make_label(text: String, size: int) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 5)
-	return l
-
-
-func _make_panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.08, 0.05, 0.96)
-	sb.border_color = Color(0.85, 0.65, 0.25)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(18)
-	p.add_theme_stylebox_override("panel", sb)
-	return p

@@ -1,0 +1,388 @@
+extends Node
+## Island wildlife and the field notebook (autoload "Wildlife").
+##
+## Every island is a set of zones (IslandsDB.ZONES), each home to groups of
+## healthy wild animals: a few of each common species, fewer of the rare
+## ones, and on some days a legendary one. They live their daily routine with
+## the shared creature brain (wander, forage, nest, bathe, sleep at bedtime)
+## and react to players and treats. Hurt animals (patients, spawned by the
+## islands' own spawners) turn up among them, and you have to spot them.
+##
+## Watching (host, for every player):
+##   - Seeing an animal close up for a moment discovers its species in the
+##     archive (Archive.discover). Discovering every species completes the game.
+##   - Staying close while it forages, nests, bathes or sleeps at its bedtime
+##     writes a field note about that need (Archive.add_note), the same as
+##     finding a habitat clue.
+##   - Seeing a hurt animal marks it "spotted": only then does the goal line
+##     name it and the objective marker point at it.
+##
+## Populations exist only near players: they appear when someone comes within
+## SPAWN_RANGE of an island and go away when everyone is past DESPAWN_RANGE.
+## They are not saved; each day rolls which rare and legendary animals are out.
+##
+## Co-op: only the host spawns and watches. Clients get the list through the
+## Net section "wildlife" and the animals' movement with the other loose
+## creatures (Net._creature_motion).
+
+signal discovered(species_id: String)
+signal noted(species_id: String, need_id: String)
+
+## How many animals per group, by rarity, and the chance a group is out today.
+const COUNT := {"common": 4, "uncommon": 3, "rare": 2, "legendary": 1}
+const PRESENT := {"common": 1.0, "uncommon": 1.0, "rare": 0.7, "legendary": 0.4}
+## Big animals come in smaller groups.
+const SIZE_CAP := {"small": 6, "medium": 4, "large": 2, "huge": 1}
+const SPAWN_RANGE := 190.0
+const DESPAWN_RANGE := 300.0
+## Islands' centres are this far from their anchor (towards -z).
+const ANCHOR_OFFSET := Vector3(0, 0, 80)
+## Discovering: within this many metres, in plain view, for SIGHT_TIME seconds.
+const SIGHT_RANGE := 18.0
+const SIGHT_TIME := 1.0
+## Writing a field note: this close while it shows a need, for WATCH_TIME s.
+const WATCH_RANGE := 11.0
+const WATCH_TIME := 3.0
+## Binoculars (a tool upgrade) let you see and watch from further away.
+const BINOCULAR_MULT := 1.8
+
+## False stops populations (tests that need an island to themselves).
+var enabled: bool = true:
+	set(v):
+		enabled = v
+		if not v:
+			for id in _pops.keys():
+				clear_population(id)
+## island id -> Array of the animals spawned there (host).
+var _pops: Dictionary = {}
+var _pop_tick: float = 0.0
+var _watch_tick: float = 0.0
+## instance id -> seconds seen; "iid:setting" -> seconds watched.
+var _seen_t: Dictionary = {}
+var _watch_t: Dictionary = {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	var net := get_node_or_null("/root/Net")
+	if net:
+		net.register_section("wildlife", _net_get, _net_set)
+
+
+func _world() -> Node:
+	var scene := get_tree().current_scene
+	return scene if scene and scene.is_in_group("world") else null
+
+
+func _process(delta: float) -> void:
+	var world := _world()
+	if world == null:
+		_pops.clear()
+		return
+	if not multiplayer.is_server():
+		return
+	_pop_tick -= delta
+	if _pop_tick <= 0.0 and enabled:
+		_pop_tick = 0.5
+		_update_populations(world)
+	_watch_tick -= delta
+	if _watch_tick <= 0.0:
+		_watch_tick = 0.25
+		_watch(0.25)
+
+
+# --- Populations (host) -------------------------------------------------------------
+
+## Each island's centre (from its anchor) by island id.
+func island_centres() -> Dictionary:
+	var out := {}
+	for a in get_tree().get_nodes_in_group("anchor"):
+		var anchor := a as Node3D
+		if anchor and IslandsDB.ZONES.has(str(anchor.get("island_id"))):
+			out[str(anchor.get("island_id"))] = anchor.global_position - ANCHOR_OFFSET
+	return out
+
+
+func _update_populations(world: Node) -> void:
+	var players := get_tree().get_nodes_in_group("player")
+	var centres := island_centres()
+	for island_id in centres:
+		var centre: Vector3 = centres[island_id]
+		var near := INF
+		for pl in players:
+			near = minf(near, (pl as Node3D).global_position.distance_to(centre))
+		var have := _pops.has(island_id)
+		if not have and near < SPAWN_RANGE:
+			_pops[island_id] = spawn_population(world, island_id, centre, _island_node(island_id))
+		elif have and near > DESPAWN_RANGE:
+			clear_population(island_id)
+	for island_id in _pops.keys():
+		_pops[island_id] = (_pops[island_id] as Array).filter(func(c): return is_instance_valid(c))
+
+
+## The island node that owns an anchor (generated islands make their own
+## anchor; hand-made ones keep theirs under "Anchors"), or null.
+func _island_node(island_id: String) -> Node:
+	for a in get_tree().get_nodes_in_group("anchor"):
+		if str(a.get("island_id")) == island_id and a.get_parent() and str(a.get_parent().get("island_id")) == island_id:
+			return a.get_parent()
+	return null
+
+
+## Spawns the island's animals now. Returns them. On islands with generated
+## terrain, groups live in their zone's named area (IslandTerrain areas).
+func spawn_population(world: Node, island_id: String, centre: Vector3, island: Node = null) -> Array:
+	var out: Array = []
+	var day: int = GameClock.day
+	var terrain: Node = IslandTerrain.terrain_of(island) if island else null
+	var areas: Dictionary = terrain.get_areas() if terrain else {}
+	for zone in IslandsDB.ZONES.get(island_id, []):
+		for species_id in zone.species:
+			var sp := SpeciesDB.get_species(species_id)
+			var scene_path := str(sp.get("scene", ""))
+			if scene_path == "" or not ResourceLoader.exists(scene_path):
+				continue
+			var rarity := str(sp.get("rarity", "common"))
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash("%s/%s/%d" % [island_id, species_id, day])
+			if rng.randf() > float(PRESENT.get(rarity, 1.0)):
+				continue
+			var count: int = mini(int(COUNT.get(rarity, 2)), int(SIZE_CAP.get(str(sp.get("size", "small")), 4)))
+			# The group's home: somewhere in its zone, the same all day.
+			var at: Vector2 = zone.at
+			var r := float(zone.r)
+			var home := centre + Vector3(at.x + rng.randf_range(-r, r) * 0.5, 0.0, at.y + rng.randf_range(-r, r) * 0.5)
+			var swims: bool = CreatureFamilies.params(species_id).get("style", "") == "swim"
+			var area := str(zone.get("area", ""))
+			if areas.has(area):
+				var home_l: Vector3 = terrain.random_point(area, rng)
+				var spread := RandomNumberGenerator.new()
+				spread.randomize()
+				for i in count:
+					var spot: Vector3 = terrain.to_global(home_l)
+					# Members gather near the group's home, inside the area.
+					for k in 6:
+						var p: Vector3 = terrain.random_point(area, spread)
+						if p.distance_to(home_l) < 7.0 + i * 1.5:
+							spot = terrain.to_global(p)
+							break
+					var c2 := _make(world, species_id, scene_path, spot, island_id)
+					c2.found_position = terrain.to_global(home_l)
+					out.append(c2)
+				continue
+			for i in count:
+				var spot: Variant = ground_near(home, 4.0 + i, centre.y, swims)
+				if spot == null:
+					continue
+				var c := _make(world, species_id, scene_path, spot, island_id)
+				c.found_position = ground_or(home, spot, centre.y, swims)
+				out.append(c)
+	return out
+
+
+func _make(world: Node, species_id: String, scene_path: String, spot: Vector3, island_id: String) -> Node3D:
+	var c: Node3D = (load(scene_path) as PackedScene).instantiate()
+	c.set("wild_healthy", true)
+	c.set_meta("wild_island", island_id)
+	c.name = "Wild_%s" % species_id
+	world.add_child(c, true)
+	c.global_position = spot
+	c.rotation.y = randf() * TAU
+	return c
+
+
+func clear_population(island_id: String) -> void:
+	for c in _pops.get(island_id, []):
+		if is_instance_valid(c):
+			c.remove_from_group("wildlife")
+			c.queue_free()
+	_pops.erase(island_id)
+
+
+## All healthy wild animals around now (host and clients).
+func animals() -> Array:
+	return get_tree().get_nodes_in_group("wildlife")
+
+
+## Ground to stand on within `radius` of `around` (a few tries), or null.
+func ground_near(around: Vector3, radius: float, base_y: float, swims: bool) -> Variant:
+	for i in 10:
+		var ang := randf() * TAU
+		var d := radius * sqrt(randf())
+		var pt := around + Vector3(sin(ang) * d, 0.0, cos(ang) * d)
+		var g: Variant = ground_at(pt, base_y, swims)
+		if g != null:
+			return g
+	return null
+
+
+func ground_or(pt: Vector3, fallback: Vector3, base_y: float, swims: bool) -> Vector3:
+	var g: Variant = ground_at(pt, base_y, swims)
+	return g if g != null else fallback
+
+
+## The ground under a point (searching from well above the island), or null
+## for open sea, cliffs too steep to stand on and (unless it swims) water.
+func ground_at(pt: Vector3, base_y: float, swims: bool) -> Variant:
+	var world := _world()
+	if world == null or not (world is Node3D):
+		return null
+	var space := (world as Node3D).get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(Vector3(pt.x, base_y + 60.0, pt.z), Vector3(pt.x, base_y - 8.0, pt.z))
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return null
+	var col: Object = hit.collider
+	if col is Node and ((col as Node).is_in_group("player") or (col as Node).is_in_group("creature") \
+			or (col as Node).is_in_group("wildlife") or (col as Node).is_in_group("ship")):
+		return null
+	var p: Vector3 = hit.position
+	if (hit.normal as Vector3).y < 0.6:
+		return null
+	if p.y < base_y + 0.1 and not swims:
+		return null
+	return p
+
+
+# --- Watching (host) ------------------------------------------------------------------
+
+func _watch(dt: float) -> void:
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var far := BINOCULAR_MULT if Progress.is_built("binoculars") else 1.0
+	var seen_now := {}
+	var watched_now := {}
+	var subjects: Array = animals() + get_tree().get_nodes_in_group("creature")
+	for c in subjects:
+		var animal := c as Node3D
+		if animal == null or not animal.is_inside_tree() or not animal.has_method("is_loose") or not animal.is_loose():
+			continue
+		var sid := str(animal.get("species_id"))
+		var brain: Node = animal.get("brain")
+		var setting: String = brain.call("showing_need") if brain and brain.has_method("showing_need") else ""
+		for pl in players:
+			var player := pl as Node3D
+			var d := player.global_position.distance_to(animal.global_position)
+			if d > SIGHT_RANGE * far or not _in_view(player, animal):
+				continue
+			var iid := animal.get_instance_id()
+			seen_now[iid] = true
+			_seen_t[iid] = float(_seen_t.get(iid, 0.0)) + dt
+			if float(_seen_t[iid]) >= SIGHT_TIME:
+				_on_seen(animal, sid)
+			if setting != "" and d <= WATCH_RANGE * far:
+				var key := "%d:%s" % [iid, setting]
+				watched_now[key] = true
+				_watch_t[key] = float(_watch_t.get(key, 0.0)) + dt
+				if float(_watch_t[key]) >= WATCH_TIME:
+					_on_watched(animal, sid, setting)
+					_watch_t[key] = -INF  # once per animal and need
+			break
+	# Forget what nobody is looking at any more (watching must be in one go).
+	for k in _seen_t.keys():
+		if not seen_now.has(k) and float(_seen_t[k]) < SIGHT_TIME:
+			_seen_t.erase(k)
+	for k in _watch_t.keys():
+		if not watched_now.has(k) and float(_watch_t[k]) > -1.0:
+			_watch_t.erase(k)
+
+
+## A clear line from the player's eyes to the animal.
+func _in_view(player: Node3D, animal: Node3D) -> bool:
+	var space := player.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 1.5, animal.global_position + Vector3.UP * 0.35)
+	var excl: Array[RID] = []
+	for n in [player, animal]:
+		if n is CollisionObject3D:
+			excl.append((n as CollisionObject3D).get_rid())
+	q.exclude = excl
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return true
+	var col: Object = hit.collider
+	# Other animals and players don't block the view.
+	return col is Node and ((col as Node).is_in_group("wildlife") or (col as Node).is_in_group("creature") \
+		or (col as Node).is_in_group("player"))
+
+
+func _on_seen(animal: Node3D, sid: String) -> void:
+	if not animal.has_meta("spotted"):
+		animal.set_meta("spotted", true)
+		if animal.is_in_group("creature") and int(animal.get("state")) == 0 and not bool(animal.get("registered")):
+			Events.notify("That %s is limping!" % animal.call("species_short_name"))
+	if Archive.discover(sid):
+		var sp := SpeciesDB.get_species(sid)
+		var total := SpeciesDB.all_ids().size()
+		Events.notify("New species discovered: %s! (%d of %d in your notebook)" % [sp.get("name", sid), Archive.discovered_count(), total])
+		InteractFX.float_text(animal, "New species!")
+		var audio := get_node_or_null("/root/Audio")
+		if audio:
+			if audio.has_method("play_stinger"):
+				audio.play_stinger("discovery")
+			audio.play_creature_call(sid, animal.global_position)
+		discovered.emit(sid)
+		Progress.check_milestones()
+
+
+func _on_watched(animal: Node3D, sid: String, setting: String) -> void:
+	for need_id in SpeciesDB.need_ids(sid):
+		var need := SpeciesDB.need(sid, need_id)
+		if str(need.get("setting", "")) != setting:
+			continue
+		if Archive.add_note(sid, need_id):
+			var text := str(need.get("clue", ""))
+			if text == "":
+				text = str(need.get("archive", ""))
+			Events.notify("Field note, %s (%s): %s" % [animal.call("species_short_name"), str(need.get("label", need_id)).to_lower(), text])
+			InteractFX.float_text(animal, "Noted!")
+			noted.emit(sid, need_id)
+		return
+
+
+## True once some player has seen this (hurt) animal up close.
+static func is_spotted(animal: Node) -> bool:
+	return animal != null and animal.has_meta("spotted")
+
+
+# --- Co-op ---------------------------------------------------------------------------
+
+func _net_get() -> Variant:
+	var net := get_node_or_null("/root/Net")
+	var out: Array = []
+	for c in animals():
+		out.append([net.call("_net_id", c), str(c.get("species_id")), (c as Node).scene_file_path,
+			net.call("_vec", c.get("found_position")), str(c.get_meta("wild_island", ""))])
+	return out
+
+
+func _net_set(v: Variant) -> void:
+	var world := _world()
+	if world == null:
+		return
+	var net := get_node_or_null("/root/Net")
+	var mine := {}
+	for c in animals():
+		if c.has_meta("net_id"):
+			mine[int(c.get_meta("net_id"))] = c
+		else:
+			c.remove_from_group("wildlife")
+			c.queue_free()
+	var keep := {}
+	for r in v:
+		var rec: Array = r
+		var id := int(rec[0])
+		keep[id] = true
+		if mine.has(id) and is_instance_valid(mine[id]):
+			continue
+		var scene_path := str(rec[2])
+		if scene_path == "" or not ResourceLoader.exists(scene_path):
+			continue
+		var home: Vector3 = net.call("_unvec", rec[3])
+		var c := _make(world, str(rec[1]), scene_path, home, str(rec[4]))
+		c.set_meta("net_id", id)
+		c.found_position = home
+	for id in mine:
+		if not keep.has(id) and is_instance_valid(mine[id]):
+			mine[id].remove_from_group("wildlife")
+			mine[id].queue_free()

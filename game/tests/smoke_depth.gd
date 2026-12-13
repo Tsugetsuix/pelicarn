@@ -54,8 +54,19 @@ func run():
 	var gull = scene.get_node("WildIslands/gullrock")
 	var eider = gull.spawn("eider")
 	await frames(2)
+	# Loose creatures wander; calm this one so the test looks at tools, not catching.
+	if eider.get("brain"):
+		eider.brain.settle()
+	# Healthy wild animals nearby could take the focus; this test is about tools.
+	for a in get_nodes_in_group("wildlife"):
+		a.queue_free()
+	await frames(2)
 	await goto(eider.global_position + Vector3(0, 0.3, 1.4), 0.0)
-	print("   prompt: ", player._prompt)
+	# Keep it right in front of us (it may have shuffled or the slope moved us).
+	eider.brain.settle()
+	eider.global_position = player.global_position + Vector3(0, -0.3, -1.2)
+	await frames(4)
+	print("   prompt: ", player._prompt, " focus: ", player.get("_focused"))
 	check(player._prompt.contains("carry crate"), "prompt names the missing tool")
 	await press("interact")
 	check(player.carried == null, "can't pick it up without the crate")
@@ -66,12 +77,21 @@ func run():
 	await press("interact")
 	check(player.carried == eider, "picked up with the crate")
 	await press("interact")
+	await frames(2)
+	if player.carried != null:
+		# No room in front (rock, slope): turn around and try again.
+		player.visual.rotation.y += PI
+		await press("interact")
+		await frames(2)
+	check(player.carried == null and eider.carrier == null, "put the eider down")
 	check(Pr.why_not("lure_satchel").begins_with("Needs reputation"), "lure satchel needs reputation: " + Pr.why_not("lure_satchel"))
 
 	print("2. binoculars")
 	check(eider.get_node_or_null("Beacon") == null or not eider.get_node("Beacon").visible, "no marker before binoculars")
 	Pr.build("binoculars")
 	await frames(3)
+	if not (eider.get_node_or_null("Beacon") != null and eider.get_node("Beacon").visible):
+		print("   eider state=", eider.state, " registered=", eider.registered, " carrier=", eider.carrier, " carried=", player.carried)
 	check(eider.get_node_or_null("Beacon") != null and eider.get_node("Beacon").visible, "marker over the wild creature")
 
 	print("3. rooms and crew")
@@ -118,15 +138,15 @@ func run():
 		Pr.reputation = 20; Pr.supplies = 100
 		Pr.build(id)
 	var all: Array = DB.all_ids()
+	# Completion is discovering every species (not helping each one home).
 	for id in all:
-		Ar.register(id)
 		if id != "puffin":
-			Ar.data[id].rescues = 1
+			Ar.discover(id)
 	Pr.check_milestones()
 	check(Pr.charted.size() == 4 and "hearthwater" not in Pr.charted, "four seas charted, home sea waits for the puffin")
 	check(not Pr.completed, "not complete with one species left")
-	Ar.add_rescue("puffin")
-	Pr.on_release("puffin")
+	Ar.discover("puffin")
+	Pr.check_milestones()
 	await frames(2)
 	check(Pr.completed and ended[0], "ending reached")
 	check(Pr.charted.size() == 5, "all seas charted")

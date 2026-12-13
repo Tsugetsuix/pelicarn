@@ -3,7 +3,10 @@ extends Node3D
 ##
 ## Tracks who is aboard (anyone inside the Aboard box), and flies between
 ## island anchors. During a voyage players aboard ride along and can look
-## around but not walk.
+## around but not walk (in co-op they can walk the deck while it flies).
+##
+## Co-op: the host flies (travel_to); the ship's position is synced to clients
+## by Net, which also calls net_voyage() on clients at take-off and landing.
 
 signal player_boarded(player: Node3D)
 signal player_left(player: Node3D)
@@ -27,13 +30,26 @@ const AFT_LENGTH := 30.0
 const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
 const NpcScene := preload("res://scenes/npc/npc.tscn")
 const CrewScript := preload("res://scripts/npc/crew.gd")
+const CareShip := preload("res://scripts/care/care_ship.gd")
+const FlightScript := preload("res://scripts/ship/ship_flight.gd")
+const HelmControlScript := preload("res://scripts/ship/helm_control.gd")
+const WinchScript := preload("res://scripts/ship/winch.gd")
+const SkyScript := preload("res://scripts/world/sky.gd")
+
+## Flying by hand (design 2.1): the host's simulation and this machine's helm.
+var flight: Node
+var helm_control: Node
+const WinchLine := preload("res://scripts/ship/winch_line.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
 
 func _ready() -> void:
 	add_to_group("ship")
+	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
 	_build_extra_rooms()
+	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
+	_build_flight()
 	Progress.changed.connect(_apply_upgrades)
 	_apply_upgrades()
 	await get_tree().process_frame
@@ -63,6 +79,10 @@ func _apply_upgrades() -> void:
 		Progress.set_node_active($AftDeck, aft)
 	if has_node("Deck/RailBack"):
 		Progress.set_node_active($Deck/RailBack, not aft)
+	# The art pass's visual rail across the back of the main deck.
+	var rail_visual := get_node_or_null("Model/RailBackVisual") as Node3D
+	if rail_visual:
+		rail_visual.visible = not aft
 	var box := _aboard_box.shape as BoxShape3D
 	if not _aboard_box.has_meta("base_size"):
 		_aboard_box.shape = box.duplicate()
@@ -73,6 +93,48 @@ func _apply_upgrades() -> void:
 	var base_z: float = _aboard_box.get_meta("base_z")
 	box.size = base_size + Vector3(0, 0, AFT_LENGTH) if aft else base_size
 	_aboard_box.position.z = base_z + AFT_LENGTH / 2.0 if aft else base_z
+
+
+# --- Flying by hand (design 2.1) --------------------------------------------------
+# Flight (host simulation), HelmControl (this machine's pilot view), the
+# salvage Winch at the starboard rail, and the Sky (barriers, wind streams,
+# salvage) under the world root. See CLAUDE.md "Flying the ship".
+
+func _build_flight() -> void:
+	if not has_node("Flight"):
+		flight = FlightScript.new()
+		flight.name = "Flight"
+		add_child(flight)
+	flight = get_node("Flight")
+	if not has_node("HelmControl"):
+		helm_control = HelmControlScript.new()
+		helm_control.name = "HelmControl"
+		add_child(helm_control)
+	helm_control = get_node("HelmControl")
+	if not has_node("Winch"):
+		var w: StaticBody3D = WinchScript.new()
+		w.name = "Winch"
+		w.position = Vector3(7.0, 8.0, 5.0)
+		w.rotation.y = -PI / 2.0
+		add_child(w)
+	var world := get_parent()
+	if world and not world.has_node("Sky"):
+		var sky: Node3D = SkyScript.new()
+		sky.name = "Sky"
+		world.add_child.call_deferred(sky)
+
+
+## True while Pelicarn is off her anchor and flown by hand (or hovering).
+func is_flying_free() -> bool:
+	return flight != null and bool(flight.free_flight)
+
+
+## Where to say the ship is when saving: her anchor, or while flying free the
+## nearest island she can reach (the save puts her there).
+func save_anchor() -> Node3D:
+	if current_anchor:
+		return current_anchor
+	return flight.nearest_anchor(true) if flight else _nearest_anchor()
 
 
 # --- Rooms added in code (milestone 5) -----------------------------------------
@@ -100,6 +162,29 @@ func _build_extra_rooms() -> void:
 	_cabin("MapRoom", Vector3(4, 8, 78), "Map room", Color(0.45, 0.35, 0.55), "juno", "Juno, cartographer",
 		Color(0.35, 0.45, 0.3), Color(0.2, 0.25, 0.45), ["Look at the helm's map: I've marked which islands still hide species missing from the archive."])
 	_box(get_node("MapRoom"), "ChartTable", Vector3(-1.5, 0.45, 1.5), Vector3(1.6, 0.9, 1.2), _plain(Color(0.9, 0.85, 0.65)), true)
+	_dress(aft, "aft_deck", aft.get_children())
+	for room in ["SickBay", "MapRoom"]:
+		var r := get_node(room) as Node3D
+		_dress(r, "sick_bay" if room == "SickBay" else "map_room", [r])
+
+
+## Swaps a room's placeholder look for the art pass model when it exists
+## (res://assets/ship/<file>.glb, origin at the room's origin). The CSG stays
+## for collision but is hidden.
+func _dress(room: Node3D, file: String, csg: Array) -> void:
+	var path := "res://assets/ship/%s.glb" % file
+	if not ResourceLoader.exists(path):
+		return
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return
+	var model := scene.instantiate() as Node3D
+	model.name = "Model"
+	room.add_child(model)
+	for n in csg:
+		var g := n as GeometryInstance3D
+		if g:
+			g.layers = 0
 
 
 func _cabin(node_name: String, at: Vector3, sign_text: String, wall: Color, crew_id: String,
@@ -202,33 +287,47 @@ func _nearest_anchor() -> Node3D:
 
 ## Places the ship at an anchor straight away (used when loading a save).
 func place_at(anchor: Node3D) -> void:
+	if flight and flight.free_flight:
+		flight.on_autopilot()
 	current_anchor = anchor
 	global_transform = anchor.global_transform
 
 
 func travel_to(anchor: Node3D) -> void:
-	if traveling or anchor == null or anchor == current_anchor:
+	if traveling or anchor == null or (anchor == current_anchor and not is_flying_free()):
+		return
+	# Co-op: only the host flies the ship; a client at the helm asks the host.
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_travel(anchor.island_id)
 		return
 	if not anchor.is_reachable():
 		Events.notify(anchor.locked_reason())
 		return
+	var was_free := is_flying_free()
+	if flight:
+		flight.on_autopilot()  # the autopilot takes the wheel
 	traveling = true
 	voyage_started.emit(anchor)
-	var riders: Array = []
-	for p in get_tree().get_nodes_in_group("player"):
-		if is_aboard(p):
-			riders.append(p)
-			p.start_riding(self)
+	var riders := _start_local_riders()
+	get_node("/root/Net").broadcast_voyage(true, anchor.island_id)
 	Events.notify("Pelicarn lifts off for %s. Enjoy the view!" % anchor.island_name)
 
 	var start := global_position
 	var target := anchor.global_position
 	var up := start + Vector3.UP * cruise_height
+	if was_free:
+		# Already in the air (flown by hand): climb only if below cruise height.
+		up = Vector3(start.x, maxf(start.y, target.y + cruise_height), start.z)
 	var over := target + Vector3.UP * cruise_height
 	var flight_time := maxf(6.0, up.distance_to(over) / cruise_speed)
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(self, "global_position", up, 5.0)
+	if was_free:
+		# Level out and turn to the anchor's heading while climbing.
+		tween.tween_property(self, "quaternion", anchor.global_basis.get_rotation_quaternion(), 5.0)
+		tween.parallel().tween_property(self, "global_position", up, 5.0)
+	else:
+		tween.tween_property(self, "global_position", up, 5.0)
 	tween.tween_property(self, "global_position", over, flight_time)
 	tween.tween_property(self, "global_position", target, 5.0)
 	await tween.finished
@@ -237,5 +336,38 @@ func travel_to(anchor: Node3D) -> void:
 	traveling = false
 	for p in riders:
 		p.stop_riding()
+	get_node("/root/Net").broadcast_voyage(false, anchor.island_id)
 	Events.notify("Welcome to %s. The beak is down." % anchor.island_name)
 	voyage_finished.emit(anchor)
+
+
+## Players this machine controls who are aboard start riding. In co-op every
+## machine does this for its own player; the others are shown it.
+func _start_local_riders() -> Array:
+	var riders: Array = []
+	for p in get_tree().get_nodes_in_group("player"):
+		if is_aboard(p) and p.is_multiplayer_authority():
+			riders.append(p)
+			p.start_riding(self)
+	return riders
+
+
+var _net_riders: Array = []
+
+
+## Co-op clients: the host's voyage started (true) or ended (false). The ship
+## itself follows the host's position; here our own player rides along.
+func net_voyage(started: bool, anchor: Node3D) -> void:
+	if started:
+		traveling = true
+		_net_riders = _start_local_riders()
+		voyage_started.emit(anchor)
+	else:
+		traveling = false
+		if anchor:
+			current_anchor = anchor
+		for p in _net_riders:
+			if is_instance_valid(p):
+				p.stop_riding()
+		_net_riders = []
+		voyage_finished.emit(anchor)

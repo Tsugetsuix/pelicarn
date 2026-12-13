@@ -15,7 +15,7 @@ var built: Array = []
 var jobs: Dictionary = {}
 ## gathering spot id -> day it was last used
 var gathered: Dictionary = {}
-## Seas where every species has been released at least once.
+## Seas where every species has been discovered.
 var charted: Array = []
 ## True once every creature is found and every sea is open (the ending).
 var completed: bool = false
@@ -89,21 +89,34 @@ func released_count(sea_id: String = "") -> int:
 	return ids.filter(func(id): return released(id)).size()
 
 
+func discovered(species_id: String) -> bool:
+	return get_tree().root.get_node("Archive").is_discovered(species_id)
+
+
+## How many species of a sea (or all, with "") have been discovered.
+func discovered_count(sea_id: String = "") -> int:
+	var ids: Array = SpeciesDB.all_ids() if sea_id == "" else species_in_sea(sea_id)
+	return ids.filter(func(id): return discovered(id)).size()
+
+
 func seas_open() -> int:
 	return UpgradesDB.SEAS.keys().filter(func(s): return can_enter_sea(s)).size()
 
 
-## Charts finished seas and checks for the ending. Called after each release.
+## Charts finished seas and checks for the ending. Called after each release
+## and each new discovery. The game is complete once every species has been
+## discovered and every sea is open (helping them home is the deeper,
+## optional layer: it earns supplies and reputation).
 func check_milestones() -> void:
 	for sea_id in UpgradesDB.SEAS:
 		if sea_id in charted:
 			continue
 		var ids := species_in_sea(sea_id)
-		if not ids.is_empty() and released_count(sea_id) == ids.size():
+		if not ids.is_empty() and discovered_count(sea_id) == ids.size():
 			charted.append(sea_id)
 			supplies += CHART_BONUS
-			Events.notify("Sea charted: every creature of the %s has been helped home! The harbours send %d supplies." % [UpgradesDB.SEAS[sea_id].name, CHART_BONUS])
-	if not completed and released_count() == SpeciesDB.all_ids().size() and seas_open() == UpgradesDB.SEAS.size():
+			Events.notify("Sea charted: every creature of the %s is in your field notebook! The harbours send %d supplies." % [UpgradesDB.SEAS[sea_id].name, CHART_BONUS])
+	if not completed and discovered_count() == SpeciesDB.all_ids().size() and seas_open() == UpgradesDB.SEAS.size():
 		completed = true
 		Events.ending_reached.emit()
 	changed.emit()
@@ -128,6 +141,9 @@ func why_not(id: String) -> String:
 
 
 func build(id: String) -> bool:
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_build(id)  # co-op: the host builds
+		return false
 	if why_not(id) != "":
 		return false
 	var u := UpgradesDB.upgrade(id)
@@ -229,6 +245,8 @@ func gather(spot_id: String, amount: int) -> void:
 # --- Daily routine --------------------------------------------------------------
 
 func _on_hour_changed(hour: int) -> void:
+	if not multiplayer.is_server():
+		return  # co-op: the host runs the daily routine and syncs the result
 	if hour == 7:
 		# New day, new jobs.
 		for crew_id in jobs:

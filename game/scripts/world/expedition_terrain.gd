@@ -35,6 +35,10 @@ var outline := PackedFloat32Array()
 var keep_clear: Array = []
 var _meshes := {}
 var _batches := {}
+## Grass (LookGrass, scripts/art/look_grass.gd): [kind, centre (local xz), half size,
+## density, linear colour with alpha = dryness]. Kind 0 = the whole top inside the
+## outline, 1 = an oval patch. Later entries win.
+var _grass_zones: Array = []
 
 
 func build(alpine: bool) -> void:
@@ -122,6 +126,7 @@ func build(alpine: bool) -> void:
 			else:
 				_place(["cactus_round", "flowers_b", "dry_shrub"][i % 3], point, rng.randf_range(0.8, 1.2))
 	_flush()
+	FxKit.ambient(self, "peaks" if alpine else "badlands", 47.0, TOP, 0)
 
 
 # --- Building blocks -------------------------------------------------------
@@ -136,6 +141,9 @@ func _ground(radius: float, top: Color, side: Color, beach: Color, kind := "gras
 		var a := TAU * k / segs
 		outline[k] = radius + 2.6 + 1.6 * sin(3 * a + phase) + 1.0 * sin(5 * a + phase * 2.0)
 	var top_mat: Material = ArtKit.two_tone(top, side, 0.1) if kind == "two_tone" else ArtKit.material(top, kind)
+	var gv := grass_for_color(top)
+	_grass_zones.append([0, Vector2.ZERO, Vector2.ZERO, gv.x, _grass_color(top, gv.y)])
+	add_to_group("grass_field")
 	# Top: rings out to the outline, then the rounded lip.
 	var rings := [[0.0, 0.0, TOP], [0.35, 0.0, TOP], [0.7, 0.0, TOP], [1.0, 0.0, TOP], [1.0, 0.45, 1.3], [1.0, 0.8, 0.85]]
 	if sky:
@@ -151,6 +159,84 @@ func _ground(radius: float, top: Color, side: Color, beach: Color, kind := "gras
 	for s in SHORE.slice(3):
 		beach_rings.append([1.0, s[0], s[1]])
 	_ring_mesh(beach_rings, ArtKit.material(beach, "ground"), true, 0.0)
+
+
+## Grass density (x) and dryness (y) for a ground colour: green = meadow, sand =
+## a few dune tufts, warm desert ground = sparse dry tufts, snow and rock = none.
+static func grass_for_color(c: Color) -> Vector2:
+	var green := c.g - maxf(c.r, c.b) * 0.95
+	if green > 0.03:
+		return Vector2(smoothstep(0.03, 0.1, green), 0.12)
+	if c.v > 0.86 and c.s < 0.14:
+		return Vector2.ZERO
+	if c.s < 0.08:
+		return Vector2.ZERO
+	if c.v > 0.7 and c.b < c.g:
+		return Vector2(0.07, 1.0)
+	if c.r > c.g and c.g > c.b:
+		return Vector2(0.045, 1.0)
+	return Vector2.ZERO
+
+
+func _grass_color(c: Color, dry: float) -> Color:
+	var g := c
+	if dry > 0.5:
+		g = c.lerp(Color(0.74, 0.7, 0.42), 0.55)
+	var l := g.srgb_to_linear()
+	return Color(l.r, l.g, l.b, dry)
+
+
+func grass_rect() -> Rect2:
+	var r := 0.0
+	for v in outline:
+		r = maxf(r, v)
+	var c := global_position
+	return Rect2(c.x - r - 2.0, c.z - r - 2.0, 2.0 * r + 4.0, 2.0 * r + 4.0)
+
+
+func grass_level() -> float:
+	return global_position.y + TOP
+
+
+## Grass for LookGrass: the flat top of the expedition grounds (see _grass_zones).
+func grass_grid(origin: Vector2, step: float, n: int) -> Dictionary:
+	if _grass_zones.is_empty() or outline.is_empty():
+		return {}
+	var inv := global_transform.affine_inverse()
+	var hs := PackedFloat32Array()
+	var ds := PackedFloat32Array()
+	var cs := PackedColorArray()
+	hs.resize(n * n)
+	ds.resize(n * n)
+	cs.resize(n * n)
+	var y := global_position.y + TOP
+	var any := false
+	for j in n:
+		for i in n:
+			var idx := j * n + i
+			var w := Vector3(origin.x + i * step, 0.0, origin.y + j * step)
+			var l := inv * w
+			hs[idx] = y
+			ds[idx] = 0.0
+			cs[idx] = Color(0, 0, 0, 0)
+			var r := Vector2(l.x, l.z).length()
+			if r > _outline_r(atan2(l.x, l.z)) - 1.2:
+				continue
+			for z in _grass_zones:
+				if z[0] == 1:
+					var q: Vector2 = (Vector2(l.x, l.z) - z[1]) / z[2]
+					if q.length_squared() > 1.0:
+						continue
+				ds[idx] = z[3]
+				cs[idx] = z[4]
+			for kc in keep_clear:
+				if Vector2(l.x - kc[0].x, l.z - kc[0].z).length() < float(kc[1]) * 0.6:
+					ds[idx] *= 0.25
+			if ds[idx] > 0.0:
+				any = true
+	if not any:
+		return {}
+	return {"h": hs, "d": ds, "c": cs}
 
 
 ## Builds a surface of revolution along the outline. Each ring: [outline fraction,
@@ -237,15 +323,24 @@ func _patch(center: Vector3, size: Vector2, color: Color, kind := "ground", lift
 		var sx := signf(sin(a)) * pow(absf(sin(a)), e)
 		var sz := signf(cos(a)) * pow(absf(cos(a)), e)
 		pts.append(Vector3(sx * size.x * w, y, sz * size.y * w))
+	# A fan from the centre; UV.x runs 0 (centre) .. 1 (rim) for the pond shader.
+	var c := Vector3(0, y, 0)
 	for k in segs:
 		var a: Vector3 = pts[k]
 		var b: Vector3 = pts[(k + 1) % segs]
-		_quad(st, Vector3(0, y, 0), a, Vector3(0, y, 0), b, false)
+		var up := (a - c).cross(b - c).y > 0.0
+		for v in ([c, b, a] if up else [c, a, b]):
+			st.set_uv(Vector2(0.0 if v == c else 1.0, 0.0))
+			st.add_vertex(v)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = ArtKit.material(color, kind)
 	mi.position = Vector3(center.x, 0, center.z)
+	if not _grass_zones.is_empty():
+		# Grass patches grow grass; paths, ponds and other patches clear it.
+		var gd := 1.0 if kind == "grass" else 0.0
+		_grass_zones.append([1, Vector2(center.x, center.z), size * 1.05, gd, _grass_color(color, 0.1)])
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
@@ -254,8 +349,8 @@ func _patch(center: Vector3, size: Vector2, color: Color, kind := "ground", lift
 ## Pond: a muddy rim with still water inside (walkable, no collision).
 func _pond(center: Vector3, size: Vector2, water: Color, rim: Color) -> void:
 	_patch(center, size + Vector2(1.2, 1.2), rim, "ground", 0.02)
-	_patch(center, size * 0.94, water.darkened(0.2), "matte", 0.035)
-	_patch(center, size * 0.62, water, "matte", 0.045)
+	_patch(center, size * 0.94, water, "pond", 0.035)
+	rng.randf()  # (was a third patch: keeps the seeded scenery where it was)
 
 
 func _landing_path(color: Color) -> void:
@@ -295,8 +390,74 @@ func _place(prop_name: String, p: Vector3, s: Variant = 1.0, yaw: Variant = null
 	if not _batches.has(key):
 		_batches[key] = {"info": info, "xforms": [], "name": prop_name}
 	_batches[key].xforms.append(Transform3D(basis, pos) * (info[1] as Transform3D))
+	if col.is_empty():
+		col = _default_collision(prop_name)
 	if not col.is_empty():
-		_collider(pos, ry, sc, col)
+		if col[0] == "mesh":
+			_mesh_collider(info[0], Transform3D(basis, pos) * (info[1] as Transform3D), col[1])
+		else:
+			_collider(pos, ry, sc, col)
+
+
+static var _collision_data: Dictionary = {}
+
+
+## Collision for a prop from res://assets/props/collision.json (built by
+## tools/art/props/collision_json.py): ["cyl", r, h], ["box", size],
+## ["mesh", convex?] or [] for walk-through decoration.
+static func _default_collision(prop_name: String) -> Array:
+	if _collision_data.is_empty():
+		var f := FileAccess.open("res://assets/props/collision.json", FileAccess.READ)
+		if f:
+			_collision_data = JSON.parse_string(f.get_as_text())
+		if _collision_data.is_empty():
+			_collision_data = {"_": {}}
+	var e: Dictionary = _collision_data.get(prop_name, {})
+	match e.get("shape", "none"):
+		"cylinder":
+			return ["cyl", float(e.radius), float(e.height)]
+		"sphere":
+			return ["cyl", float(e.radius), float(e.radius) * 2.0]
+		"box":
+			return ["box", Vector3(e.size[0], e.size[1], e.size[2])]
+		"convex":
+			return ["mesh", true]
+		"trimesh":
+			return ["mesh", false]
+	return []
+
+
+func _mesh_collider(mesh: Mesh, xform: Transform3D, convex: bool) -> void:
+	# The prop's scale and rotation are baked into the shape's points so the
+	# physics body itself stays unscaled.
+	if mesh == null:
+		return
+	var key := "%s|%s" % [mesh.get_rid(), convex]
+	if not _shape_cache.has(key):
+		_shape_cache[key] = mesh.create_convex_shape(true, true) if convex else mesh.create_trimesh_shape()
+	var src: Shape3D = _shape_cache[key]
+	var shape: Shape3D
+	if convex:
+		var pts := PackedVector3Array()
+		for v in (src as ConvexPolygonShape3D).points:
+			pts.append(xform.basis * v)
+		shape = ConvexPolygonShape3D.new()
+		shape.points = pts
+	else:
+		var faces := PackedVector3Array()
+		for v in (src as ConcavePolygonShape3D).get_faces():
+			faces.append(xform.basis * v)
+		shape = ConcavePolygonShape3D.new()
+		shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.position = xform.origin
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+
+var _shape_cache := {}
 
 
 func _collider(pos: Vector3, ry: float, sc: Vector3, col: Array) -> void:
@@ -337,7 +498,8 @@ func _mesh_of(prop_name: String, tint: Variant = null) -> Array:
 	if _meshes.has(key):
 		return _meshes[key]
 	var out := [null, Transform3D.IDENTITY]
-	var scene := ArtKit.prop(prop_name)
+	var scene := ArtKit.prop(prop_name, false)
+	var wind := ArtKit.wind_profile(prop_name)
 	if scene:
 		var mi := _first_mesh(scene)
 		if mi and mi.mesh:
@@ -353,7 +515,7 @@ func _mesh_of(prop_name: String, tint: Variant = null) -> Array:
 				var mat: Material = mi.get_surface_override_material(s)
 				if mat == null:
 					mat = m.surface_get_material(s)
-				m.surface_set_material(s, _toon(mat, kind, tint))
+				m.surface_set_material(s, _toon(mat, kind, tint, wind))
 			var xf := mi.transform
 			var n: Node = mi.get_parent()
 			while n and n != scene:
@@ -376,14 +538,18 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 	return null
 
 
-## The prop's own colours as shared ArtKit toon materials.
-func _toon(mat: Material, kind: String, tint: Variant) -> Material:
+## The prop's own colours as shared ArtKit toon materials (plants: with wind).
+func _toon(mat: Material, kind: String, tint: Variant, wind := "") -> Material:
 	if not (mat is BaseMaterial3D):
 		return mat
 	var b := mat as BaseMaterial3D
 	var col := b.albedo_color
 	if tint != null:
 		col = tint
+	if wind != "" and b.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+		if b.emission_enabled:
+			return ArtKit.foliage(b.emission if b.emission.v > 0.1 else col, wind, "glow")
+		return ArtKit.foliage(Color(col, 1.0), wind, "wood" if kind == "wood" else "matte")
 	if b.emission_enabled:
 		return ArtKit.material(b.emission if b.emission.v > 0.1 else col, "glow")
 	if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:

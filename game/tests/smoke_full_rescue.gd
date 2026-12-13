@@ -56,6 +56,7 @@ func run():
 	print("0. looks: model anims=", c.anim.get_animation_list() if c.anim else "none", " playing=", c.anim.current_animation if c.anim else "")
 	print("   puffin asleep at 23:00=", c.is_sleep_time(23.0), " at 10:00=", c.is_sleep_time(10.0))
 	print("1. pick up. prompt before: ", player._prompt)
+	c.brain.settle()  # loose and skittish: tests/smoke_creatures.gd covers catching
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	print("   prompt: ", player._prompt)
 	await press("interact")
@@ -132,6 +133,7 @@ func run():
 	await frames(3)
 	var c2 = creature()
 	print("   new creature=", c2 != null)
+	c2.brain.settle()
 	await goto(c2.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
 	await goto(Vector3(1.2, 8.2, 64), -PI / 2)
@@ -220,6 +222,7 @@ func run():
 
 	print("10b. hedgehog rescue")
 	var h = creature("hedgehog")
+	h.brain.settle()
 	await goto(h.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
 	print("   carrying hedgehog=", player.carried == h)
@@ -318,7 +321,7 @@ func check_shell_cay():
 	await frames(3)
 	Engine.time_scale = 8
 	for button in hud._map_list.find_children("*", "Button", true, false):
-		if button.text.begins_with("Fly to Shell"):
+		if button.text.trim_prefix("! ").begins_with("Shell"):
 			button.pressed.emit()
 	check(ship.traveling, "map departure")
 	if not ship.traveling:
@@ -393,12 +396,16 @@ func check_shell_cay():
 		check(c.needs_met().size() == 4, "all needs")
 	Clock.skip_to_hour(7)
 	await frames(4)
+	var healed := {}
+	for id in ids:
+		healed[id] = creature(id).recovery
+		check(healed[id] > 40.0, "%s healed a lot in one night with every need met (%d%%)" % [id, int(healed[id])])
 	save_game.save()
 	save_game.load_into(scene)
 	await frames(6)
 	for id in ids:
 		var c = creature(id)
-		check(c.recovery == 51 and c.enclosure != null and Ar.knows(id, "shelter"), "saved health, pen and archive")
+		check(is_equal_approx(c.recovery, healed[id]) and c.enclosure != null and Ar.knows(id, "shelter"), "saved health, pen and archive")
 		c.enclosure.use_station("food")
 	Clock.skip_to_hour(7)
 	await frames(5)
@@ -439,7 +446,7 @@ func check_expedition(id: String, node_name: String):
 	await frames(3)
 	Engine.time_scale = 8
 	for button in hud._map_list.find_children("*", "Button", true, false):
-		if button.text.begins_with("Fly to " + destination.island_name) and not button.disabled:
+		if button.text.trim_prefix("! ") == destination.island_name and not button.disabled:
 			button.pressed.emit()
 	check(ship.traveling, "depart for " + id)
 	if not ship.traveling:
@@ -494,12 +501,14 @@ func check_expedition(id: String, node_name: String):
 		check(patient.needs_met().size() == 4, species + " care")
 		Clock.skip_to_hour(7)
 		await frames(4)
+		var healed_to: float = patient.recovery
+		check(healed_to > 40.0, "%s healed a lot in one night with every need met (%d%%)" % [species, int(healed_to)])
 		var saves = root.get_node("SaveGame")
 		saves.save()
 		saves.load_into(scene)
 		await frames(18)
 		patient = creature(species)
-		check(patient.enclosure == pen and patient.recovery == 51, species + " save")
+		check(patient.enclosure == pen and is_equal_approx(patient.recovery, healed_to), species + " save")
 		check(Ar.unknown_needs(species).is_empty() and Ar.knows(species, "bedtime"), species + " archive")
 		pen.use_station("food")
 		Clock.skip_to_hour(7)
