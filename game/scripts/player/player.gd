@@ -39,6 +39,9 @@ signal glider_closed
 ## Riding the ship's winch line: up = hauled up to the deck, else sliding down.
 signal line_ride_started(up: bool)
 signal line_ride_finished(up: bool)
+## The stuck safety net freed this player: how is "nudge" (pushed a little
+## to free room) or "respawn" (back on the last safe ground).
+signal unstuck(how: String)
 
 const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
 const TreatScript := preload("res://scripts/creatures/treat.gd")
@@ -57,7 +60,8 @@ const GliderScript := preload("res://scripts/player/glider.gd")
 @export var turn_speed: float = 12.0
 ## Hold crouch (C) to sneak: slower and much quieter to wild creatures.
 @export var crouch_speed: float = 2.3
-## How far the body dips while crouching (metres).
+## How far the body dips while crouching: the model is squashed to this
+## much shorter (share of its height), feet staying on the ground.
 @export var crouch_dip: float = 0.22
 ## Ledges up to this height (metres) are stepped onto without jumping.
 @export var step_height: float = 0.35
@@ -117,6 +121,16 @@ const GliderScript := preload("res://scripts/player/glider.gd")
 @export var squash_per_speed: float = 0.012
 @export var squash_max: float = 0.14
 
+@export_group("Stuck safety net")
+## Holding a move or jump key this long (seconds) while the body moves less
+## than unstick_min_move (metres) makes the net look: if the body really is
+## wedged (blocked every way), it is nudged free, and after two failed nudges
+## put back on the last safe ground (playtest round 2, B1).
+@export var unstick_after: float = 1.5
+@export var unstick_min_move: float = 0.05
+## Furthest sideways (metres) a nudge looks for free room.
+@export var unstick_reach: float = 1.25
+
 @export_group("Footsteps")
 ## Distance between footsteps at standstill; grows with speed.
 @export var step_length_base: float = 1.1
@@ -138,6 +152,9 @@ var first_person: bool = false
 ## Sneaking (hold crouch). Synced, so the host's creatures hear everyone right.
 var crouching: bool = false
 var _visual_base_y: float = 0.0
+## Landing squash (tweened) and crouch (0..1, eased); _process scales Visual by both.
+var _land_scale: Vector3 = Vector3.ONE
+var _crouch_amount: float = 0.0
 var _spawn_point: Vector3
 var carried: Node3D = null
 ## True while riding along on a voyage: you can look around but not walk.
@@ -189,6 +206,16 @@ var _bob_phase: float = 0.0
 var _carry_base: Vector3
 var _squash: Tween
 var _step_distance: float = 0.0
+## Off only for tests that want to see the bare controller.
+var unstick_enabled: bool = true
+# Stuck safety net: how long input has been held without the body moving,
+# from where, and how many nudges since we last walked freely.
+var _stuck_time: float = 0.0
+var _stuck_from: Vector3
+var _unstick_tries: int = 0
+var _unstick_spot: Vector3
+# The body's own capsule, a hair smaller / bigger, for overlap checks.
+var _fit_shapes: Dictionary = {}
 
 # --- Co-op sync (written by the authority, read by puppets; see NetSync) ---
 ## Position: relative to the ship while aboard (net_on_ship), else global.
@@ -216,6 +243,12 @@ func _ready() -> void:
 	floor_snap_length = 0.35
 	floor_stop_on_slope = true
 	floor_constant_speed = true
+	# The default 1 mm margin let the capsule rest inside the margin of the
+	# deck or beach while touching pen A's basin or the driftwood log; Godot
+	# then reported a zero-travel floor contact for every move and the player
+	# froze (playtest round 2, B1). 1 cm keeps contacts clean (feet float 9 mm,
+	# which can't be seen).
+	safe_margin = 0.01
 	add_to_group("player")
 	glider = GliderScript.new()
 	glider.setup(self)
@@ -261,8 +294,8 @@ func apply_net_identity() -> void:
 		tag = Label3D.new()
 		tag.name = "NetTag"
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.font_size = 48
-		tag.outline_size = 12
+		tag.font_size = 36
+		tag.outline_size = 10
 		tag.pixel_size = 0.006
 		tag.position = Vector3(0, 2.35, 0)
 		add_child(tag)
@@ -272,7 +305,7 @@ func apply_net_identity() -> void:
 		torus.inner_radius = 0.3
 		torus.outer_radius = 0.38
 		ring.mesh = torus
-		ring.position = Vector3(0, 1.25, 0)
+		ring.position = Vector3(0, 0.04, 0)  # a coloured ring on the ground at the feet
 		ring.material_override = StandardMaterial3D.new()
 		visual.add_child(ring)
 	if tag:
@@ -294,9 +327,17 @@ var _puppet_was_on_ship: bool = false
 func _process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		_puppet_step(delta)
-	# Crouching dips the body a little (every machine, from the synced flag).
-	var dip := -crouch_dip if crouching else 0.0
-	visual.position.y = lerpf(visual.position.y, _visual_base_y + dip, 1.0 - exp(-14.0 * delta))
+	# Crouching (every machine, from the synced flag): the body gets shorter
+	# and a little wider with the feet on the ground, so it reads as a crouch
+	# from any distance. (Dipping the whole body sank the feet into the floor
+	# and looked like standing; playtest round 2, B13.) The landing squash
+	# multiplies on top. Carried things keep their own shape.
+	_crouch_amount = move_toward(_crouch_amount, 1.0 if crouching else 0.0, delta * 6.0)
+	var c := smoothstep(0.0, 1.0, _crouch_amount)
+	var crouch_scale := Vector3(1.0 + crouch_dip * 0.35 * c, 1.0 - crouch_dip * c, 1.0 + crouch_dip * 0.35 * c)
+	visual.scale = _land_scale * crouch_scale
+	carry_point.scale = Vector3.ONE / visual.scale
+	visual.position.y = _visual_base_y
 
 
 func _puppet_step(delta: float) -> void:
@@ -466,14 +507,17 @@ func _physics_process(delta: float) -> void:
 	# Riding along: look around only. In co-op the deck carries us, so we can
 	# walk around while the ship flies.
 	if riding and not _online():
+		_stuck_time = 0.0
 		return
 
 	if _climbing:
+		_stuck_time = 0.0
 		_climb_step(delta)
 		_after_move(delta, input, Vector3.ZERO)
 		return
 	# Hauled up (or sliding down) the winch line: a scripted move.
 	if glider.on_line():
+		_stuck_time = 0.0
 		glider.line_step(delta)
 		_after_move(delta, input, Vector3.ZERO)
 		return
@@ -490,11 +534,18 @@ func _physics_process(delta: float) -> void:
 		_ground_air_step(delta, input, dir)
 		glider.glide_step(delta, input, dir)
 
+	var before := global_position
+	var was_clean := _fits_at(before, -GUARD_DEPTH)
 	if not _swimming and is_on_floor() and dir.length() > 0.1:
 		_try_step_up(delta, dir)
 	var fall_before := -velocity.y
+	var intended := velocity * delta
+	var from := global_position
 	move_and_slide()
+	_unpin(from, intended)
+	_guard_move(before, was_clean)
 	_after_move(delta, input, dir, fall_before)
+	_watch_stuck(delta, input, dir)
 
 
 func _ground_air_step(delta: float, input: Dictionary, dir: Vector3) -> void:
@@ -611,12 +662,9 @@ func _try_climb_out(dir: Vector3) -> bool:
 	var normal: Vector3 = hit.normal
 	if normal.y < 0.7 or top.y - feet.y > climb_out_height or top.y < water_level - swim_enter_depth:
 		return false
-	# Make sure we fit standing there.
-	var shape_query := PhysicsShapeQueryParameters3D.new()
-	shape_query.shape = ($CollisionShape3D as CollisionShape3D).shape
-	shape_query.transform = Transform3D(Basis.IDENTITY, top + Vector3.UP * 0.9)
-	shape_query.exclude = [get_rid()]
-	if not space.intersect_shape(shape_query, 1).is_empty():
+	# Make sure we fit standing there (also not inside a hollow CSG shape,
+	# such as under the low end of the beak ramp: playtest round 2, B1 c).
+	if not _fits_at(top + Vector3.UP * 0.05):
 		return false
 	_climbing = true
 	_climb_t = 0.0
@@ -666,7 +714,8 @@ func _try_step_up(delta: float, dir: Vector3) -> void:
 	if test_move(raised, ahead):
 		return # too tall to step onto
 	raised.origin += ahead
-	if not test_move(raised, Vector3.DOWN * step_height):
+	var land := KinematicCollision3D.new()
+	if not test_move(raised, Vector3.DOWN * step_height, land):
 		return # nothing to stand on
 	# The rounded capsule bottom tends to rest on the ledge's edge, so read the
 	# ledge top with a short ray just past the edge and stand right on it.
@@ -677,9 +726,21 @@ func _try_step_up(delta: float, dir: Vector3) -> void:
 	if top.is_empty() or (top.normal as Vector3).y < 0.7:
 		return
 	var top_y: float = (top.position as Vector3).y
-	if top_y <= global_position.y + 0.02:
+	if top_y <= global_position.y + 0.02 or top_y > global_position.y + step_height + 0.02:
 		return
-	global_position = Vector3(raised.origin.x, top_y + 0.01, raised.origin.z)
+	# Never put the body where it overlaps something: a body that starts a
+	# physics frame inside a log, a basin rim or a ramp edge can't move in any
+	# direction (playtest round 2, B1). Standing flat on the ledge top is best;
+	# else where a downward sweep from the raised spot comes to rest, which is
+	# free by construction; else don't step at all.
+	var spot := Vector3(raised.origin.x, top_y + 0.01, raised.origin.z)
+	if not _fits_at(spot):
+		spot = raised.origin + land.get_travel()
+		if spot.y <= global_position.y + 0.02 or not _fits_at(spot):
+			return
+	global_position = spot
+	if velocity.y < 0.0:
+		velocity.y = 0.0
 
 
 ## Everything that happens after moving: facing, landing, footsteps, camera,
@@ -721,7 +782,17 @@ func _after_move(delta: float, input: Dictionary, dir: Vector3, fall_before: flo
 	_update_focus()
 	_write_net_state()
 	var ship := _ship_node()
-	_deck_on = ship != null and get_parent() != ship and (riding or ship.is_aboard(self))
+	_deck_on = ship != null and get_parent() != ship and (riding or (ship.is_aboard(self) and _on_ship_or_air(ship)))
+
+
+## Standing on the ship (or in the air above it), not on the ground beside
+## it: only then does the deck carry us. The Aboard box reaches past the hull
+## at the ramp foot, and a deck move there could push someone on the beach
+## into the ramp (playtest round 2, B1 c).
+func _on_ship_or_air(ship: Node3D) -> bool:
+	if not is_on_floor() or _floor_node == null:
+		return true
+	return _floor_node == ship or ship.is_ancestor_of(_floor_node)
 
 
 # --- Camera -------------------------------------------------------------------
@@ -772,11 +843,11 @@ func _landing_squash(impact: float) -> void:
 	var amount := minf(impact * squash_per_speed, squash_max)
 	if _squash and _squash.is_valid():
 		_squash.kill()
-	visual.scale = Vector3.ONE
+	_land_scale = Vector3.ONE
 	_squash = create_tween()
-	_squash.tween_property(visual, "scale", Vector3(1.0 + amount * 0.6, 1.0 - amount, 1.0 + amount * 0.6), 0.06) \
+	_squash.tween_property(self, "_land_scale", Vector3(1.0 + amount * 0.6, 1.0 - amount, 1.0 + amount * 0.6), 0.06) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_squash.tween_property(visual, "scale", Vector3.ONE, 0.16) \
+	_squash.tween_property(self, "_land_scale", Vector3.ONE, 0.16) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
@@ -787,7 +858,11 @@ func _find_floor_node() -> Node:
 		var c := get_slide_collision(i)
 		if c.get_normal().angle_to(up_direction) <= floor_max_angle + 0.01:
 			return c.get_collider() as Node
-	return null
+	# Standing still against a wall, only the wall may be listed: look down.
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.1,
+		global_position + Vector3.DOWN * 0.15, collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.get("collider") as Node if not hit.is_empty() else null
 
 
 ## Every half second on flat, solid ground away from edges, remember where we are
@@ -806,7 +881,7 @@ func _update_safe_spot(delta: float, on_floor: bool) -> void:
 		return
 	if get_floor_normal().y < 0.85 or global_position.y < water_level - 0.2:
 		return
-	if not _ground_all_around():
+	if not _ground_all_around() or not _fits_at(global_position):
 		return
 	_safe_node = floor_3d
 	_safe_local = floor_3d.to_local(global_position)
@@ -827,21 +902,272 @@ func _ground_all_around() -> bool:
 
 func _respawn() -> void:
 	var spot := _spawn_point
+	var ship := get_tree().get_first_node_in_group("ship") as Node3D
 	if _safe_node and is_instance_valid(_safe_node) and _safe_node.is_inside_tree():
 		spot = _safe_node.to_global(_safe_local)
-	else:
-		var ship := get_tree().get_first_node_in_group("ship") as Node3D
-		if ship:
+		# Something may have been put down there since: then the deck.
+		if ship and not _fits_at(spot + Vector3.UP * 0.1):
 			spot = ship.to_global(Vector3(-2, 8.3, 0))
+	elif ship:
+		spot = ship.to_global(Vector3(-2, 8.3, 0))
 	global_position = spot + Vector3.UP * 0.1
 	velocity = Vector3.ZERO
 	_cam_lag = Vector3.ZERO
 	_last_global = global_position
 	_climbing = false
+	_jump_rising = false
+	_stuck_time = 0.0
+	_stuck_from = global_position
 	glider.close()
 	glider.stop_line()
 	_set_swimming_off()
 	Events.notify("Whoops! Back on solid ground.")
+
+
+# --- Stuck safety net ------------------------------------------------------------
+
+## A move that would end this deep (metres) inside something is taken back.
+const GUARD_DEPTH := 0.01
+## ...but at most this many frames in a row, then physics and the net decide.
+const GUARD_MAX_FRAMES := 12
+var _guard_frames: int = 0
+## How many moves the guard took back (tests read it).
+var guard_reverts: int = 0
+
+
+## How many times _unpin had to free a falsely blocked move (tests read it).
+var unpins: int = 0
+
+
+## The main cause of playtest round 2, B1. Walking into pen A's basin (a box
+## squashed to 1.6 x 0.4 x 1.6 on a CSG deck) or the driftwood log (a convex
+## hull on the CSG beach), Godot's physics sometimes reports the wrong contact:
+## the floor, normal up, zero travel, for every move, up included, while the
+## real blocker is the thing beside you. move_and_slide then slides the
+## velocity along the floor (which changes nothing), keeps it, and the body
+## never moves; it also stays "on the floor", so gravity never clears the
+## upward speed of a jump (the tester's frozen 2.25 m/s, 1 mm above the floor).
+## When a real move made no progress and every contact was "floor", find the
+## real wall with a shape query, take the part of the velocity that points
+## into it away and step just out of its margin. If the query misses it too
+## (the log's hull), step back a little the way we came and stop, as at any
+## wall: every other direction then starts from a clean spot and works.
+func _unpin(from: Vector3, intended: Vector3) -> void:
+	if _swimming or intended.length() < 0.01 or get_slide_collision_count() == 0:
+		return
+	if global_position.distance_to(from) > intended.length() * 0.15:
+		return
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y < 0.7:
+			return # a real wall or ceiling: move_and_slide handles it
+	# (test_move can't be asked here: in this state it reports the same
+	# zero-travel floor contact for every direction.)
+	unpins += 1
+	var wall := _wall_normal_near()
+	if wall != Vector3.ZERO:
+		var into := Vector3(velocity.x, 0.0, velocity.z).dot(wall)
+		if into < 0.0:
+			velocity.x -= wall.x * into
+			velocity.z -= wall.z * into
+		var out := global_position + wall * (safe_margin + 0.01)
+		if _fits_at(out):
+			global_position = out
+		return
+	var flat_dir := Vector3(intended.x, 0.0, intended.z)
+	if flat_dir.length() > 0.001:
+		var back := global_position - flat_dir.normalized() * 0.04 + Vector3.UP * safe_margin
+		if _fits_at(back):
+			global_position = back
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
+	# Only a vertical move (a jump) was stuck: lift out of the floor's margin
+	# (the tester found 2 mm freed it).
+	var lifted := global_position + Vector3.UP * (safe_margin + 0.005)
+	if _fits_at(lifted):
+		global_position = lifted
+
+
+## Flat normal of the nearest solid thing touching the body's sides (not the
+## floor), pointing away from it; zero if there is none.
+func _wall_normal_near() -> Vector3:
+	var grow := safe_margin + 0.02
+	# Raised so the grown shape stays clear of the floor under the feet.
+	var query := _body_query(global_position + Vector3.UP * (grow + safe_margin + 0.01), grow)
+	var rest := get_world_3d().direct_space_state.get_rest_info(query)
+	if rest.is_empty():
+		return Vector3.ZERO
+	var n: Vector3 = rest.normal
+	n.y = 0.0
+	if n.length() < 0.2:
+		return Vector3.ZERO
+	n = n.normalized()
+	# Make sure it points from the wall towards us.
+	var to_us := global_position - (rest.point as Vector3)
+	to_us.y = 0.0
+	if to_us.length() > 0.01 and n.dot(to_us) < 0.0:
+		n = -n
+	return n
+
+
+## Godot's physics can squeeze a capsule into a slanted underside (the low
+## end of the beak ramp) or push it into the ground below it, and a body that
+## starts a frame deep inside something can't move at all. So a move from a
+## clean spot that ends deep inside something is undone: you stop instead of
+## getting wedged. Runs only for the player's own machine.
+func _guard_move(before: Vector3, was_clean: bool) -> void:
+	if not was_clean or _fits_at(global_position, -GUARD_DEPTH):
+		_guard_frames = 0
+		return
+	if _guard_frames >= GUARD_MAX_FRAMES:
+		return
+	_guard_frames += 1
+	guard_reverts += 1
+	global_position = before
+	velocity = Vector3(0.0, minf(velocity.y, 0.0), 0.0)
+	_jump_rising = false
+
+
+## True when this player's own capsule (grown by `grow` metres, negative =
+## a hair smaller so resting on a floor or leaning on a wall doesn't count)
+## would overlap anything solid with its feet at `feet`.
+func _fits_at(feet: Vector3, grow: float = -0.005) -> bool:
+	var space := get_world_3d().direct_space_state
+	if not space.intersect_shape(_body_query(feet, grow), 1).is_empty():
+		return false
+	for h: float in [0.35, 0.85, 1.25]:
+		if _inside_skin(space, feet + Vector3.UP * h):
+			return false
+	return true
+
+
+## A shape query for this player's own capsule, grown by `grow` metres, with
+## its feet at `feet` (shapes cached per size).
+func _body_query(feet: Vector3, grow: float) -> PhysicsShapeQueryParameters3D:
+	var cs := $CollisionShape3D as CollisionShape3D
+	var shape: Shape3D = _fit_shapes.get(grow)
+	if shape == null:
+		shape = cs.shape
+		var cap := cs.shape as CapsuleShape3D
+		if cap:
+			var c := CapsuleShape3D.new()
+			c.radius = cap.radius + grow
+			c.height = cap.height + grow * 2.0
+			shape = c
+		_fit_shapes[grow] = shape
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(global_basis * cs.transform.basis, feet + global_basis * cs.transform.origin)
+	query.exclude = _not_me_or_crew()
+	query.collide_with_areas = false
+	query.collision_mask = collision_mask
+	return query
+
+
+## This body and every other player: un-stick checks ignore crewmates (a
+## friend's copy lags a little and may brush into us; that isn't being stuck).
+func _not_me_or_crew() -> Array[RID]:
+	var out: Array[RID] = [get_rid()]
+	for p in get_tree().get_nodes_in_group("player"):
+		if p != self and p is CollisionObject3D:
+			out.append((p as CollisionObject3D).get_rid())
+	return out
+
+
+## True when point p is inside a hollow collider. CSG boxes (the beak ramp)
+## and mesh colliders are only a one-sided skin: a body whose middle got
+## inside one is not seen by shape queries, yet can't move (playtest round 2,
+## B1 c). Tell-tale: a surface just above p is seen from above but not from p.
+func _inside_skin(space: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
+	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.55, p, collision_mask, _not_me_or_crew())
+	down.hit_back_faces = false
+	var from_above := space.intersect_ray(down)
+	if from_above.is_empty():
+		return false
+	var up := PhysicsRayQueryParameters3D.create(p, p + Vector3.UP * 0.55, collision_mask, _not_me_or_crew())
+	up.hit_back_faces = false
+	var from_below := space.intersect_ray(up)
+	return from_below.is_empty() or (from_below.position as Vector3).y > (from_above.position as Vector3).y + 0.01
+
+
+## Watches this machine's player: holding a move or jump key for
+## unstick_after seconds without moving gets a check, and a body that really
+## is wedged gets freed. Leaning on a wall is left alone (it can still move
+## away). Riding, climbing out, the winch line and any open menu or the helm
+## (Events.ui_open clears the input) don't count. Runs only for the player's
+## own machine (the multiplayer authority), like all movement.
+func _watch_stuck(delta: float, input: Dictionary, dir: Vector3) -> void:
+	var wants: bool = (input.move as Vector2).length() > 0.2 or bool(input.jump_held)
+	if global_position.distance_to(_unstick_spot) > 2.0:
+		_unstick_tries = 0 # walked away freely since the last nudge
+	if not unstick_enabled or not wants or riding or gliding \
+			or global_position.distance_to(_stuck_from) > unstick_min_move:
+		_stuck_time = 0.0
+		_stuck_from = global_position
+		return
+	_stuck_time += delta
+	if _stuck_time < unstick_after:
+		return
+	_stuck_time = 0.0
+	_stuck_from = global_position
+	if not _is_wedged():
+		return
+	_unstick_tries += 1
+	_unstick_spot = global_position
+	if _unstick_tries <= 2 and _nudge_free(-dir):
+		unstuck.emit("nudge")
+		return
+	if _unstick_tries < 2:
+		_stuck_time = unstick_after * 0.6 # no room found: try once more soon
+		return
+	_unstick_tries = 0
+	_respawn()
+	unstuck.emit("respawn")
+
+
+## Blocked every way (no room to step in any flat direction or up), or
+## overlapping something: what testers saw as "no key moves me".
+func _is_wedged() -> bool:
+	if not _fits_at(global_position, -0.02):
+		return true
+	for d: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+		var hit := KinematicCollision3D.new()
+		if not test_move(global_transform, d * 0.1, hit) or hit.get_travel().length() > 0.02:
+			return false
+	return true
+
+
+## Looks for free room close by, first straight up, then around (starting
+## with `away`, the way back from where we were pushing), and moves there.
+## Free room means the whole body fits with a little to spare and there is
+## ground (or sea) below. False when there is none within unstick_reach.
+func _nudge_free(away: Vector3) -> bool:
+	var base := global_position
+	var first := Vector3(away.x, 0.0, away.z)
+	first = first.normalized() if first.length() > 0.1 else -_facing()
+	var spots: Array[Vector3] = []
+	for up: float in [0.03, 0.1, 0.25, 0.5]:
+		spots.append(base + Vector3.UP * up)
+	for r: float in [0.3, 0.6, 0.9, unstick_reach]:
+		for k: int in [0, 1, -1, 2, -2, 3, -3, 4]:
+			var side := first.rotated(Vector3.UP, k * PI / 4.0) * r
+			for up: float in [0.05, 0.35]:
+				spots.append(base + side + Vector3.UP * up)
+	var space := get_world_3d().direct_space_state
+	for spot in spots:
+		if not _fits_at(spot, 0.01) or test_move(Transform3D(global_basis, spot), Vector3.UP * 0.05):
+			continue
+		var below := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 0.3, spot + Vector3.DOWN * 2.0)
+		below.exclude = [get_rid()]
+		if space.intersect_ray(below).is_empty() and spot.y > water_level + 0.3:
+			continue # nothing to stand on (ship's edge, cliff)
+		global_position = spot
+		velocity = Vector3.ZERO
+		_jump_rising = false
+		_last_global = global_position
+		_stuck_from = global_position
+		return true
+	return false
 
 
 # --- Footsteps -----------------------------------------------------------------

@@ -235,7 +235,83 @@ def animate(clips):
 
 # --- Export ------------------------------------------------------------------
 
+def merge_parts():
+    """Join the meshes that hang from the same pivot and share a material into
+    one mesh, so the game draws each creature with a handful of draw calls
+    instead of one per spine, toe and feather (the hedgehog went from 94 to
+    about a dozen). The look does not change: modifiers are applied first and
+    every part keeps its exact place, size and smooth/flat shading.
+
+    Left alone: pivots (animations move those), meshes that are animated
+    themselves, and meshes with more than one material. Returns
+    (meshes before, meshes after) so the build can print what it changed.
+    Set CREATURE_NO_MERGE=1 to skip it (e.g. to compare before/after)."""
+    import os
+    import bmesh
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    before = len(meshes)
+    if os.environ.get("CREATURE_NO_MERGE"):
+        return before, before
+    groups = {}
+    for o in meshes:
+        if o.animation_data or len(o.data.materials) > 1:
+            continue
+        m = o.data.materials[0] if o.data.materials else None
+        if m and _see_through(m):
+            continue  # see-through parts are sorted one by one; keep them apart
+        groups.setdefault((o.parent.name if o.parent else "", m.name if m else ""), []).append(o)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for (_parent, _mat), objs in sorted(groups.items()):
+        if len(objs) < 2:
+            continue
+        objs.sort(key=lambda o: o.name)
+        keep = objs[0]
+        # The joined mesh sits at its pivot with no offset of its own, so its
+        # bounds stay tight; every part's own placement goes into the mesh.
+        from mathutils import Matrix
+        to_keep = keep.parent.matrix_world.inverted() if keep.parent else Matrix.Identity(4)
+        bm = bmesh.new()
+        for o in objs:
+            ev = o.evaluated_get(depsgraph)
+            me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=depsgraph)
+            me.transform(to_keep @ o.matrix_world)
+            if (to_keep @ o.matrix_world).is_negative:
+                me.flip_normals()
+            bm.from_mesh(me)
+            bpy.data.meshes.remove(me)
+        merged = bpy.data.meshes.new(keep.name)
+        bm.to_mesh(merged)
+        bm.free()
+        for m in keep.data.materials:
+            merged.materials.append(m)
+        old_mesh = keep.data
+        keep.modifiers.clear()
+        keep.data = merged
+        keep.matrix_parent_inverse = Matrix.Identity(4)
+        keep.location = (0, 0, 0)
+        keep.rotation_euler = (0, 0, 0)
+        keep.scale = (1, 1, 1)
+        if old_mesh.users == 0:
+            bpy.data.meshes.remove(old_mesh)
+        for o in objs[1:]:
+            bpy.data.objects.remove(o, do_unlink=True)
+    after = len([o for o in bpy.data.objects if o.type == "MESH"])
+    return before, after
+
+
+def _see_through(m):
+    if getattr(m, "surface_render_method", "DITHERED") == "BLENDED":
+        return True
+    if getattr(m, "blend_method", "OPAQUE") not in ("OPAQUE", "CLIP", "HASHED"):
+        return True
+    b = m.node_tree.nodes.get("Principled BSDF") if m.use_nodes and m.node_tree else None
+    return bool(b and b.inputs["Alpha"].default_value < 1.0)
+
+
 def export(path):
+    before, after = merge_parts()
+    if before != after:
+        print("  merged %d meshes into %d" % (before, after))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(
         filepath=path,

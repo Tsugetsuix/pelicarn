@@ -191,6 +191,35 @@ func _make(world: Node, species_id: String, scene_path: String, spot: Vector3, i
 	return c
 
 
+## Host: a patient was set free at `spot`. It stays in the world as a healthy
+## wild animal and heads back to a group of its kind on that island (or makes
+## its home right there), so everyone sees it go home. Returns the animal, or
+## null when it can't be placed (tests with Wildlife off, no world).
+func add_released(species_id: String, scene_path: String, spot: Vector3) -> Node3D:
+	var world := _world()
+	if world == null or not enabled or scene_path == "" or not ResourceLoader.exists(scene_path):
+		return null
+	var centres := island_centres()
+	var island_id := ""
+	for id in centres:
+		if island_id == "" or (centres[id] as Vector3).distance_to(spot) < (centres[island_id] as Vector3).distance_to(spot):
+			island_id = id
+	var home := spot
+	var best := INF
+	for c in animals():
+		if str(c.get("species_id")) == species_id and (c as Node3D).global_position.distance_to(spot) < best:
+			best = (c as Node3D).global_position.distance_to(spot)
+			home = c.get("found_position")
+	var animal := _make(world, species_id, scene_path, spot, island_id)
+	animal.found_position = home
+	animal.set_meta("released", true)
+	if island_id != "":
+		if not _pops.has(island_id):
+			_pops[island_id] = []
+		(_pops[island_id] as Array).append(animal)
+	return animal
+
+
 func clear_population(island_id: String) -> void:
 	for c in _pops.get(island_id, []):
 		if is_instance_valid(c):

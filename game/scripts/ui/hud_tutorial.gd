@@ -42,9 +42,19 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _step.is_empty() or _hint_shown or objective == null:
+	if _step.is_empty() or objective == null:
 		return
 	if _tutorial == null or not _tutorial.is_active():
+		return
+	# A hint that stopped being true (not near the animal, patient not ready)
+	# goes away, and the wait starts again when it is true once more.
+	if _tutorial.has_method("step_relevant") and not _tutorial.step_relevant(_step):
+		if _hint_shown:
+			objective.clear_hint(str(_step.text))
+			_hint_shown = false
+		_step_time = 0.0
+		return
+	if _hint_shown:
 		return
 	var ev := get_node_or_null("/root/Events")
 	if ev and ev.ui_open:

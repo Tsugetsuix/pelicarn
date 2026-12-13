@@ -43,6 +43,15 @@ same for a creature placed in the real game world.
 hours (from its bedtime need, see `SLEEP_HOURS`), `idle` otherwise, `walk`
 when it is ready for release, and `fly` (or `walk` for walkers) when released.
 
+## Fewer draw calls on export
+
+Before export, `kit.merge_parts()` joins the meshes that hang from the same
+pivot and share a material (spines, toes, feathers) into one mesh. The look
+and the animations don't change (pivots stay; see-through parts stay apart),
+but each creature costs about half the draw calls (average 43 -> 24). The build
+prints "merged N meshes into M". Set `CREATURE_NO_MERGE=1` to skip it, e.g. to
+render a before/after comparison. `tests/asset_check.gd` checks the budgets.
+
 ## Check all models
 
     godot --headless --path game --script res://tests/creature_models_check.gd

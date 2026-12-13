@@ -207,7 +207,7 @@ func run():
 	Input.action_release("move_forward")
 	await physics(4)
 	check(player.crouching, "the player is crouching")
-	check(player.get_node("Visual").position.y < -0.1, "crouching lowers the body")
+	check(player.get_node("Visual").scale.y < 0.9, "crouching makes the body shorter")
 	var close := flat_dist(player.global_position, c.global_position)
 	check(close < 2.0, "crept up to %.1f m" % close)
 	check(not crouch_fled, "it didn't notice or flee (highest alarm %.2f)" % max_alert)

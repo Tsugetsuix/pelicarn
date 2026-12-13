@@ -42,7 +42,8 @@ const LABELS := {
 ## Size of the area on the floor, centred on this node.
 @export var size: Vector2 = Vector2(10, 10)
 
-var settings := {"food": "fish", "nook": "none", "basin": "empty", "lamp": "bright", "mess": 0, "swept": false}
+## "bowl": food put out before a patient arrived, still waiting to be eaten.
+var settings := {"food": "fish", "nook": "none", "basin": "empty", "lamp": "bright", "mess": 0, "swept": false, "bowl": false}
 
 @onready var burrow_visual: Node3D = $Burrow
 @onready var leaves_visual: Node3D = $Leaves
@@ -238,8 +239,19 @@ func put_food(item: CareItem) -> bool:
 		if not p.feed(food):
 			Events.notify("The %s already had a nibble today. It sniffs the new food and turns away." % p.species_short_name())
 	else:
+		# Waits in the bowl: the next patient put in this pen eats it (Creature.on_dropped).
+		settings["bowl"] = true
 		Events.notify("%s is in the bowl, ready for a patient." % str(LABELS.get(food, food)).capitalize())
 	return true
+
+
+## Host: a patient just moved in. Food that was waiting in the bowl counts as
+## today's meal (so a teammate can get the pen ready while another catches).
+func serve_waiting_food(p: Node) -> void:
+	if not multiplayer.is_server() or not bool(settings.get("bowl", false)):
+		return
+	settings["bowl"] = false
+	p.feed(settings.food)
 
 
 ## Host: pour a full bucket into the basin, or scoop the basin out with an
