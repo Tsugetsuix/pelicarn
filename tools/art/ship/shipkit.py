@@ -105,6 +105,16 @@ PALETTE = {
     "bread": ("#d99a52", 0.9, 0.0),
     "blueprint": ("#3f6fa8", 0.85, 0.0),
     "carrot": ("#f08a3a", 0.8, 0.0),
+    # concept A ship (2026-12-13): warmer canvas, darker hull wood, dark wing tips
+    "envcanvas": ("#ecdcb8", 0.9, 0.0),
+    "envcanvas2": ("#dcc59c", 0.9, 0.0),
+    "featherdark": ("#3b3633", 0.8, 0.0),
+    "hullwood": ("#ad6d3d", 0.72, 0.0),
+    "hullwood2": ("#9c5f33", 0.74, 0.0),
+    "beakA": ("#f0c27c", 0.5, 0.0),
+    "beakA2": ("#d99a55", 0.55, 0.0),
+    "beaktipA": ("#e0784a", 0.5, 0.0),
+    "pouchA": ("#e7a07a", 0.6, 0.0),
 }
 
 

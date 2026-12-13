@@ -9,7 +9,7 @@ extends CanvasLayer
 ##   hud_tutorial.gd   tutorial steps and tips as hint lines, chatter as subtitles
 ##   hud_marker.gd     objective marker (quiet: no metres, no bobbing)
 ##   hud_moments.gd    island titles, sleep fade
-##   notebook_screen.gd, map_chart.gd  the notebook and the drawn map
+##   notebook_screen.gd, map_atlas.gd  the notebook and the 3D atlas map
 ## Screens built here: dialogue (subtitle style), world map, workshop, care
 ## picker, morning note. Shared look: scripts/ui/hud_style.gd.
 
@@ -40,7 +40,7 @@ var dialogue_speaker_name := ""
 var _archive_panel: Control
 var _map_panel: PanelContainer
 var _map_list: VBoxContainer
-var _map_chart: MapChart
+var _map_chart: MapAtlas
 var _map_side: VBoxContainer
 var _counters_label: Label
 var _workshop_panel: PanelContainer
@@ -467,7 +467,7 @@ func _island_label(island_id: String) -> String:
 	return a.island_name if a else island_id.capitalize()
 
 
-# --- World map: a drawn chart --------------------------------------------------------
+# --- World map: a 3D atlas ----------------------------------------------------------
 
 func _build_map() -> void:
 	_map_panel = HudStyle.page(20)
@@ -491,10 +491,14 @@ func _build_map() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 18)
 	_map_list.add_child(body)
-	_map_chart = MapChart.new()
+	_map_chart = MapAtlas.new()
 	_map_chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map_chart.clip_contents = true
+	_map_chart.island_hovered.connect(func(id: String) -> void:
+		var s := get_tree().get_first_node_in_group("ship")
+		var a: Node = s.find_anchor(id) if s else null
+		if a:
+			_show_island(a))
 	body.add_child(_map_chart)
 	_map_side = VBoxContainer.new()
 	_map_side.custom_minimum_size = Vector2(330, 0)
@@ -508,8 +512,7 @@ func _open_map() -> void:
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship == null or ship.traveling:
 		return
-	for child in _map_chart.get_children():
-		child.free()
+	_map_chart.clear_pins()
 	var lookout := Progress.is_built("crows_nest")
 	var data: Array = []
 	var first_pick: Node = null
@@ -530,7 +533,7 @@ func _open_map() -> void:
 		b.pressed.connect(func() -> void:
 			_close_map()
 			ship.travel_to(anchor))
-		_map_chart.add_child(b)
+		_map_chart.add_pin(b)
 		var gp: Vector3 = a.global_position
 		data.append({"id": a.island_id, "name": a.island_name, "sea": a.sea_id, "world": Vector2(gp.x, gp.z),
 			"open": Progress.can_enter_sea(a.sea_id), "here": here, "button": b})

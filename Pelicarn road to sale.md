@@ -125,6 +125,7 @@ Crouch (quiet), toss food (lure) and pick up are the three new verbs. Carrying a
 | 4.5 | A distinct look: lean harder into the pelican ship, brass and warm lamplight so screenshots are recognisable at a glance | Art |
 | 4.6 | A free demo: the first sea, about 45 minutes, ending as the Mistbank opens | all |
 | 4.7 | Steam page: capsule showing the pelican ship and an animal in arms; trailer that opens on the beak jump | later, with Romke |
+| 4.8 | Achievements: the base of 39 (5 secret) is in (2026-12-13, "Pelicarn achievements.md"); add more and their icons, then enter them in Steamworks with GodotSteam | Gameplay + Art, near launch |
 
 ### Co-op (decided 2026-12-12: at least 4 players at launch)
 
