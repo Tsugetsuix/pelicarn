@@ -849,7 +849,11 @@ func _process(delta: float) -> void:
 			InteractFX.pop(_bubble, 0.25, 0.25)
 			var audio := get_node_or_null("/root/Audio")
 			if audio:
-				audio.play_creature_call(str(creature.get("species_id")), creature.global_position)
+				audio.play_startle(str(creature.get("species_id")), creature.global_position)
+		elif state == S.EAT:
+			var audio := get_node_or_null("/root/Audio")
+			if audio:
+				audio.play_sfx("munch", creature.global_position, -2.0)
 
 
 # --- Co-op: clients follow the host ---------------------------------------------

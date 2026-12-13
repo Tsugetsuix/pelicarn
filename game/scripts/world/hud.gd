@@ -403,9 +403,10 @@ func _update_controls(tutorial: Node, show_world: bool) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var compact := vp.x < 1400
 	var pairs := [[HudStyle.move_keys(), "Move"], [HudStyle.look_name(), "Look"], [HudStyle.key_name("jump"), "Jump"],
-		[HudStyle.key_name("sprint"), "Run"], [HudStyle.key_name("interact"), "Use"], [HudStyle.key_name("open_archive"), "Archive"],
-		[HudStyle.key_name("time_skip"), "Wait 1h"]]
+		[HudStyle.key_name("sprint"), "Run"], [HudStyle.key_name("crouch"), "Sneak"], [HudStyle.key_name("interact"), "Use"],
+		[HudStyle.key_name("toss"), "Treat"], [HudStyle.key_name("open_archive"), "Archive"]]
 	if not compact:
+		pairs.append([HudStyle.key_name("time_skip"), "Wait 1h"])
 		pairs.append([HudStyle.key_name("toggle_camera"), "Camera"])
 	var sig := str(pairs)
 	if sig != _controls_sig:

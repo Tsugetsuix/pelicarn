@@ -395,6 +395,9 @@ func slip_out() -> bool:
 	else:
 		Events.notify(text)
 	InteractFX.float_text(self, "wriggle!")
+	var audio := get_node_or_null("/root/Audio")
+	if audio:
+		audio.play_sfx("wriggle_squeak", global_position)
 	return true
 
 
@@ -411,6 +414,10 @@ func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
 		elif Progress.is_built("carry_crate"):
 			w *= 0.5
 		wriggle = w
+		if w >= 0.4:
+			var audio := get_node_or_null("/root/Audio")
+			if audio:
+				audio.play_sfx("wriggle_squeak", global_position, -3.0)
 	super.on_picked_up(by, carry_point)
 	# A startled little hop in the basket (looks only).
 	InteractFX.hop(body_visual, 0.14, 0.36)

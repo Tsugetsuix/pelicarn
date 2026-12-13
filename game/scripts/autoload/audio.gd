@@ -398,6 +398,17 @@ func play_creature_call(species_id: String, position: Variant = null) -> void:
 		play_sfx("call_" + fam, position)
 
 
+## A wild creature takes fright: its call, plus a wing flap for birds or a
+## little squeak for small critters.
+func play_startle(species_id: String, position: Variant = null) -> void:
+	var fam := call_family(species_id)
+	play_creature_call(species_id, position)
+	if fam in ["songbird", "seabird", "duck", "owl"]:
+		play_sfx("startle_flap", position)
+	elif fam in ["squeak", ""]:
+		play_sfx("startle_squeak", position, -4.0)
+
+
 ## Which family of calls a species uses (CALL_OVERRIDES, then name keywords,
 ## then rarity/size from the species data).
 func call_family(species_id: String) -> String:
@@ -760,13 +771,13 @@ func _on_message(text: String) -> void:
 		if _now() - _last_arrival_sound > 1.0:
 			_on_voyage_finished()
 	elif t.contains("the bowl will get"):
-		play_sfx("prop_knock", null, -6.0)
+		play_sfx("food_plop", _ppos())
 	elif t.contains("basin now holds"):
-		play_sfx("splash_out", null, -8.0)
+		play_sfx("bucket_pour", _ppos(), -4.0)
 	elif t.contains("nook is now"):
 		play_sfx("bush_rustle", null, -4.0)
 	elif t.contains("lamp is now"):
-		play_ui("click")
+		play_sfx("dial_click", _ppos())
 	elif t.contains("can't") or t.contains("occupied") or t.contains("needs the"):
 		play_ui("error")
 
