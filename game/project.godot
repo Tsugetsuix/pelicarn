@@ -32,6 +32,7 @@ Social="*res://scripts/net/social.gd"
 Wildlife="*res://scripts/world/wildlife.gd"
 Happenings="*res://scripts/world/happenings.gd"
 Keepsakes="*res://scripts/autoload/keepsakes.gd"
+Achievements="*res://scripts/autoload/achievements.gd"
 
 [display]
 

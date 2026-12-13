@@ -9,6 +9,8 @@ extends StaticBody3D
 
 ## Where reeled crates land (ship space).
 const DECK_SPOT := Vector3(5.0, 9.5, 5.0)
+## Who started reeling in (for their "Sky Scavenger" achievement count).
+var _reeler: Node3D = null
 
 
 func _ready() -> void:
@@ -89,6 +91,7 @@ func can_interact(_player: Node3D) -> bool:
 
 ## Host: reel in the nearest crate (if any).
 func interact(_player: Node3D) -> void:
+	_reeler = _player
 	InteractFX.press(self)
 	var sky := _sky()
 	var crate: Node3D = sky.crate_near_ship(_ship(), SkyDB.WINCH_RANGE) if sky else null
@@ -110,6 +113,9 @@ func _landed(_crate: Node3D) -> void:
 	Progress.add_supplies(amount)
 	InteractFX.float_text(self, "+%d supplies" % amount, 1.9)
 	Events.notify("Salvage reeled aboard: +%d supplies." % amount)
+	var ach := get_node_or_null("/root/Achievements")
+	if ach and _reeler != null and is_instance_valid(_reeler):
+		ach.count("salvage", 1, _reeler)
 	var net := get_node_or_null("/root/Net")
 	if net and net.is_online() and net.is_host():
 		net.push_now()

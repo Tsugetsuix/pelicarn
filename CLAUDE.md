@@ -7,6 +7,7 @@
 - Placeholder art uses CSG primitives and simple materials. Real art comes later (bright, chunky stylized 3D with warm steampunk materials).
 - Validate changes headless before handing over: `godot --headless --path game --import`, then `godot --headless --path game --script res://tests/smoke_full_rescue.gd` (plays a full rescue and prints what happens; extend it when adding features).
 - Separate from Romke's graveyard incremental game; don't mix them.
+- Achievements (2026-12-13, see `Pelicarn achievements.md`): list in `scripts/data/achievements_db.gd` (`AchievementsDB.LIST`: id, Steam API name, title, text, hidden, group, scope crew/you, check, goal, stat), autoload `Achievements` (`scripts/autoload/achievements.gd`, last autoload) keeps them per player in `user://achievements.cfg` (not per save slot), shows the unlock card, and calls GodotSteam when present. Crew goals are read from Archive/Progress/pens every second (a joining friend earns them only when the goal is reached while they play); personal ones: `Achievements.award(id, player)` / `count(stat, n, player)` on the host (sent to that player's machine), `unlock(id)` for local-only things. Screen: `Menus.open_achievements()` (title + pause). Test: `tests/smoke_achievements.gd`; co-op check in `tests/net_test.gd`; shots `menu_achievements`, `menu_achievement_card` in `tests/screenshot_menus.gd`. New gameplay with a clear "moment" should add an achievement or a hook.
 
 ## Layout
 

@@ -93,6 +93,7 @@ func puffin():
 
 func run():
 	await frames(10)
+	root.get_node("Achievements").reset_all()
 	if role == "host":
 		await run_host()
 	else:
@@ -626,6 +627,12 @@ func glide_and_winch():
 	check(up, "hauled up onto the deck")
 	await seconds(0.5)
 	sync.send("winched")
+	# Achievements are earned on our own machine, also for things the host ran.
+	var ach = root.get_node("Achievements")
+	var got_all := await wait_for(func(): return ach.is_unlocked("umbrella_weather") and ach.is_unlocked("up_the_rope") \
+			and ach.is_unlocked("crewmates") and ach.sets.get("treatments", []).size() == 1, 5.0)
+	check(got_all, "our achievements: glider %s, winch line %s, crewmates %s, treatment games %s" % [
+		ach.is_unlocked("umbrella_weather"), ach.is_unlocked("up_the_rope"), ach.is_unlocked("crewmates"), ach.sets.get("treatments", [])])
 
 
 func face_and_press(target: Node3D):

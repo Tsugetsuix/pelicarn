@@ -1,0 +1,142 @@
+extends SceneTree
+## Achievements: the list is sound, counters and events unlock, saving works.
+## Run: godot --headless --path game --script res://tests/smoke_achievements.gd
+
+var failures := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("PASS " if ok else "FAIL ") + what)
+	if not ok:
+		failures += 1
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var db: GDScript = load("res://scripts/data/achievements_db.gd")
+	var list: Array = db.LIST
+	var ach: Node = root.get_node("Achievements")
+	var archive: Node = root.get_node("Archive")
+	var progress: Node = root.get_node("Progress")
+	ach.reset_all()
+
+	# --- The list -------------------------------------------------------------------
+	check(list.size() >= 25, "at least 25 achievements (%d)" % list.size())
+	var hidden := list.filter(func(a): return a.get("hidden", false)).size()
+	check(hidden >= 3 and hidden <= 5, "3 to 5 hidden (%d)" % hidden)
+	var ids := {}
+	var steams := {}
+	var bad := []
+	for a in list:
+		for key in ["id", "steam", "title", "text", "group", "scope", "check"]:
+			if not a.has(key) or str(a[key]) == "":
+				bad.append("%s missing %s" % [a.get("id", "?"), key])
+		if ids.has(a.id):
+			bad.append("duplicate id " + a.id)
+		ids[a.id] = true
+		if steams.has(a.steam):
+			bad.append("duplicate steam name " + a.steam)
+		steams[a.steam] = true
+		if not RegEx.create_from_string("^[A-Z0-9_]+$").search(a.steam):
+			bad.append("steam name not UPPER_SNAKE: " + a.steam)
+		if a.group not in db.GROUPS:
+			bad.append("unknown group " + a.group)
+		if a.scope not in ["crew", "you"]:
+			bad.append("unknown scope " + a.scope)
+	check(bad.is_empty(), "every entry is complete and unique %s" % [bad])
+	check(db.island_ids().size() == 13, "13 islands to visit (%d)" % db.island_ids().size())
+	# Each goal must be reachable.
+	for a in list:
+		if a.has("goal"):
+			var pr: Array = ach.progress(a.id)
+			if int(pr[1]) <= 0:
+				bad.append(a.id)
+	check(bad.is_empty(), "every goal is positive %s" % [bad])
+
+	# --- Crew counters --------------------------------------------------------------
+	check(not ach.is_unlocked("first_page"), "nothing earned after reset")
+	archive.discover("puffin")
+	ach._check_counters()
+	check(ach.is_unlocked("first_page"), "discovering a species earns First Page")
+	check(not ach.is_unlocked("keen_eye"), "Keen Eye not yet")
+	var all: Array = SpeciesDB.all_ids()
+	for i in 9:
+		archive.discover(all[i + 1])
+	ach._check_counters()
+	check(ach.is_unlocked("keen_eye"), "10 species earns Keen Eye")
+	check(ach.progress("every_page") == [10, all.size()], "Every Page shows 10 / %d (%s)" % [all.size(), ach.progress("every_page")])
+	archive.add_rescue("puffin")
+	ach._check_counters()
+	check(ach.is_unlocked("homeward_bound"), "a release earns Homeward Bound")
+	progress.reputation = 15
+	ach._check_counters()
+	check(ach.is_unlocked("warden"), "reputation 15 earns Warden")
+	check(not ach.is_unlocked("legend_of_the_pelicarn"), "top rank not yet")
+	var legend := ""
+	for s in all:
+		if str(SpeciesDB.get_species(s).get("rarity", "")) == "legendary":
+			legend = s
+			break
+	archive.add_rescue(legend)
+	ach._check_counters()
+	check(ach.is_unlocked("legend_returned") and ach.is_unlocked("stuff_of_legends"), "releasing a legend earns Legend Returned and Stuff of Legends")
+
+	# --- Your own deeds -------------------------------------------------------------
+	ach.count("salvage", 9)
+	check(not ach.is_unlocked("sky_scavenger"), "9 salvage is not enough")
+	ach.count("salvage", 1)
+	check(ach.is_unlocked("sky_scavenger"), "10 salvage earns Sky Scavenger")
+	ach.on_treatment(1, 0, "bandage", 0.9)
+	check(ach.is_unlocked("steady_hands"), "a 0.9 treatment earns Steady Hands")
+	ach.on_treatment(1, 0, "thorns", 0.2)
+	check(not ach.is_unlocked("field_medic"), "two treatment games is not Field Medic")
+	ach.on_treatment(1, 0, "medicine", 0.2)
+	check(ach.is_unlocked("field_medic"), "all three games earn Field Medic")
+	for island in db.island_ids():
+		ach.add_to_set("islands", island)
+	check(ach.is_unlocked("island_hopper"), "every island earns Island Hopper")
+	check(ach.unlock("night_owl") and not ach.unlock("night_owl"), "unlock returns true once only")
+
+	# --- Saved for the player, not the slot -----------------------------------------
+	var count_before: int = ach.unlocked_count()
+	var salvage: int = ach.stats.get("salvage", 0)
+	ach.earned = {}
+	ach.stats = {}
+	ach.sets = {}
+	ach._load()
+	check(ach.unlocked_count() == count_before and int(ach.stats.get("salvage", 0)) == salvage, "achievements load back from achievements.cfg (%d)" % count_before)
+
+	# --- In the world: catching, the menu screen --------------------------------------
+	var world: Node = load("res://scenes/world/test_island.tscn").instantiate()
+	root.add_child(world)
+	for i in 30:
+		await process_frame
+	var player: Node = world.get_node("Player")
+	ach._watch_local(0.25)
+	check(ach.is_unlocked("hands_on_the_wheel") == false, "standing on the island isn't taking the helm")
+	check("puffin_isle" in ach.sets.get("islands", []), "standing on Puffin Isle counts it as visited")
+	var creature: Node = null
+	for c in root.get_tree().get_nodes_in_group("creature"):
+		creature = c
+		break
+	if creature:
+		if creature.get("brain"):
+			creature.brain.settle()
+		ach._hook_players()
+		player.global_position = creature.global_position + Vector3(0, 0, 1)
+		creature.interact(player)
+		check(ach.is_unlocked("gently_does_it"), "scooping up a hurt creature earns Gently Does It")
+	else:
+		check(false, "found a hurt creature to catch")
+	var menus: Node = root.get_node("Menus")
+	menus.open_achievements()
+	await process_frame
+	check(menus.top_kind() == "achievements", "the Achievements screen opens")
+	menus.close_all()
+
+	ach.reset_all()
+	print("TOTAL FAILURES: %d" % failures)
+	quit(1 if failures > 0 else 0)

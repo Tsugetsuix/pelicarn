@@ -353,3 +353,6 @@ func _check_overboard(delta: float) -> void:
 		p.global_position = ship.to_global(Vector3(-2, 8.6, 6))
 		p.velocity = Vector3.ZERO
 		Events.notify("Splash! The crew fishes you out with a big net and plonks you back on deck.")
+		var ach := get_node_or_null("/root/Achievements")
+		if ach:
+			ach.unlock("man_overboard")

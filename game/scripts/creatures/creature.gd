@@ -175,6 +175,9 @@ func interact(player: Node3D) -> void:
 	super.interact(player)
 	if pinch and carrier == player:
 		Events.notify("You scoop up the %s. It pinches your thumb. Ow! Fair enough." % species_short_name())
+		var ach := get_node_or_null("/root/Achievements")
+		if ach:
+			ach.award("fair_enough", player)
 		var audio := get_node_or_null("/root/Audio")
 		if audio:
 			audio.play_sfx("pinch_ow", global_position)
@@ -398,6 +401,9 @@ func slip_out() -> bool:
 	else:
 		Events.notify(text)
 	InteractFX.float_text(self, "wriggle!")
+	var ach := get_node_or_null("/root/Achievements")
+	if ach:
+		ach.award("butterfingers", by)
 	var audio := get_node_or_null("/root/Audio")
 	if audio:
 		audio.play_sfx("wriggle_squeak", global_position)

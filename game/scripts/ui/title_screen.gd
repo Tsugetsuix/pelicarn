@@ -280,6 +280,7 @@ func _build_ui() -> void:
 	_menu_button("New game", func() -> void: _menus().open_slots("new"))
 	_load = _menu_button("Load game", func() -> void: _menus().open_slots("load"))
 	_menu_button("Play together", func() -> void: _menus().open_play_together())
+	_menu_button("Achievements", func() -> void: _menus().open_achievements())
 	_menu_button("Settings", func() -> void: _menus().open_settings())
 	_menu_button("Credits", func() -> void: _menus().open_credits())
 	_menu_button("Quit", func() -> void: get_tree().quit())

@@ -363,6 +363,7 @@ func open_pause() -> void:
 		buttons.add_child(_button("Save game", _save_now))
 	buttons.add_child(_button("Settings", open_settings))
 	buttons.add_child(_button("Controls", open_controls))
+	buttons.add_child(_button("Achievements", open_achievements))
 	buttons.add_child(_button("Leave the crew and go to title" if client else "Save and quit to title", _quit_to_title))
 	buttons.add_child(_button("Quit to desktop" if client else "Save and quit to desktop", _quit_to_desktop))
 	_toast = _label("", "MutedLabel")
@@ -993,6 +994,81 @@ func _credits_bbcode() -> String:
 	t += "[font_size=15][color=#%s]Godot Engine licence\n\n%s[/color][/font_size]" % [
 		muted, Engine.get_license_text().strip_edges()]
 	return t
+
+
+# --- Achievements ---------------------------------------------------------------------------
+
+## Every achievement, grouped, with progress. Secret ones stay hidden until earned.
+func open_achievements() -> void:
+	var ach := get_node_or_null("/root/Achievements")
+	var box := _screen("Achievements", 820)
+	if ach == null:
+		box.add_child(_label("Achievements aren't available.", "MutedLabel"))
+		box.add_child(_button("Back", back))
+		_show(box, "achievements")
+		return
+	var summary := _label("%d of %d earned" % [ach.unlocked_count(), ach.total()], "SubheadingLabel")
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(summary)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(780, 520)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.focus_mode = Control.FOCUS_ALL
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	for group in AchievementsDB.GROUPS:
+		var defs: Array = AchievementsDB.LIST.filter(func(a): return a.group == group)
+		if defs.is_empty():
+			continue
+		var got := defs.filter(func(a): return ach.is_unlocked(a.id)).size()
+		var head := _label("%s   %d / %d" % [group, got, defs.size()], "SubheadingLabel")
+		head.add_theme_color_override("font_color", GOLD)
+		list.add_child(head)
+		for def in defs:
+			list.add_child(_achievement_row(ach, def))
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 8)
+		list.add_child(gap)
+	box.add_child(_button("Back", back))
+	_footer(box)
+	_show(box, "achievements")
+	scroll.grab_focus.call_deferred()
+
+
+func _achievement_row(ach: Node, def: Dictionary) -> Control:
+	var done: bool = ach.is_unlocked(def.id)
+	var secret: bool = def.get("hidden", false) and not done
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	# A wax seal: bright once earned, faded while still to do.
+	var mark: Control = HudIcon.make("seal", 36)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark.modulate = Color.WHITE if done else Color(1, 1, 1, 0.22)
+	row.add_child(mark)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 0)
+	row.add_child(col)
+	var title := _label("Secret achievement" if secret else str(def.title))
+	if not done:
+		title.add_theme_color_override("font_color", MUTED)
+	col.add_child(title)
+	var text := _label("Keep exploring to find this one." if secret else str(def.text), "MutedLabel", true)
+	col.add_child(text)
+	var right := _label("", "MutedLabel")
+	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.custom_minimum_size = Vector2(110, 0)
+	if done:
+		right.text = _date(int(ach.earned[def.id]))
+	elif not secret:
+		var pr: Array = ach.progress(def.id)
+		if int(pr[1]) > 1:
+			right.text = "%d / %d" % [pr[0], pr[1]]
+	row.add_child(right)
+	return row
 
 
 # --- Play together (co-op) ------------------------------------------------------------
