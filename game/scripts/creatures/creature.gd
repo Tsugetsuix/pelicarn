@@ -13,6 +13,9 @@ const CLEAN_RECOVERY := 4.0
 ## A mid-recovery check at the treatment table is due from this recovery on.
 const MID_TREATMENT_AT := 30.0
 const BASE_RECOVERY := 15.0
+## Nights to heal with every need met (two for species with long care).
+const NIGHTS_TO_HEAL := 1.0
+const NIGHTS_LONG_CARE := 2.0
 const WRONG_FOOD_RECOVERY := 5.0
 const RECOVERY_PER_NEED := 12.0
 ## Days in a row without food before the creature passes away.
@@ -547,6 +550,30 @@ func needs_met() -> Array:
 	return met
 
 
+## Recovery points for one night with these needs met (Romke, 2026-12-13:
+## care must matter). Food alone only holds a patient steady; healing comes
+## from the other needs. All needs met heals in one night (two for species
+## with long care), partly met heals partly. Wrong food heals nothing.
+func nightly_recovery(met: Array) -> float:
+	if not (fed_today and ate_right_food):
+		return 0.0
+	var others_total := 0
+	for need_id in SpeciesDB.need_ids(species_id):
+		if SpeciesDB.need(species_id, need_id).setting != "food":
+			others_total += 1
+	var others_met := met.size() - 1
+	var share := 1.0 if others_total == 0 else float(others_met) / float(others_total)
+	if share <= 0.0:
+		return 0.0
+	var nights := NIGHTS_LONG_CARE if float(SpeciesDB.get_species(species_id).get("care_days", 2)) > 3.0 else NIGHTS_TO_HEAL
+	var pace := 1.0
+	if Progress.is_built("sick_bay"):
+		pace *= 1.25  # Dr. Ada's treatments
+	pace *= 1.0 + treat_bonus  # the treatment table mini-games
+	var clean := CLEAN_RECOVERY if enclosure and enclosure.has_method("is_clean") and enclosure.is_clean() else 0.0
+	return (100.0 * share * share / nights + clean) * pace
+
+
 func _on_day_started(_day: int) -> void:
 	# Co-op: care is scored on the host only; clients are sent the result.
 	if state == State.WILD or not multiplayer.is_server():
@@ -555,15 +582,10 @@ func _on_day_started(_day: int) -> void:
 		days_unfed = 0
 		var met := needs_met()
 		if state == State.IN_CARE:
-			var base := BASE_RECOVERY if ate_right_food else WRONG_FOOD_RECOVERY
-			var others := met.size() - (1 if ate_right_food else 0)
-			# Species that need longer care (catalogue "care_days") heal more slowly.
-			var pace := 2.0 / maxf(1.0, float(SpeciesDB.get_species(species_id).get("care_days", 2)))
-			if Progress.is_built("sick_bay"):
-				pace *= 1.25  # Dr. Ada's treatments
-			pace *= 1.0 + treat_bonus  # the treatment table mini-games
-			var clean := CLEAN_RECOVERY if enclosure and enclosure.has_method("is_clean") and enclosure.is_clean() else 0.0
-			recovery = minf(100.0, recovery + (base + RECOVERY_PER_NEED * others + clean) * pace)
+			var gain := nightly_recovery(met)
+			recovery = minf(100.0, recovery + gain)
+			if gain <= 0.0:
+				Events.notify("The %s was fed, so it held steady, but it isn't healing. Check its bubble: something in its pen is still wrong." % species_short_name())
 		for need_id in met:
 			if Archive.confirm(species_id, need_id):
 				Events.notify("New archive entry: " + SpeciesDB.need(species_id, need_id).archive)

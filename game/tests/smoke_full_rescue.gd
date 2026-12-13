@@ -396,12 +396,16 @@ func check_shell_cay():
 		check(c.needs_met().size() == 4, "all needs")
 	Clock.skip_to_hour(7)
 	await frames(4)
+	var healed := {}
+	for id in ids:
+		healed[id] = creature(id).recovery
+		check(healed[id] > 40.0, "%s healed a lot in one night with every need met (%d%%)" % [id, int(healed[id])])
 	save_game.save()
 	save_game.load_into(scene)
 	await frames(6)
 	for id in ids:
 		var c = creature(id)
-		check(c.recovery == 51 and c.enclosure != null and Ar.knows(id, "shelter"), "saved health, pen and archive")
+		check(is_equal_approx(c.recovery, healed[id]) and c.enclosure != null and Ar.knows(id, "shelter"), "saved health, pen and archive")
 		c.enclosure.use_station("food")
 	Clock.skip_to_hour(7)
 	await frames(5)
@@ -497,12 +501,14 @@ func check_expedition(id: String, node_name: String):
 		check(patient.needs_met().size() == 4, species + " care")
 		Clock.skip_to_hour(7)
 		await frames(4)
+		var healed_to: float = patient.recovery
+		check(healed_to > 40.0, "%s healed a lot in one night with every need met (%d%%)" % [species, int(healed_to)])
 		var saves = root.get_node("SaveGame")
 		saves.save()
 		saves.load_into(scene)
 		await frames(18)
 		patient = creature(species)
-		check(patient.enclosure == pen and patient.recovery == 51, species + " save")
+		check(patient.enclosure == pen and is_equal_approx(patient.recovery, healed_to), species + " save")
 		check(Ar.unknown_needs(species).is_empty() and Ar.knows(species, "bedtime"), species + " archive")
 		pen.use_station("food")
 		Clock.skip_to_hour(7)

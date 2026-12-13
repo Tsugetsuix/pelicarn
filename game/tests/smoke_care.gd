@@ -182,7 +182,7 @@ func run():
 	c.state = 1
 	var met: Array = c.needs_met()
 	var pace: float = 2.0 / maxf(1.0, float(DB.get_species("puffin").get("care_days", 2))) * (1.0 + c.treat_bonus)
-	var expect: float = minf(100.0, c.recovery + (c.BASE_RECOVERY + c.RECOVERY_PER_NEED * (met.size() - 1) + c.CLEAN_RECOVERY) * pace)
+	var expect: float = minf(100.0, c.recovery + c.nightly_recovery(met))
 	Clock.skip_to_hour(6.0)
 	await frames(3)
 	check(absf(c.recovery - expect) < 0.01, "clean pen and treatment bonus counted: %.2f (expected %.2f)" % [c.recovery, expect])

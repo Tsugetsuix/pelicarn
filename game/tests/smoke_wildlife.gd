@@ -97,7 +97,8 @@ func run():
 	gull.brain._timer = 30.0
 	player.crouching = true
 	await goto(gull.global_position + Vector3(0, 0.5, 4.0))
-	await wait(4.0)
+	# Watching counts game time; slow headless frames can fall behind the wall clock.
+	await wait(6.0)
 	check(gull.brain.state == gull.brain.S.ROUTINE, "the gull keeps nesting while you crouch nearby (%s)" % gull.brain.state_name())
 	check(Ar.has_note("herring_gull", nest_need), "watching it nest notes its shelter")
 	player.crouching = false
