@@ -63,7 +63,7 @@ uniform float glow = 0.0;
 void fragment() {
 	// UV.y along the streak: bright head at 1, tail fading to 0.
 	float across = 1.0 - abs(UV.x - 0.5) * 2.0;
-	ALBEDO = vec3(0.85, 0.92, 1.0) * pow(UV.y, 2.0) * across * glow * 1.6;
+	ALBEDO = vec3(0.85, 0.92, 1.0) * pow(UV.y, 2.0) * across * glow * 2.6;
 }
 """
 
@@ -181,7 +181,7 @@ func _build_meteors() -> void:
 		var m := MeshInstance3D.new()
 		m.name = "Meteor%d" % i
 		var q := QuadMesh.new()
-		q.size = Vector2(2.2, 70.0)
+		q.size = Vector2(4.5, 110.0)
 		m.mesh = q
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
