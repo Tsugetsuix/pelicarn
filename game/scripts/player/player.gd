@@ -33,9 +33,16 @@ signal focus_changed(target: Node3D)
 signal picked_up(item: Node3D)
 signal put_down(item: Node3D)
 signal interacted(target: Node3D)
+## Steam umbrella-glider opened / folded (see scripts/player/glider.gd).
+signal glider_opened
+signal glider_closed
+## Riding the ship's winch line: up = hauled up to the deck, else sliding down.
+signal line_ride_started(up: bool)
+signal line_ride_finished(up: bool)
 
 const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
 const TreatScript := preload("res://scripts/creatures/treat.gd")
+const GliderScript := preload("res://scripts/player/glider.gd")
 
 ## How far away the player can reach things to interact with.
 @export var reach: float = 2.2
@@ -129,6 +136,10 @@ var _spawn_point: Vector3
 var carried: Node3D = null
 ## True while riding along on a voyage: you can look around but not walk.
 var riding: bool = false
+## True while the steam umbrella is open (synced; glider.gd decides).
+var gliding: bool = false
+## The glider and winch-line ride helper (child "Glider", glider.gd).
+var glider: GliderScript
 ## True while in the sea. Read-only from outside (animation, sound, UI).
 var is_swimming: bool:
 	get:
@@ -200,6 +211,9 @@ func _ready() -> void:
 	floor_stop_on_slope = true
 	floor_constant_speed = true
 	add_to_group("player")
+	glider = GliderScript.new()
+	glider.setup(self)
+	add_child(glider)
 	net_pos = global_position
 	_setup_net_sync()
 	_was_local = is_multiplayer_authority()
@@ -218,7 +232,8 @@ func _setup_net_sync() -> void:
 	# [property, sent every frame, sent at spawn]
 	net.add_sync(self, [["net_pos", true, true], ["net_on_ship", true, true], ["net_yaw", true, true],
 		["velocity", true, false], ["net_on_floor", false, false], ["_swimming", false, false],
-		["riding", false, false], ["first_person", false, false], ["crouching", false, false]])
+		["riding", false, false], ["first_person", false, false], ["crouching", false, false],
+		["gliding", false, false]])
 
 
 ## Local player or someone else's? Sets up the camera, and in co-op a name
@@ -450,6 +465,11 @@ func _physics_process(delta: float) -> void:
 		_climb_step(delta)
 		_after_move(delta, input, Vector3.ZERO)
 		return
+	# Hauled up (or sliding down) the winch line: a scripted move.
+	if glider.on_line():
+		glider.line_step(delta)
+		_after_move(delta, input, Vector3.ZERO)
+		return
 
 	# Move relative to where the camera looks.
 	var yaw := camera_pivot.global_rotation.y
@@ -461,6 +481,7 @@ func _physics_process(delta: float) -> void:
 		_swim_step(delta, input, dir)
 	else:
 		_ground_air_step(delta, input, dir)
+		glider.glide_step(delta, input, dir)
 
 	if not _swimming and is_on_floor() and dir.length() > 0.1:
 		_try_step_up(delta, dir)
@@ -678,7 +699,7 @@ func _after_move(delta: float, input: Dictionary, dir: Vector3, fall_before: flo
 	var yaw := camera_pivot.global_rotation.y
 	if first_person:
 		visual.global_rotation = Vector3(0.0, yaw, 0.0)
-	elif dir.length() > 0.1:
+	elif dir.length() > 0.1 and not gliding:
 		var face := atan2(-dir.x, -dir.z)
 		visual.global_rotation = Vector3(0.0, lerp_angle(visual.global_rotation.y, face, turn_speed * delta), 0.0)
 
@@ -686,6 +707,7 @@ func _after_move(delta: float, input: Dictionary, dir: Vector3, fall_before: flo
 	var carry_target := _carry_base + (Vector3(0.0, 0.95, 0.15) if _swimming else Vector3.ZERO)
 	carry_point.position = carry_point.position.lerp(carry_target, 1.0 - exp(-8.0 * delta))
 
+	glider.after_move(delta, on_floor)
 	_update_footsteps(on_floor)
 	_update_safe_spot(delta, on_floor)
 	_update_camera(delta, input)
@@ -806,6 +828,8 @@ func _respawn() -> void:
 	_cam_lag = Vector3.ZERO
 	_last_global = global_position
 	_climbing = false
+	glider.close()
+	glider.stop_line()
 	_set_swimming_off()
 	Events.notify("Whoops! Back on solid ground.")
 
@@ -979,6 +1003,7 @@ var _world_parent: Node = null
 
 
 func start_riding(ship: Node3D) -> void:
+	glider.close()
 	riding = true
 	velocity = Vector3.ZERO
 	# Wherever we ride along is a good place to come back to after a fall.

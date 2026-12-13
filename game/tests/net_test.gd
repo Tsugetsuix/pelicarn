@@ -181,6 +181,22 @@ func run_host():
 			check(puffin().treatments == 1 and absf(puffin().treat_bonus - 0.2) < 0.01, "client's treatment result applied on the host")
 		else:
 			check(false, "client never treated the puffin")
+		# Glider and winch line (client 1): its glide shows here; its ride up
+		# the line (started by the host's interact) moves it aboard.
+		if await wait_for(func(): return sync.count("gliding") > 0, 40.0):
+			await seconds(0.3)
+			var gp = net.player_for_peer(sync.received("gliding")[0][0])
+			check(gp != null and gp.gliding, "host sees the client gliding")
+			var umb = gp.get_node_or_null("Visual/Umbrella") if gp else null
+			check(umb != null and umb.visible, "the client's umbrella shows here")
+		else:
+			check(false, "client never glided")
+		if await wait_for(func(): return sync.count("winched") > 0, 40.0):
+			await seconds(0.5)
+			var wp = net.player_for_peer(sync.received("winched")[0][0])
+			check(wp != null and ship.is_aboard(wp) and not wp.gliding, "the client rode the winch line up to the deck (host view)")
+		else:
+			check(false, "client never rode the winch line")
 	# Sleeping: one player in a hammock while others are aboard skips nothing.
 	var hammock = null
 	for st in get_nodes_in_group("interactable"):
@@ -562,6 +578,36 @@ func treat_puffin():
 	await press("interact")
 	await wait_for(func(): return player.carried == null, 5.0)
 	sync.send("treated")
+	await glide_and_winch()
+
+
+## Open the glider high over the beach, then ride the winch line up.
+func glide_and_winch():
+	place(player, Vector3(-20, 40, 0))
+	await seconds(0.3)
+	Input.action_press("jump")
+	var opened := await wait_for(func(): return player.gliding, 3.0)
+	check(opened, "our glider opened (holding jump while falling)")
+	sync.send("gliding")
+	await seconds(1.2)
+	check(player.gliding and player.velocity.y > -3.5, "still gliding slowly")
+	Input.action_release("jump")
+	await seconds(0.3)
+	check(not player.gliding, "letting go of jump folds it")
+	var line = ship.get_node("WinchLine")
+	var end: Vector3 = line.end_position()
+	var out: Vector3 = line.outward()
+	place(player, Vector3(end.x, -1.0, end.z) + out * 1.3, atan2(out.x, out.z))
+	await seconds(0.6)
+	player.get_node("Visual").global_rotation = Vector3(0, atan2(out.x, out.z), 0)
+	await seconds(0.2)
+	await press("interact")
+	var started := await wait_for(func(): return player.glider.on_line(), 5.0)
+	check(started, "E at the hook: the host started our ride up the line")
+	var up := await wait_for(func(): return not player.glider.on_line() and ship.is_aboard(player), 15.0)
+	check(up, "hauled up onto the deck")
+	await seconds(0.5)
+	sync.send("winched")
 
 
 func face_and_press(target: Node3D):
