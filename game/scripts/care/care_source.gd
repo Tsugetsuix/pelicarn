@@ -125,16 +125,24 @@ func pick_for(player: Node3D, _setting: String, value: String) -> void:
 			if held and held.kind == "bucket":
 				held.set_value(value)
 				InteractFX.float_text(self, "Sploosh!", 1.6)
+				_gush()
 				Events.notify("The bucket is full: %s. Pour it into a basin." % Enclosure.LABELS.get(value, value))
 			elif player.get("carried") == null:
 				give(player, "bucket", value)
 				InteractFX.float_text(self, "Sploosh!", 1.6)
+				_gush()
 		"nook_store":
 			if player.get("carried") == null:
 				give(player, "nook", value)
 		"pantry":
 			if player.get("carried") == null:
 				give(player, "food", value)
+
+
+func _gush() -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_sfx"):
+		audio.play_sfx("pump_gush", global_position)
 
 
 ## Host: put a new item in `player`'s hands.

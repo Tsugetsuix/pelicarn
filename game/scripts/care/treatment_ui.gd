@@ -197,7 +197,7 @@ func _advance_wrap() -> void:
 	_wraps += 1
 	if _wraps % 4 == 0:
 		_say("Nice and snug!")
-		_tick()
+		_sfx("bandage_wrap")
 
 
 func _thorns_step(delta: float) -> void:
@@ -217,12 +217,13 @@ func _thorns_step(delta: float) -> void:
 			_pull = 0.0
 			_pulled += 1
 			_say("Pop! Thorn out.")
-			_tick()
+			_sfx("thorn_pop")
 	elif _meter > g.y + 0.08:
 		_jerks += 1
 		_meter = g.x - 0.1
 		_pull = maxf(0.0, _pull - 0.15)
 		_say("Ouch! Gently...")
+		_sfx("creature_eep")
 
 
 ## Press for a dose of medicine now. Returns its quality (0..1).
@@ -236,7 +237,7 @@ func give_dose() -> float:
 	var q := clampf(1.0 - d / (0.12 + 0.1 * _ease()), 0.0, 1.0)
 	_doses.append(q)
 	_say("Gulp! Perfect." if q > 0.75 else ("Gulp." if q > 0.3 else "Pfft! Most of it went down anyway."))
-	_tick()
+	_sfx("medicine_gulp" if q > 0.3 else "creature_eep")
 	return q
 
 
@@ -245,10 +246,10 @@ func _say(text: String) -> void:
 	_flash_t = 1.0
 
 
-func _tick() -> void:
+func _sfx(sound_name: String) -> void:
 	var audio := get_node_or_null("/root/Audio")
-	if audio and audio.has_method("play_ui"):
-		audio.play_ui("tick")
+	if audio and audio.has_method("play_sfx"):
+		audio.play_sfx(sound_name)
 
 
 # --- Test hooks ---------------------------------------------------------------------

@@ -64,4 +64,4 @@ func interact(_player: Node3D) -> void:
 		InteractFX.float_text(self, "Swish!", 0.8)
 		var audio := get_node_or_null("/root/Audio")
 		if audio and audio.has_method("play_sfx"):
-			audio.play_sfx("bush_rustle", global_position)
+			audio.play_sfx("broom_swish", global_position)

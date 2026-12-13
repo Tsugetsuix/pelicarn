@@ -213,6 +213,7 @@ func _cheer(what: String) -> void:
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_creature_call"):
 		audio.play_creature_call(str(creature.get("species_id")), creature.global_position)
+		audio.play_sfx("heart_chime", creature.global_position)
 
 
 func _float_heart(i: int) -> void:
