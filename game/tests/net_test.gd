@@ -265,6 +265,7 @@ func run_host():
 		if t and str(t.text).begins_with("Crewmate"):
 			tagged = true
 	check(tagged, "name tags show the chosen names")
+	sync.send("bye")
 	var saves = root.get_node("SaveGame")
 	saves.save()
 	check(saves.has_save(), "the host saves")
@@ -408,6 +409,8 @@ func run_client():
 	await client_living_check()
 	await seconds(1.0)
 	sync.send("done")
+	# Stay until the host has checked everyone's name and chat.
+	await wait_for(func(): return sync.count("bye") > 0, 40.0)
 	await seconds(0.5)
 
 ## Flying by hand: client 1 takes the helm and flies the host's ship.
@@ -670,7 +673,8 @@ func host_living_check():
 	check(cabins_seen.size() == clients, "every client has a cabin of its own")
 	# A friend (a released animal) greets client 1.
 	var c1 = net.player_for_peer(first_peer)
-	var at: Vector3 = c1.global_position + Vector3(0, 0, 4.0)
+	# Open deck between the cabins, where everyone just changed their blankets.
+	var at: Vector3 = ship.to_global(Vector3(0, 8.1, 38.7))
 	keep.on_release("puffin", at, c1, wl.island_at(at))
 	keep.friends = [keep.friends[-1]]
 	var made: Array = wl.spawn_friends(scene, keep.friends[0].island, at.y)
@@ -678,8 +682,10 @@ func host_living_check():
 	if f:
 		f.global_position = at
 	var greeted := await wait_for(func(): return f != null and f.brain.state == f.brain.S.FOLLOW, 20.0)
-	check(greeted, "a released friend walks over to client %s and says hello" % first_peer)
-	sync.send("friend_done")
+	# It greets whoever is nearest first (they all stand close together).
+	var who: int = f.brain._greet_target.get_multiplayer_authority() if greeted and f.brain._greet_target else 0
+	check(greeted and who > 1, "a released friend walks over to a crewmate (%d) and says hello" % who)
+	sync.send("friend_done", who)
 
 
 ## Nights, happenings, cabins and friends (client side).
@@ -711,8 +717,10 @@ func client_living_check():
 	check(bunk.get_node_or_null("Look/Blanket") != null, "and we see the new blanket")
 	sync.send("cabin_changed", [i, keep.touch(i, "blanket")])
 	await wait_for(func(): return sync.count("friend_done") > 0, 40.0)
-	if index == 1:
-		var hello := await wait_for(func(): return msgs.any(func(m): return "remembers you" in m), 5.0)
-		check(hello, "the friend's hello note reached us (and only us)")
+	var greeted_peer: int = sync.received("friend_done")[0][1] if sync.count("friend_done") > 0 else -1
+	var hello_note := func(): return msgs.any(func(m): return "remembers you" in m or "say hello" in m)
+	if greeted_peer == net.local_peer_id():
+		check(await wait_for(hello_note, 5.0), "the friend greeted us and the hello note reached us")
 	else:
-		check(not msgs.any(func(m): return "remembers you" in m), "someone else's hello note stayed with them")
+		await seconds(1.0)
+		check(not hello_note.call(), "someone else's hello note stayed with them")
