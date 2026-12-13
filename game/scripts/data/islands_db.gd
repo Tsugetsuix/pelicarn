@@ -99,6 +99,8 @@ const HAND_ISLANDS := {
 ## each species lives in a group in one zone. "at" is the zone's middle in
 ## metres from the island's centre (the landing is towards +z), "r" its size.
 ## A species may live on more than one island (visitors from the same sea).
+## On generated islands "area" names the terrain area it lives in
+## (IslandTerrain.AREAS); then "at"/"r" are only a fallback.
 const ZONES := {
 	"puffin_isle": [
 		{"name": "Grassy slope", "at": Vector2(12, -6), "r": 9.0, "species": ["puffin"]},
@@ -128,42 +130,47 @@ const ZONES := {
 		{"name": "Snowfield", "at": Vector2(4, -16), "r": 9.0, "species": ["mountain_hare"]},
 	],
 	"gullrock": [
-		{"name": "Seal rocks", "at": Vector2(-28, 10), "r": 9.0, "species": ["grey_seal", "eider"]},
-		{"name": "Bird stacks", "at": Vector2(24, -14), "r": 10.0, "species": ["kittiwake", "gannet"]},
-		{"name": "Stream mouth", "at": Vector2(-12, -26), "r": 9.0, "species": ["otter", "bellshell_crab"]},
+		{"name": "Seal Cove", "area": "Seal Cove", "at": Vector2(-24, 10), "r": 10.0, "species": ["grey_seal", "eider"]},
+		{"name": "Bird Cliffs", "area": "Bird Cliffs", "at": Vector2(24, -14), "r": 10.0, "species": ["kittiwake", "gannet"]},
+		{"name": "Otter Burn", "area": "Otter Burn", "at": Vector2(-12, -26), "r": 10.0, "species": ["otter"]},
+		{"name": "Tide Pools", "area": "Tide Pools", "at": Vector2(18, 18), "r": 10.0, "species": ["bellshell_crab"]},
 	],
 	"saltmere": [
-		{"name": "Quay", "at": Vector2(-26, 12), "r": 9.0, "species": ["herring_gull"]},
-		{"name": "Square and rooftops", "at": Vector2(2, -6), "r": 10.0, "species": ["pigeon", "swift", "cogmouse"]},
-		{"name": "Back lanes", "at": Vector2(24, -18), "r": 9.0, "species": ["fox_cub", "pipistrelle"]},
+		{"name": "The Quay", "area": "The Quay", "at": Vector2(-24, 10), "r": 10.0, "species": ["herring_gull"]},
+		{"name": "Market Square", "area": "Market Square", "at": Vector2(24, -14), "r": 10.0, "species": ["pigeon"]},
+		{"name": "Clock Tower Hill", "area": "Clock Tower Hill", "at": Vector2(-12, -26), "r": 10.0, "species": ["swift", "cogmouse"]},
+		{"name": "Old Town", "area": "Old Town", "at": Vector2(18, 18), "r": 10.0, "species": ["fox_cub", "pipistrelle"]},
 	],
 	"hollowwood": [
-		{"name": "Old oaks", "at": Vector2(-22, -10), "r": 10.0, "species": ["red_squirrel", "tawny_owl", "lanternwing"]},
-		{"name": "Setts", "at": Vector2(22, -12), "r": 9.0, "species": ["badger"]},
-		{"name": "Glade", "at": Vector2(0, -28), "r": 10.0, "species": ["roe_fawn", "hollowhorn"]},
+		{"name": "Old Oak Wood", "area": "Old Oak Wood", "at": Vector2(-24, 10), "r": 10.0, "species": ["red_squirrel", "tawny_owl"]},
+		{"name": "Fern Hollow", "area": "Fern Hollow", "at": Vector2(24, -14), "r": 10.0, "species": ["badger", "lanternwing"]},
+		{"name": "Sunny Glade", "area": "Sunny Glade", "at": Vector2(-12, -26), "r": 10.0, "species": ["roe_fawn", "hollowhorn"]},
 	],
 	"reedmarsh": [
-		{"name": "Open pools", "at": Vector2(-24, 6), "r": 10.0, "species": ["mallard", "kettle_newt", "pond_turtle"]},
-		{"name": "Reedbeds", "at": Vector2(20, -10), "r": 10.0, "species": ["grey_heron", "bittern", "mistwader"]},
-		{"name": "Banks", "at": Vector2(0, -28), "r": 9.0, "species": ["water_vole"]},
+		{"name": "Heron Pools", "area": "Heron Pools", "at": Vector2(-24, 10), "r": 10.0, "species": ["mallard", "grey_heron", "kettle_newt"]},
+		{"name": "Reedbeds", "area": "Reedbeds", "at": Vector2(24, -14), "r": 10.0, "species": ["bittern", "mistwader", "pond_turtle"]},
+		{"name": "Willow Carr", "area": "Willow Carr", "at": Vector2(-12, -26), "r": 10.0, "species": ["water_vole"]},
 	],
 	"coral_isles": [
-		{"name": "Turtle beach", "at": Vector2(-26, 10), "r": 10.0, "species": ["green_turtle", "reefback"]},
-		{"name": "Palm grove", "at": Vector2(20, -14), "r": 10.0, "species": ["flying_fox", "sunsail_gecko"]},
-		{"name": "Booby cliffs", "at": Vector2(-6, -28), "r": 9.0, "species": ["red_footed_booby"]},
+		{"name": "Turtle Beach", "area": "Turtle Beach", "at": Vector2(-24, 10), "r": 10.0, "species": ["green_turtle", "reefback"]},
+		{"name": "Palm Grove", "area": "Palm Grove", "at": Vector2(24, -14), "r": 10.0, "species": ["flying_fox", "sunsail_gecko"]},
+		{"name": "Lookout Rocks", "area": "Lookout Rocks", "at": Vector2(-12, -26), "r": 10.0, "species": ["red_footed_booby"]},
 	],
 	"dune_spur": [
-		{"name": "Dunes", "at": Vector2(-24, -6), "r": 11.0, "species": ["roadrunner", "sandglass_beetle"]},
-		{"name": "Red rock", "at": Vector2(24, -10), "r": 11.0, "species": ["camel_calf", "sundial_tortoise"]},
+		{"name": "Dune Field", "area": "Dune Field", "at": Vector2(-24, 10), "r": 10.0, "species": ["roadrunner", "sandglass_beetle"]},
+		{"name": "Cactus Flats", "area": "Cactus Flats", "at": Vector2(24, -14), "r": 10.0, "species": ["camel_calf"]},
+		{"name": "Oasis", "area": "Oasis", "at": Vector2(-12, -26), "r": 10.0, "species": ["sundial_tortoise"]},
 	],
 	"eagle_crags": [
-		{"name": "Scree slopes", "at": Vector2(-22, -8), "r": 10.0, "species": ["ibex_kid", "mountain_hare"]},
-		{"name": "Summit", "at": Vector2(16, -22), "r": 10.0, "species": ["golden_eagle", "starmane"]},
+		{"name": "Eagle Cliffs", "area": "Eagle Cliffs", "at": Vector2(-24, 10), "r": 10.0, "species": ["golden_eagle"]},
+		{"name": "Summit Crags", "area": "Summit Crags", "at": Vector2(24, -14), "r": 10.0, "species": ["ibex_kid", "starmane"]},
+		{"name": "Snowfield", "area": "Snowfield", "at": Vector2(-12, -26), "r": 10.0, "species": ["mountain_hare"]},
 	],
 	"cloudreach": [
-		{"name": "Grazing isle", "at": Vector2(-22, 0), "r": 10.0, "species": ["cloudgrazer", "bar_headed_goose", "kitefox"]},
-		{"name": "Bell rocks", "at": Vector2(20, -10), "r": 10.0, "species": ["driftbell", "sparkfinch", "rainsnail"]},
-		{"name": "Updraft", "at": Vector2(0, -28), "r": 10.0, "species": ["windloom_ray", "dawn_heron"]},
+		{"name": "Cloud Meadow", "area": "Cloud Meadow", "at": Vector2(-24, 10), "r": 10.0, "species": ["cloudgrazer", "bar_headed_goose", "kitefox"]},
+		{"name": "Bell Garden", "area": "Bell Garden", "at": Vector2(24, -14), "r": 10.0, "species": ["driftbell", "sparkfinch"]},
+		{"name": "Sky Pool", "area": "Sky Pool", "at": Vector2(-12, -26), "r": 10.0, "species": ["rainsnail", "dawn_heron"]},
+		{"name": "Crystal Spire", "area": "Crystal Spire", "at": Vector2(18, 18), "r": 10.0, "species": ["windloom_ray"]},
 	],
 }
 

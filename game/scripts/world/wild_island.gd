@@ -31,6 +31,7 @@ func _ready() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 	terrain.build_theme(data.theme, habitats.values())
+	_habitats_from_areas(terrain)
 	_add_guide()
 	_add_supplies()
 	for id in habitats:
@@ -59,6 +60,28 @@ func _plan_habitats() -> void:
 			"center": center,
 			"spots": [center + side * 3.0 + Vector3.UP * 1.5, center - side * 3.0 + Vector3.UP * 1.5],
 		}
+
+
+## Moves each species' habitat into its zone's named terrain area
+## (IslandsDB.ZONES "area"), on walkable ground; the ring plan above is only
+## the fallback for islands or zones without one. Seeded per island, so
+## habitats stay put between sessions.
+func _habitats_from_areas(terrain: Node) -> void:
+	var areas: Dictionary = Terrain.areas(self)
+	if areas.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("habitats_" + island_id)
+	for id in habitats:
+		var area := str(IslandsDB.zone_of(island_id, id).get("area", ""))
+		if not areas.has(area):
+			continue
+		var centre: Vector3 = terrain.random_point(area, rng)
+		var clue_spots: Array = []
+		for i in 6:
+			clue_spots.append(terrain.random_point(area, rng))
+		habitats[id] = {"center": centre, "area": area,
+			"spots": [terrain.random_point(area, rng), terrain.random_point(area, rng)], "clue_spots": clue_spots}
 
 
 func _add_guide() -> void:
@@ -91,6 +114,8 @@ func _add_clues(id: String) -> void:
 	var out := center.normalized()
 	var side := Vector3(out.z, 0, -out.x)
 	var offsets := {"food": side * 6.0, "shelter": out * 7.0, "bath": -side * 6.0, "water": -side * 6.0, "bedtime": -out * 5.0}
+	var clue_spots: Array = habitats[id].get("clue_spots", [])
+	var n := 0
 	for need_id in SpeciesDB.need_ids(id):
 		var need := SpeciesDB.need(id, need_id)
 		if need.get("known_at_start", false):
@@ -99,7 +124,12 @@ func _add_clues(id: String) -> void:
 		clue.name = id + "_" + need_id
 		clue.species_id = id
 		clue.need_id = need_id
-		clue.position = center + offsets.get(need_id, side * 4.0) + Vector3.UP * 1.5
+		if n < clue_spots.size():
+			# Somewhere in the species' own area, on the ground.
+			clue.position = clue_spots[n]
+		else:
+			clue.position = center + offsets.get(need_id, side * 4.0) + Vector3.UP * 1.5
+		n += 1
 		if need_id == "bedtime":
 			var hours := clue_hours(need)
 			clue.active_from = hours.x
@@ -142,7 +172,7 @@ func wild_here() -> Array:
 	var out := []
 	for c in get_tree().get_nodes_in_group("creature"):
 		if c.species_id in habitats and c.state == Creature.State.WILD and c.carrier == null \
-				and not c.registered and c.global_position.distance_to(global_position) < 80.0:
+				and not c.registered and c.global_position.distance_to(global_position) < 120.0:
 			out.append(c)
 	return out
 
@@ -195,7 +225,12 @@ func spawn(id: String) -> Node3D:
 	# Among its own kind, in its zone (see IslandsDB.ZONES), when there's ground.
 	var zone := IslandsDB.zone_of(island_id, id)
 	var wildlife := get_node_or_null("/root/Wildlife")
-	if not zone.is_empty() and wildlife:
+	var terrain := Terrain.terrain_of(self)
+	if terrain and Terrain.areas(self).has(str(zone.get("area", ""))):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		spot = terrain.to_global(terrain.random_point(str(zone.area), rng))
+	elif not zone.is_empty() and wildlife:
 		var swims: bool = CreatureFamilies.params(id).get("style", "") == "swim"
 		var at: Vector2 = zone.at
 		var g: Variant = wildlife.ground_near(global_position + Vector3(at.x, 0, at.y), float(zone.r), global_position.y, swims)
