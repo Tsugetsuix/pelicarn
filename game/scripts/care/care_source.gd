@@ -36,7 +36,7 @@ func usable_while_carrying() -> bool:
 
 
 func can_interact(player: Node3D) -> bool:
-	return accepts(player.get("carried") as Node3D)
+	return accepts(Held.of(player) as Node3D)
 
 
 ## True if this source can be used while holding `held` (null = empty hands).
@@ -76,7 +76,7 @@ func get_prompt() -> String:
 
 func interact(player: Node3D) -> void:
 	InteractFX.press(self)
-	var held := player.get("carried") as CareItem
+	var held := Held.of(player) as CareItem
 	match kind:
 		"pump", "nook_store", "pantry":
 			if held and kind != "pump":
@@ -120,7 +120,7 @@ func picker_choose(setting: String, value: String) -> void:
 
 ## Host: `player` picked `value` here.
 func pick_for(player: Node3D, _setting: String, value: String) -> void:
-	var held := player.get("carried") as CareItem
+	var held := Held.of(player) as CareItem
 	match kind:
 		"pump":
 			if held and held.kind == "bucket":
@@ -193,7 +193,7 @@ static func hint_for(tree: SceneTree, setting: String, pen: Node3D = null) -> St
 func _local_held() -> Node3D:
 	var net := get_node_or_null("/root/Net")
 	var p: Node3D = net.local_player() if net else null
-	return p.get("carried") as Node3D if p else null
+	return Held.of(p) as Node3D if p else null
 
 
 # --- Placeholder look --------------------------------------------------------------

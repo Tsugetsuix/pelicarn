@@ -58,7 +58,7 @@ func usable_while_carrying() -> bool:
 
 
 func can_interact(player: Node3D) -> bool:
-	var held := player.get("carried") as CareItem
+	var held := Held.of(player) as CareItem
 	return dirty and held != null and held.kind == "broom"
 
 

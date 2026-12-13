@@ -62,6 +62,10 @@ func run():
 		a.queue_free()
 	await frames(2)
 	await goto(eider.global_position + Vector3(0, 0.3, 1.4), 0.0)
+	# Keep it right in front of us (it may have shuffled or the slope moved us).
+	eider.brain.settle()
+	eider.global_position = player.global_position + Vector3(0, -0.3, -1.2)
+	await frames(4)
 	print("   prompt: ", player._prompt, " focus: ", player.get("_focused"))
 	check(player._prompt.contains("carry crate"), "prompt names the missing tool")
 	await press("interact")
@@ -73,12 +77,21 @@ func run():
 	await press("interact")
 	check(player.carried == eider, "picked up with the crate")
 	await press("interact")
+	await frames(2)
+	if player.carried != null:
+		# No room in front (rock, slope): turn around and try again.
+		player.visual.rotation.y += PI
+		await press("interact")
+		await frames(2)
+	check(player.carried == null and eider.carrier == null, "put the eider down")
 	check(Pr.why_not("lure_satchel").begins_with("Needs reputation"), "lure satchel needs reputation: " + Pr.why_not("lure_satchel"))
 
 	print("2. binoculars")
 	check(eider.get_node_or_null("Beacon") == null or not eider.get_node("Beacon").visible, "no marker before binoculars")
 	Pr.build("binoculars")
 	await frames(3)
+	if not (eider.get_node_or_null("Beacon") != null and eider.get_node("Beacon").visible):
+		print("   eider state=", eider.state, " registered=", eider.registered, " carrier=", eider.carrier, " carried=", player.carried)
 	check(eider.get_node_or_null("Beacon") != null and eider.get_node("Beacon").visible, "marker over the wild creature")
 
 	print("3. rooms and crew")

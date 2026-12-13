@@ -55,7 +55,7 @@ func accepts(held: Node3D) -> bool:
 func _local_held() -> Node3D:
 	var net := get_node_or_null("/root/Net")
 	var p: Node3D = net.local_player() if net else null
-	return p.get("carried") as Node3D if p else null
+	return Held.of(p) as Node3D if p else null
 
 
 ## The pantry crate: a picker of foods (see care_source.gd for the others).
@@ -124,7 +124,7 @@ func get_prompt() -> String:
 
 func can_interact(player: Node3D) -> bool:
 	if enclosure and player:
-		return accepts(player.get("carried") as Node3D)
+		return accepts(Held.of(player))
 	return true
 
 
@@ -159,7 +159,7 @@ func interact(player: Node3D) -> void:
 func _care_interact(player: Node3D) -> void:
 	var held: CareItem = null
 	if player:
-		held = player.get("carried") as CareItem
+		held = Held.of(player) as CareItem
 	match kind:
 		"food":
 			if held:

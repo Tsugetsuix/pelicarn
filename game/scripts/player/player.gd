@@ -425,6 +425,8 @@ func _setting(key: String, fallback: Variant) -> Variant:
 # --- Physics step -----------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if carried != null and not is_instance_valid(carried):
+		carried = null  # what we held was freed (released, despawned)
 	var local := is_multiplayer_authority()
 	if local != _was_local:
 		_was_local = local

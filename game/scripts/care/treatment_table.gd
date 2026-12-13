@@ -86,7 +86,7 @@ func can_interact(player: Node3D) -> bool:
 		return false
 	if is_busy():
 		return player.get_multiplayer_authority() != user_peer
-	var held := player.get("carried") as Node3D
+	var held := Held.of(player) as Node3D
 	return held != null and held.has_method("treatment_due")
 
 
@@ -97,7 +97,7 @@ func get_prompt() -> String:
 		if me and me.get_multiplayer_authority() == helper_peer:
 			return "E: Let go (you're holding the patient still)"
 		return "E: Hold the %s still (makes it easier)" % _short(species)
-	var held := me.get("carried") as Node3D if me else null
+	var held := Held.of(me) as Node3D if me else null
 	if held and held.has_method("treatment_due"):
 		var due: String = held.treatment_due()
 		if due == "intake":
@@ -113,7 +113,7 @@ func interact(player: Node3D) -> void:
 	if is_busy():
 		_toggle_helper(player)
 		return
-	var c := player.get("carried") as Node3D
+	var c := Held.of(player) as Node3D
 	if c == null or not c.has_method("treatment_due"):
 		return
 	var due: String = c.treatment_due()
