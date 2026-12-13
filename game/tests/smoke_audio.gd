@@ -125,7 +125,7 @@ func run() -> void:
 		Au.play_startle(sid, player.global_position)
 	for n in ["pump_gush", "bucket_pour", "broom_swish", "food_plop", "dial_click", "bandage_wrap", "thorn_pop",
 			"medicine_gulp", "creature_eep", "heart_chime", "startle_flap", "startle_squeak", "toss_whoosh", "munch",
-			"wriggle_squeak", "pinch_ow"]:
+			"wriggle_squeak", "pinch_ow", "glider_open", "glider_fold", "glide_wind_loop", "line_whirr", "line_clunk", "ship_bump"]:
 		check(Au.has_sfx(n), "care/catching sound " + n)
 	print("  call families: ", fams)
 	check(missing.is_empty(), "every species has a call (%d species) %s" % [SpeciesDB.all_ids().size(), missing])

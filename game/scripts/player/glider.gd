@@ -246,12 +246,10 @@ func _show_umbrella(on: bool) -> void:
 		_open_tween.tween_property(_umbrella, "scale", Vector3.ONE, 0.28) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_steam(1.4)
-		_sound("toss_whoosh")
 	else:
 		_open_tween = create_tween()
 		_open_tween.tween_property(_umbrella, "scale", Vector3(0.2, 0.7, 0.2), 0.15)
 		_open_tween.tween_callback(func() -> void: _umbrella.visible = false)
-		_sound("putdown")
 
 
 ## A placeholder steam umbrella: canvas canopy, brass rim, ribs, handle and a
@@ -353,12 +351,6 @@ func _steam(size: float) -> void:
 		kit.spawn(player.get_tree(), "dust", at, {"color": Color(1, 1, 1), "scale": size})
 
 
-func _sound(sound_name: String) -> void:
-	var audio := player.get_node_or_null("/root/Audio")
-	if audio and audio.has_method("play_sfx"):
-		audio.play_sfx(sound_name, player.global_position)
-
-
 # --- Winch line ride --------------------------------------------------------------
 
 func on_line() -> bool:
@@ -379,7 +371,6 @@ func start_line(line: Node3D, up: bool) -> void:
 	_phase_t = 0.0
 	_from = player.global_position
 	_s = _bottom_s(line) if up else 0.0
-	_sound("ratchet")
 	player.emit_signal("line_ride_started", up)
 
 

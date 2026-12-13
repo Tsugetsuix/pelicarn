@@ -24,6 +24,7 @@ const REBINDABLE := [
 	["open_archive", "Archive"],
 	["toggle_camera", "First / third person"],
 	["time_skip", "Wait one hour"],
+	["helm_map", "Map and autopilot (at the helm)"],
 	["chat", "Chat (co-op)"],
 	["emote", "Emote wheel (hold)"],
 ]
@@ -136,6 +137,7 @@ func _add_gamepad_bindings() -> void:
 	_add("toggle_camera", _pad_button(JOY_BUTTON_RIGHT_STICK))
 	_add("open_archive", _pad_button(JOY_BUTTON_BACK))
 	_add("time_skip", _pad_button(JOY_BUTTON_Y))
+	_add("helm_map", _pad_button(JOY_BUTTON_DPAD_UP))
 	# Menus: A accepts, B goes back (Godot's ui_* actions already have the d-pad).
 	_add("ui_accept", _pad_button(JOY_BUTTON_A))
 	_add("ui_cancel", _pad_button(JOY_BUTTON_B))
@@ -216,7 +218,8 @@ func _pad_name(b: int) -> String:
 	return {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
 		JOY_BUTTON_BACK: "View", JOY_BUTTON_START: "Menu", JOY_BUTTON_LEFT_STICK: "L-stick",
 		JOY_BUTTON_RIGHT_STICK: "R-stick", JOY_BUTTON_LEFT_SHOULDER: "LB",
-		JOY_BUTTON_RIGHT_SHOULDER: "RB"}.get(b, "Pad %d" % b)
+		JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down",
+		JOY_BUTTON_DPAD_LEFT: "D-pad left", JOY_BUTTON_DPAD_RIGHT: "D-pad right"}.get(b, "Pad %d" % b)
 
 
 ## True after the last input came from a controller; prompts follow it.

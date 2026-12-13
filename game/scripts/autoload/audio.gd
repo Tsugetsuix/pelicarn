@@ -102,6 +102,9 @@ var _manual_ambient := "auto"
 var _engine: AudioStreamPlayer3D
 var _engine_gain := 0.0
 var _engine_target := 0.0
+var _wind: AudioStreamPlayer   # rushing air while this machine's player glides
+var _wind_gain := 0.0
+var _wind_target := 0.0
 
 var _player: Node3D = null
 var _ship: Node = null
@@ -167,6 +170,10 @@ func _ready() -> void:
 	_engine.max_distance = 160.0
 	_engine.volume_db = -80.0
 	add_child(_engine)
+	_wind = AudioStreamPlayer.new()
+	_wind.bus = _bus("SFX")
+	_wind.volume_db = -80.0
+	add_child(_wind)
 
 	get_tree().node_added.connect(_on_node_added)
 	_connect_autoloads.call_deferred()
@@ -627,6 +634,10 @@ func _hook_player(p: Node3D) -> void:
 	_safe_connect(p, "entered_water", _on_entered_water)
 	_safe_connect(p, "left_water", _on_left_water)
 	_safe_connect(p, "swim_stroke", _on_swim_stroke)
+	_safe_connect(p, "glider_opened", _on_glider_opened)
+	_safe_connect(p, "glider_closed", _on_glider_closed)
+	_safe_connect(p, "line_ride_started", _on_line_started)
+	_safe_connect(p, "line_ride_finished", _on_line_finished)
 	_safe_connect(p, "picked_up", _on_picked_up)
 	_safe_connect(p, "put_down", _on_put_down)
 	_safe_connect(p, "interacted", _on_interacted)
@@ -675,6 +686,24 @@ func _on_left_water() -> void:
 
 func _on_swim_stroke() -> void:
 	play_sfx("swim", _ppos())
+
+
+func _on_glider_opened() -> void:
+	play_sfx("glider_open", _ppos())
+	_wind_target = 1.0
+
+
+func _on_glider_closed() -> void:
+	play_sfx("glider_fold", _ppos())
+	_wind_target = 0.0
+
+
+func _on_line_started(_up: bool = true) -> void:
+	play_sfx("line_whirr", _ppos())
+
+
+func _on_line_finished(_up: bool = true) -> void:
+	play_sfx("line_clunk", _ppos())
 
 
 func _on_picked_up(item: Variant = null) -> void:
@@ -834,6 +863,19 @@ func _process(delta: float) -> void:
 			_engine.global_position = sp
 	elif _engine.playing:
 		_engine.stop()
+	# wind while gliding (2D: it is the air around this machine's player)
+	if not is_instance_valid(_player):
+		_wind_target = 0.0
+	_wind_gain = move_toward(_wind_gain, _wind_target, delta / (0.4 if _wind_target > _wind_gain else 0.8))
+	if _wind_gain > 0.001:
+		if not _wind.playing:
+			var ws := _loop_stream(SFX_DIR + "glide_wind_loop.ogg")
+			if ws:
+				_wind.stream = ws
+				_wind.play(randf() * 5.0)
+		_wind.volume_db = _trim("glide_wind_loop") + linear_to_db(_wind_gain)
+	elif _wind.playing:
+		_wind.stop()
 	# UI panels (archive, dialogue, pickers) opening and closing
 	var ev := get_node_or_null("/root/Events")
 	if ev:

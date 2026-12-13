@@ -1089,3 +1089,93 @@ def _pinch_ow():
     v = _formant(v, [(800, 2, 1.0), (1200, 2.5, 0.7), (2500, 3, 0.25)])  # "ow"
     place(x, v * 0.7, 0.04)
     return x
+
+
+# --- glider, winch line, ship flight -------------------------------------------
+
+@sound("glider_open", -8, room=0.06)
+def _glider_open():
+    """Steam umbrella snapping open: canvas whump, rib clatter, a puff of steam."""
+    rng = R(50)
+    n = samples(0.9)
+    t = tvec(n)
+    x = svf(noise(n, rng), glide(400, 1800, n, 0.4), 0.9, "bp") * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.09) * 0.9
+    x += lowpass(noise(n, rng), 220) * np.exp(-t / 0.06) * 0.9  # canvas catching air
+    for k in range(5):
+        c = modes(samples(0.04), [rng.uniform(2600, 3600), rng.uniform(4800, 5600)], [0.006, 0.004], [0.4, 0.2], rng)
+        place(x, c, float(0.04 + 0.018 * k))
+    s0 = samples(0.15)
+    e = np.zeros(n)
+    e[s0:] = np.exp(-(t[s0:] - t[s0]) / 0.25) * np.clip((t[s0:] - t[s0]) / 0.03, 0, 1)
+    x += highpass(noise(n, rng), 3500) * e * 0.35  # steam
+    return x
+
+
+@sound("glider_fold", -11, room=0.05)
+def _glider_fold():
+    rng = R(51)
+    n = samples(0.5)
+    t = tvec(n)
+    e = np.sin(np.clip(t / 0.3, 0, 1) * math.pi) ** 1.5
+    x = svf(noise(n, rng), glide(2200, 900, n), 1.0, "bp") * e * 0.6
+    place(x, modes(samples(0.2), [1800, 3100], [0.03, 0.02], [0.4, 0.2], rng), 0.28)  # catch clicks shut
+    return x
+
+
+@sound("glide_wind_loop", -14)
+def _glide_wind_loop():
+    """Air rushing past while gliding (loopable 6 s)."""
+    rng = R(52)
+    L = 6.0
+    n = samples(L)
+    t = tvec(n)
+    x = dsp.spectral_circular(noise(n, rng), lambda f: dsp.bp_gain(700, 0.6)(f))
+    x += dsp.spectral_circular(noise(n, rng), lambda f: dsp.bp_gain(2200, 1.2)(f)) * 0.35 * (0.5 + 0.5 * np.sin(2 * math.pi * 2 * t / L))
+    return x * (0.75 + 0.25 * np.sin(2 * math.pi * 3 * t / L + 0.7))
+
+
+@sound("line_whirr", -10, room=0.08)
+def _line_whirr():
+    """Winch pulley running: ratchety whirr that speeds up, rope hum."""
+    rng = R(53)
+    n = samples(1.6)
+    t = tvec(n)
+    x = np.zeros(n)
+    at, gap = 0.0, 0.07
+    while at < 1.5:
+        c = modes(samples(0.03), [2100 * rng.uniform(0.97, 1.03), 3900], [0.006, 0.004], [0.35, 0.15], rng)
+        place(x, c * min(1.0, 0.4 + at), at)
+        at += gap
+        gap = max(0.028, gap * 0.93)
+    hum = sine(glide(140, 260, n, 0.6), n) * 0.25 + svf(noise(n, rng), glide(500, 1100, n), 2.0, "bp") * 0.3
+    x += hum * np.clip(t / 0.3, 0, 1) * np.clip((1.6 - t) / 0.3, 0, 1)
+    return x
+
+
+@sound("line_clunk", -8, room=0.1, room_size=0.6)
+def _line_clunk():
+    rng = R(54)
+    n = samples(0.5)
+    x = thump(n, 150, 80, 0.05, rng) * 0.8
+    place(x, modes(samples(0.35), [520, 1240, 2700], [0.08, 0.05, 0.02], [0.5, 0.3, 0.12], rng), 0.0)
+    return x
+
+
+@sound("ship_bump", -5, room=0.2, room_size=1.2)
+def _ship_bump():
+    """The airship nudging an island: big soft hull thud, creak, rattle."""
+    rng = R(55)
+    n = samples(1.8)
+    t = tvec(n)
+    x = thump(n, 90, 45, 0.18, rng) * 1.0
+    x += lowpass(noise(n, rng), 300) * np.exp(-t / 0.1) * 0.6
+    pulses = np.zeros(n)
+    pos = 0.25
+    while pos < 1.2:
+        place(pulses, np.array([1.0, -0.6]), float(pos))
+        pos += rng.uniform(0.01, 0.02) * (1 + pos)
+    x += svf(pulses + noise(n, rng) * 0.01, glide(300, 520, n), 6.0, "bp") * np.clip((1.3 - t) / 0.6, 0, 1) * 0.9
+    for k in range(6):
+        c = modes(samples(0.06), [rng.uniform(900, 2400)], [0.02], [0.25], rng)
+        place(x, c, float(0.05 + rng.uniform(0, 0.4)))
+    return x

@@ -369,7 +369,7 @@ func _bump(dir: Vector3) -> void:
 	_stun = 1.6
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_sfx"):
-		audio.play_sfx("anchor_thud", ship.global_position)
+		audio.play_sfx("ship_bump", ship.global_position)
 	_note("bump", "Bonk! Pelicarn nudges the island and bounces back. Nothing broken, only pride.", 5.0)
 
 
