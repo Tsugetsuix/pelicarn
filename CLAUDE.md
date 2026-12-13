@@ -2,8 +2,8 @@
 
 - Romke is the solo developer, has no coding or Godot experience, and relies fully on AI. Explain what to click in the Godot editor in plain steps; avoid jargon.
 - Engine: Godot 4.8 stable, GDScript, Forward Plus renderer. Project lives in `game/`. The editor binary is in `godot/` and is not committed.
-- Read `Pelicarn plan status.md`, `Pelicarn first playable.md` and `Pelicarn milestone 2.md` before building. Keep plan files updated when decisions change; never delete Romke's files.
-- Single player first, but co-op-ready: keep input reading in one function per actor, keep one authority for shared state (e.g. the `GameClock` autoload), and avoid logic that assumes exactly one player where it is cheap to avoid.
+- Read `Pelicarn plan status.md`, `Pelicarn road to sale.md` (current priorities), `Pelicarn first playable.md` and `Pelicarn milestone 2.md` before building. Keep plan files updated when decisions change; never delete Romke's files.
+- Co-op for at least 4 players at launch (decided 2026-12-12), still playable alone; see the Co-op section of `Pelicarn road to sale.md`. Build every new system host-authoritative and never assume exactly one player: keep input reading in one function per actor, keep one authority for shared state (e.g. the `GameClock` autoload), and avoid logic that assumes exactly one player where it is cheap to avoid.
 - Placeholder art uses CSG primitives and simple materials. Real art comes later (bright, chunky stylized 3D with warm steampunk materials).
 - Validate changes headless before handing over: `godot --headless --path game --import`, then `godot --headless --path game --script res://tests/smoke_full_rescue.gd` (plays a full rescue and prints what happens; extend it when adding features).
 - Separate from Romke's graveyard incremental game; don't mix them.
