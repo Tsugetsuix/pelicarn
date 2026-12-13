@@ -8,13 +8,60 @@ extends "res://scripts/art/character_anim.gd"
 ## shape, accessories (beard, moustache, glasses, pipe, flower, apron, scarf,
 ## bag, tool belt, long coat, vest) and a favourite idle (look around, hands on
 ## hips, arms crossed, tending a task with a hammer). The same person always
-## looks the same. Waves when the player comes close, watches the player with
+## looks the same. A face too: Head_A (man), Head_B (woman), Head_C / Head_D
+## (old man / old woman, with grey hair and a stoop). Named people (PEOPLE, keyed
+## by npc_id or the first word of the name) get hand-picked looks. Waves when the player comes close, watches the player with
 ## its head, plays "talk"/"talk2" while its dialogue is open and turns to face
 ## the speaker. Blinks and head turns come from character_anim.gd.
 ## Read-only towards the NPC: it never changes npc.gd state.
 
-const SKINS := [Color("f3c7a1"), Color("e2a77c"), Color("c08a5e"), Color("8f5a3a"), Color("f8d8bf"), Color("6e4430")]
-const HAIR_COLORS := [Color("7a4426"), Color("2e2420"), Color("c98a3d"), Color("b8b2aa"), Color("a8442a"), Color("e3c77a"), Color("4a3326")]
+const SKINS := [Color("e0aa86"), Color("cf956d"), Color("b07650"), Color("885435"), Color("e8b994"), Color("6a4029")]
+const HAIR_COLORS := [Color("7a4426"), Color("2e2420"), Color("c98a3d"), Color("c9c4bc"), Color("a8442a"), Color("e3c77a"), Color("4a3326")]
+const HEADS := ["Head_A", "Head_B", "Head_C", "Head_D"]
+## Hats only named people wear (never picked at random).
+const SPECIAL_HATS := ["Hat_Souwester"]
+## Hand-picked looks: key = npc_id or the first word of the display name (lower case).
+## Fields left out fall back to the hashed choice. hair / skin: index into
+## HAIR_COLORS / SKINS; extras: the EXTRAS switched on (the others off).
+const PEOPLE := {
+	"maren": {"head": "Head_D", "hair_style": "Hair_Bun", "hair": 3, "skin": 0, "hat_style": "Hat_Souwester", "shape": "short",
+		"elder": true, "extras": ["Scarf", "Apron"], "idle": "idle_look"},
+	"bo": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 1, "skin": 3, "hat_style": "Hat_Bandana", "shape": "round",
+		"extras": ["Apron", "Moustache"], "idle": "idle_hips"},
+	"nell": {"head": "Head_B", "hair_style": "Hair_Pony", "hair": 4, "skin": 4, "hat_style": "Hat_Top", "shape": "slim",
+		"extras": ["ToolBelt", "Hammer", "Vest"], "idle": "idle_tend"},
+	"archivist": {"head": "Head_D", "hair_style": "Hair_Bob", "hair": 3, "skin": 1, "shape": "slim", "elder": true,
+		"extras": ["Glasses", "Vest", "LongCoat"], "idle": "idle_crossed"},
+	"ada": {"head": "Head_B", "hair_style": "Hair_Bun", "hair": 1, "skin": 5, "hat_style": "Hat_Bandana", "shape": "plain",
+		"extras": ["Glasses", "LongCoat", "Bag"], "idle": "idle_crossed"},
+	"juno": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 6, "skin": 2, "hat_style": "Hat_Brim", "shape": "tall",
+		"extras": ["Glasses", "Bag", "Scarf"], "idle": "idle_look"},
+	"lio": {"head": "Head_A", "hair_style": "Hair_Long", "hair": 1, "skin": 2, "hat_style": "Hat_Beanie", "shape": "slim",
+		"extras": ["Scarf", "Apron"], "idle": "idle"},
+	"tobias": {"head": "Head_C", "hair_style": "Hair_Short", "hair": 6, "skin": 1, "hat_style": "Hat_Brim", "shape": "round",
+		"extras": ["Beard", "Flower", "Vest"], "idle": "idle_hips"},
+	"orin": {"head": "Head_C", "hair_style": "Hair_Bald", "hair": 3, "skin": 0, "shape": "tall", "elder": true,
+		"extras": ["Beard", "Pipe", "LongCoat", "Scarf"], "idle": "idle_look"},
+	"agnes": {"head": "Head_D", "hair_style": "Hair_Bun", "hair": 3, "skin": 4, "hat_style": "Hat_Cap", "shape": "short",
+		"elder": true, "extras": ["Scarf", "Glasses"], "idle": "idle_crossed"},
+	"tam": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 1, "skin": 1, "hat_style": "Hat_Cap", "shape": "round",
+		"extras": ["Beard", "LongCoat"], "idle": "idle_hips"},
+	"bram": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 4, "skin": 0, "hat_style": "Hat_Beanie", "shape": "tall",
+		"extras": ["Beard", "ToolBelt", "Hammer"], "idle": "idle_tend"},
+	"wynn": {"head": "Head_B", "hair_style": "Hair_Braid", "hair": 5, "skin": 0, "hat_style": "Hat_Brim", "shape": "plain",
+		"extras": ["Flower", "Apron"], "idle": "idle_look"},
+	"mele": {"head": "Head_B", "hair_style": "Hair_Pony", "hair": 1, "skin": 3, "hat_style": "Hat_Bandana", "shape": "slim",
+		"extras": ["Scarf"], "idle": "idle_hips"},
+	"zahra": {"head": "Head_B", "hair_style": "Hair_Long", "hair": 1, "skin": 2, "hat_style": "Hat_Bandana", "shape": "tall",
+		"extras": ["LongCoat", "Bag", "Scarf"], "idle": "idle_look"},
+	"sigrun": {"head": "Head_B", "hair_style": "Hair_Braid", "hair": 5, "skin": 4, "hat_style": "Hat_Beanie", "shape": "tall",
+		"extras": ["Scarf", "Bag"], "idle": "idle_crossed"},
+	"ilo": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 2, "skin": 2, "hat_style": "Hat_Brim", "shape": "slim",
+		"extras": ["Flower", "Bag", "LongCoat"], "idle": "idle_look"},
+}
+## First names (lower case) with a woman's face / a man's face; others are picked by hash.
+const WOMEN := ["hettie", "dorrit", "wenna", "marigold", "nettie", "tilly"]
+const MEN := ["pim", "ossian", "fitz", "bertil", "clem"]
 const HAIR_STYLES := ["Hair_Short", "Hair_Bun", "Hair_Braid", "Hair_Bald", "Hair_Curly", "Hair_Pony", "Hair_Long", "Hair_Bob"]
 ## Styles that fit under a hat.
 const HAT_HAIR := ["Hair_Short", "Hair_Braid", "Hair_Bald", "Hair_Pony", "Hair_Long", "Hair_Bob"]
@@ -125,21 +172,46 @@ func _apply() -> void:
 		on["LongCoat"] = true
 	if "captain" in lower or "master" in lower:
 		hat_style = "Hat_Top"
+	var first := dn.get_slice(",", 0).get_slice(" ", 0).to_lower()
+	var fem := first in WOMEN or (not (first in MEN) and h % 7 < 3)
+	var person: Dictionary = PEOPLE.get(id, PEOPLE.get(first, {}))
+	var head_name := ""
+	if not person.is_empty():
+		head_name = str(person.get("head", "Head_A"))
+		_elder = bool(person.get("elder", false))
+		hair_style = str(person.get("hair_style", hair_style))
+		hat_style = str(person.get("hat_style", hat_style))
+		shape = str(person.get("shape", shape))
+		_base_idle = str(person.get("idle", _base_idle))
+		if person.has("hair"):
+			hair = HAIR_COLORS[int(person["hair"])]
+		if person.has("skin"):
+			skin = SKINS[int(person["skin"])]
+		if person.has("extras"):
+			for e in EXTRAS:
+				on[e] = e in person["extras"]
+	else:
+		head_name = ("Head_D" if fem else "Head_C") if _elder else ("Head_B" if fem else "Head_A")
+	if head_name == "Head_B" or head_name == "Head_D":
+		on["Beard"] = false
+		on["Moustache"] = false
 	on["Hammer"] = _base_idle == "idle_tend"
 	if on["Hammer"]:
 		on["ToolBelt"] = true
 	if on["Apron"]:
 		on["LongCoat"] = false
 	var has_hat := hat.a > 0.0
-	if has_hat and not (hair_style in HAT_HAIR):
+	if has_hat and not (hair_style in HAT_HAIR) and person.is_empty():
 		hair_style = HAT_HAIR[h % HAT_HAIR.size()]
-	if hair_style == "Hair_Bald" and not _elder and r.randf() < 0.6:
+	if hair_style == "Hair_Bald" and not _elder and person.is_empty() and r.randf() < 0.6:
 		hair_style = "Hair_Short"
 
 	for s in HAIR_STYLES:
 		_show(s, s == hair_style)
-	for s in HAT_STYLES:
+	for s in HAT_STYLES + SPECIAL_HATS:
 		_show(s, has_hat and s == hat_style)
+	for s in HEADS:
+		_show(s, s == head_name)
 	for e in EXTRAS:
 		_show(e, bool(on.get(e, false)))
 
@@ -174,7 +246,7 @@ func _apply() -> void:
 				var dup := src.duplicate() as BaseMaterial3D
 				if dup:
 					dup.albedo_color = tints[src.resource_name]
-				made[src.resource_name] = dup
+				made[src.resource_name] = CrewLook.base(dup) if dup else src
 			mi.set_surface_override_material(s, made[src.resource_name])
 	_idle_now = _base_idle
 	_idle_swap = 8.0 + float(h % 100) / 10.0

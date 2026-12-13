@@ -1,73 +1,111 @@
-"""Build the Pelicarn character models (player rescuer + shared NPC body).
+"""Build the Pelicarn people in the grounded, friendly style (art round 5).
 
-    /opt/tools/venv/bin/python tools/art/characters/build.py [player] [npc]
+    /opt/tools/venv/bin/python -I tools/art/characters/build.py [player] [npc]
 
-Writes game/assets/characters/<id>/<id>.glb (set CHAR_OUT to change the folder).
+player -> game/assets/characters/player/player.glb
+          Body + Look0_Hat..Look3_Hat (Aviator, Bobble, Explorer, Headscarf); same
+          32 bones, clips and material names as before (+ `nose`, eye parts).
+npc    -> game/assets/characters/npc/npc.glb
+          Body + Head_* faces + Hair_* / Hat_* / extras, see npcs_grounded.py and
+          game/scripts/art/npc_look.gd.
 
-Both are SKINNED: one armature (see people.skeleton) with smooth weights, so
-elbows, knees and the torso bend instead of rigid parts rotating. Modules:
-  rig.py     mesh builders (lathe, tube, limb), weights, armature, clips, export
-  people.py  skeleton, shared body + face, player gear
-  npcs.py    NPC variants (hair, hats, accessories) as separate toggleable meshes
-  clips.py   all animation clips (idle, idle_fidget, walk, run, sprint, jump_up,
-             fall, land, carry_idle, carry_walk, talk, talk2, wave, pickup,
-             swim_idle, swim, sit, sleep, idle_look, idle_hips, idle_crossed,
-             idle_tend; player-only emotes cheer, point, clap, dance, shrug,
-             sit_ground)
-
-Player crew looks: people.look0_hat .. look3_hat build the headgear as separate
-meshes Look0_Hat .. Look3_Hat; game/scripts/art/crew_look.gd shows one and
-recolours the shared body materials (coat, coat_trim, scarf, hair, skin...).
-
-Conventions: 1 unit = 1 m, feet on z = 0, faces +Y in Blender (= -Z in Godot).
-Face bones (eye_L/R, brow_L/R, mouth, mouth_open) are also driven at runtime by
-game/scripts/art/character_anim.gd (blinks, looks, expressions).
+Modelled with signed-distance shapes (sdf.py, head.py, grounded.py, gear.py,
+npcs_grounded.py), rigged with rig.py, animated with clips.py (hip/root offsets
+retargeted to the longer legs, see LEG_SCALE), finished by finish.py (vertex
+paint, baked AO, box UVs). Preview single parts quickly with preview.py.
+Set CHAR_OUT to write somewhere else.
 """
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "creature_art"))
+sys.path.append(os.path.join(HERE, "..", "..", "creature_art"))
 
 import clips  # noqa: E402
-import people  # noqa: E402
+import grounded  # noqa: E402
 import rig  # noqa: E402
 
-OUT = os.environ.get("CHAR_OUT") or os.path.join(HERE, "..", "..", "..", "game", "assets", "characters")
+GAME = os.environ.get("CHAR_OUT") or os.path.join(HERE, "..", "..", "..", "game", "assets", "characters")
+# The clips were authored for hips at 0.56 m; these legs put them at 0.93 m.
+LEG_SCALE = grounded.HIP_Z / 0.56
 
 
-def build_player():
-    p = people.palette(False)
-    people.body(p, False)
-    people.player_gear(p)
-    r = rig.Rig(people.skeleton())
-    r.bind()
-    rig.bake_all(r, clips.make_clips(False))
+def _retarget(cl):
+    for c in cl:
+        for b in ("hips", "root"):
+            tr = c.tracks.get(b, [])
+            new = []
+            for kind, fn in tr:
+                if kind == "loc":
+                    new.append((kind, (lambda f: (lambda t: tuple(v * LEG_SCALE for v in f(t))))(fn)))
+                else:
+                    new.append((kind, fn))
+            c.tracks[b] = new
+    return cl
 
 
-def build_npc():
-    import npcs
-    p = people.palette(True)
-    people.body(p, True)
-    npcs.gear(p)
-    r = rig.Rig(people.skeleton())
-    r.bind()
-    rig.bake_all(r, clips.make_clips(True))
+def model(cid):
+    """Model the parts of `cid` (no rig). Returns True for NPC clips."""
+    import gear
+    if cid == "player":
+        p = grounded.palette(False)
+        gear.player_body(p)
+        gear.look0_hat(p)
+        gear.look1_hat(p)
+        gear.look2_hat(p)
+        gear.look3_hat(p)
+        return False
+    import npcs_grounded
+    p = grounded.palette(True)
+    npcs_grounded.build(p)
+    return True
 
 
-BUILDERS = {"player": build_player, "npc": build_npc}
+def build(cid):
+    import finish
+    rig.reset()
+    grounded.PAINT.clear()
+    grounded.COUNTS.clear()
+    t = time.time()
+    npc = model(cid)
+    out = os.path.join(GAME, cid, cid + ".glb")
+    top = sorted(grounded.COUNTS.items(), key=lambda kv: -kv[1])
+    print("parts", sum(grounded.COUNTS.values()), top)
+    print("modelled", cid, "in %.1fs" % (time.time() - t))
+    finish.paint_parts(grounded.PAINT)
+    grounded.grow_all()
+    r = rig.Rig(grounded.skeleton())
+    groups = r.bind()
+    finish.apply_ao(groups)
+    print("tris", {k: finish.tri_count([o]) for k, o in groups.items()})
+    rig.bake_all(r, _retarget(clips.make_clips(npc)))
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    finish.export(out)
+    print("built", cid, out, "in %.1fs" % (time.time() - t))
 
 
-def main(ids):
-    for cid in ids or list(BUILDERS):
-        rig.reset()
-        BUILDERS[cid]()
-        d = os.path.join(OUT, cid)
-        os.makedirs(d, exist_ok=True)
-        rig.export(os.path.join(d, cid + ".glb"))
-        print("built", cid)
+def preview_parts(what):
+    """For preview.py: model some parts. Returns (target, distance, lens)."""
+    import gear
+    p = grounded.palette(what.startswith("npc"))
+    if what == "face":
+        grounded.face(p, **gear.PLAYER_FACE)
+        gear.look0_hat(p, G="Body")
+        return (0, 0, 1.6), 0.75, 85
+    if what.startswith("look"):
+        grounded.face(p, **gear.PLAYER_FACE)
+        getattr(gear, what + "_hat")(p, G="Body")
+        return (0, 0, 1.62), 0.85, 85
+    if what == "player":
+        gear.player_body(p)
+        gear.look0_hat(p, G="Body")
+        return (0, 0, 0.95), 4.2, 50
+    import npcs_grounded
+    return npcs_grounded.preview(p, what)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    for cid in sys.argv[1:] or ["player", "npc"]:
+        build(cid)

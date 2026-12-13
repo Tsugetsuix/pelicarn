@@ -50,6 +50,7 @@
 [ext_resource type="PackedScene" path="res://scenes/art/small/grass_tuft_a.tscn" id="p_grass_tuft_a"]
 [ext_resource type="Script" path="res://scripts/art/fx_wind.gd" id="r2_fx_wind"]
 [ext_resource type="PackedScene" path="res://scenes/fx/ambience.tscn" id="r2_ambience"]
+[ext_resource type="Script" path="res://scripts/art/grass_field.gd" id="r5_grass_field"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
 albedo_color = Color(0.9, 0.8, 0.55, 1)
@@ -2804,3 +2805,11 @@ script = ExtResource("r2_fx_wind")
 [node name="Ambience" parent="Island" instance=ExtResource("r2_ambience")]
 theme = "woodland"
 radius = 46.0
+
+[node name="GrassField" type="Node3D" parent="Island"]
+script = ExtResource("r5_grass_field")
+grounds = {
+"../Beach": 0.06,
+"../Meadow": 1.0
+}
+clear = PackedStringArray("../Pond")

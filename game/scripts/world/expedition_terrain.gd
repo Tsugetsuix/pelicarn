@@ -35,6 +35,10 @@ var outline := PackedFloat32Array()
 var keep_clear: Array = []
 var _meshes := {}
 var _batches := {}
+## Grass (LookGrass, scripts/art/look_grass.gd): [kind, centre (local xz), half size,
+## density, linear colour with alpha = dryness]. Kind 0 = the whole top inside the
+## outline, 1 = an oval patch. Later entries win.
+var _grass_zones: Array = []
 
 
 func build(alpine: bool) -> void:
@@ -137,6 +141,9 @@ func _ground(radius: float, top: Color, side: Color, beach: Color, kind := "gras
 		var a := TAU * k / segs
 		outline[k] = radius + 2.6 + 1.6 * sin(3 * a + phase) + 1.0 * sin(5 * a + phase * 2.0)
 	var top_mat: Material = ArtKit.two_tone(top, side, 0.1) if kind == "two_tone" else ArtKit.material(top, kind)
+	var gv := grass_for_color(top)
+	_grass_zones.append([0, Vector2.ZERO, Vector2.ZERO, gv.x, _grass_color(top, gv.y)])
+	add_to_group("grass_field")
 	# Top: rings out to the outline, then the rounded lip.
 	var rings := [[0.0, 0.0, TOP], [0.35, 0.0, TOP], [0.7, 0.0, TOP], [1.0, 0.0, TOP], [1.0, 0.45, 1.3], [1.0, 0.8, 0.85]]
 	if sky:
@@ -152,6 +159,84 @@ func _ground(radius: float, top: Color, side: Color, beach: Color, kind := "gras
 	for s in SHORE.slice(3):
 		beach_rings.append([1.0, s[0], s[1]])
 	_ring_mesh(beach_rings, ArtKit.material(beach, "ground"), true, 0.0)
+
+
+## Grass density (x) and dryness (y) for a ground colour: green = meadow, sand =
+## a few dune tufts, warm desert ground = sparse dry tufts, snow and rock = none.
+static func grass_for_color(c: Color) -> Vector2:
+	var green := c.g - maxf(c.r, c.b) * 0.95
+	if green > 0.03:
+		return Vector2(smoothstep(0.03, 0.1, green), 0.12)
+	if c.v > 0.86 and c.s < 0.14:
+		return Vector2.ZERO
+	if c.s < 0.08:
+		return Vector2.ZERO
+	if c.v > 0.7 and c.b < c.g:
+		return Vector2(0.07, 1.0)
+	if c.r > c.g and c.g > c.b:
+		return Vector2(0.045, 1.0)
+	return Vector2.ZERO
+
+
+func _grass_color(c: Color, dry: float) -> Color:
+	var g := c
+	if dry > 0.5:
+		g = c.lerp(Color(0.74, 0.7, 0.42), 0.55)
+	var l := g.srgb_to_linear()
+	return Color(l.r, l.g, l.b, dry)
+
+
+func grass_rect() -> Rect2:
+	var r := 0.0
+	for v in outline:
+		r = maxf(r, v)
+	var c := global_position
+	return Rect2(c.x - r - 2.0, c.z - r - 2.0, 2.0 * r + 4.0, 2.0 * r + 4.0)
+
+
+func grass_level() -> float:
+	return global_position.y + TOP
+
+
+## Grass for LookGrass: the flat top of the expedition grounds (see _grass_zones).
+func grass_grid(origin: Vector2, step: float, n: int) -> Dictionary:
+	if _grass_zones.is_empty() or outline.is_empty():
+		return {}
+	var inv := global_transform.affine_inverse()
+	var hs := PackedFloat32Array()
+	var ds := PackedFloat32Array()
+	var cs := PackedColorArray()
+	hs.resize(n * n)
+	ds.resize(n * n)
+	cs.resize(n * n)
+	var y := global_position.y + TOP
+	var any := false
+	for j in n:
+		for i in n:
+			var idx := j * n + i
+			var w := Vector3(origin.x + i * step, 0.0, origin.y + j * step)
+			var l := inv * w
+			hs[idx] = y
+			ds[idx] = 0.0
+			cs[idx] = Color(0, 0, 0, 0)
+			var r := Vector2(l.x, l.z).length()
+			if r > _outline_r(atan2(l.x, l.z)) - 1.2:
+				continue
+			for z in _grass_zones:
+				if z[0] == 1:
+					var q: Vector2 = (Vector2(l.x, l.z) - z[1]) / z[2]
+					if q.length_squared() > 1.0:
+						continue
+				ds[idx] = z[3]
+				cs[idx] = z[4]
+			for kc in keep_clear:
+				if Vector2(l.x - kc[0].x, l.z - kc[0].z).length() < float(kc[1]) * 0.6:
+					ds[idx] *= 0.25
+			if ds[idx] > 0.0:
+				any = true
+	if not any:
+		return {}
+	return {"h": hs, "d": ds, "c": cs}
 
 
 ## Builds a surface of revolution along the outline. Each ring: [outline fraction,
@@ -252,6 +337,10 @@ func _patch(center: Vector3, size: Vector2, color: Color, kind := "ground", lift
 	mi.mesh = st.commit()
 	mi.material_override = ArtKit.material(color, kind)
 	mi.position = Vector3(center.x, 0, center.z)
+	if not _grass_zones.is_empty():
+		# Grass patches grow grass; paths, ponds and other patches clear it.
+		var gd := 1.0 if kind == "grass" else 0.0
+		_grass_zones.append([1, Vector2(center.x, center.z), size * 1.05, gd, _grass_color(color, 0.1)])
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi

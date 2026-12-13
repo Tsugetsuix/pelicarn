@@ -24,6 +24,10 @@ extends RefCounted
 ##   "pond"   - flat pond patches with no depth below them (the generated islands' ponds):
 ##              ripples, edge foam and sparkles from the mesh's UV.x (0 centre .. 1 rim).
 ##
+## Grounded look (default, see scripts/art/look_profile.gd): every kind also gets
+## its material detail in the shader (`detail_kind`: wood grain, brushed brass with
+## patina, stone, ground/sand/snow, canvas weave, fine paint) and soft natural light.
+##
 ## Wind (foliage.gdshader): plants sway, more at the top, grass ripples in gusts.
 ##   ArtKit.foliage(color, "tree")       - toon material with wind (profiles in WIND)
 ##   ArtKit.wind_profile("palm_a")       - "palm" ("" = not a plant)
@@ -59,6 +63,9 @@ const WIND_PROPS := {
 	"reeds_": "reed", "reed_bed": "reed", "cattails": "reed",
 }
 
+## toon_surface.gdshader `detail_kind` values (grounded look material detail).
+const DETAIL := {"auto": 0, "paint": 1, "wood": 2, "metal": 3, "stone": 4, "ground": 5, "canvas": 6, "none": 7}
+
 static var _materials: Dictionary = {}
 static var _props: Dictionary = {}
 
@@ -85,6 +92,7 @@ static func two_tone(top: Color, side: Color, noise := 0.1) -> Material:
 		m.set_shader_parameter("two_tone", 1.0)
 		m.set_shader_parameter("noise_strength", noise)
 		m.set_shader_parameter("rim_strength", 0.1)
+		m.set_shader_parameter("detail_kind", DETAIL.ground)
 		_materials[key] = m
 	return _materials[key]
 
@@ -232,6 +240,7 @@ static func _make(color: Color, kind: String) -> Material:
 			m.set_shader_parameter("noise_strength", 0.12)
 			m.set_shader_parameter("noise_scale", 0.06)
 			m.set_shader_parameter("rim_strength", 0.1)
+			m.set_shader_parameter("detail_kind", DETAIL.ground)
 			return m
 		"ground":
 			var m := _toon(color)
@@ -241,6 +250,7 @@ static func _make(color: Color, kind: String) -> Material:
 			m.set_shader_parameter("noise_strength", 0.08)
 			m.set_shader_parameter("noise_scale", 0.07)
 			m.set_shader_parameter("rim_strength", 0.08)
+			m.set_shader_parameter("detail_kind", DETAIL.ground)
 			return m
 		"rock":
 			var m := _toon(color)
@@ -249,12 +259,14 @@ static func _make(color: Color, kind: String) -> Material:
 			m.set_shader_parameter("noise_scale", 0.25)
 			m.set_shader_parameter("band_softness", 0.15)
 			m.set_shader_parameter("rim_strength", 0.2)
+			m.set_shader_parameter("detail_kind", DETAIL.stone)
 			return m
 		"wood":
 			var m := _toon(color)
 			m.set_shader_parameter("grain_strength", 0.1)
 			m.set_shader_parameter("rim_strength", 0.3)
 			m.set_shader_parameter("roughness", 0.8)
+			m.set_shader_parameter("detail_kind", DETAIL.wood)
 			return m
 		"metal", "brass":
 			var m := _toon(color)
@@ -265,17 +277,20 @@ static func _make(color: Color, kind: String) -> Material:
 			m.set_shader_parameter("rim_strength", 0.6)
 			m.set_shader_parameter("rim_width", 0.4)
 			m.set_shader_parameter("shade_level", 0.3)
+			m.set_shader_parameter("detail_kind", DETAIL.metal)
 			return m
 		"canvas":
 			var m := _toon(color)
 			m.set_shader_parameter("band_softness", 0.45)
 			m.set_shader_parameter("shade_level", 0.3)
 			m.set_shader_parameter("rim_strength", 0.4)
+			m.set_shader_parameter("detail_kind", DETAIL.canvas)
 			return m
 		"glow":
 			var m := _toon(color)
 			m.set_shader_parameter("emission_strength", 1.2)
 			m.set_shader_parameter("rim_strength", 0.0)
+			m.set_shader_parameter("detail_kind", DETAIL.none)
 			return m
 		"water":
 			var w := ShaderMaterial.new()
@@ -301,4 +316,6 @@ static func _make(color: Color, kind: String) -> Material:
 		_:
 			if kind != "matte":
 				push_warning("ArtKit: unknown material kind '%s', using matte" % kind)
-			return _toon(color)
+			var m := _toon(color)
+			m.set_shader_parameter("detail_kind", DETAIL.paint)
+			return m

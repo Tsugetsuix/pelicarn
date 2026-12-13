@@ -6,14 +6,17 @@ extends RefCounted
 ## result into the sun, ambient light, fog and sky. Weights come from the distance
 ## to every island anchor (group "anchor"), so sailing between islands crossfades.
 ##
+## Grounded look (round 5): shade sides now get only the sky fill (no toon shade
+## band), so ambient tints show more; they are kept close to white and warm.
+##
 ## Add a theme: put an entry in THEMES. Map a hand-built island: HAND_THEMES.
 
 const THEMES := {
 	# Open sea / default: clean and bright.
-	"sea": {"light": Color(1, 1, 1), "ambient": Color(1, 1, 1), "fog": Color(0.80, 0.90, 1.0),
+	"sea": {"light": Color(1.02, 1.0, 0.97), "ambient": Color(1, 1, 1), "fog": Color(0.80, 0.90, 1.0),
 		"sat": 1.0, "contrast": 1.0, "haze": 1.0, "sky": Color(1, 1, 1)},
 	# Puffin Isle, home: warm and friendly.
-	"home": {"light": Color(1.03, 1.0, 0.95), "ambient": Color(1.0, 0.98, 0.98), "fog": Color(0.85, 0.90, 0.98),
+	"home": {"light": Color(1.04, 1.0, 0.93), "ambient": Color(1.02, 0.99, 0.96), "fog": Color(0.85, 0.90, 0.98),
 		"sat": 1.0, "contrast": 1.02, "haze": 0.9, "sky": Color(1.0, 0.99, 0.97)},
 	# Sea cliffs: cool, breezy, a little grey sea-spray haze.
 	"cliffs": {"light": Color(0.97, 0.99, 1.04), "ambient": Color(0.94, 0.98, 1.06), "fog": Color(0.78, 0.86, 0.92),
@@ -25,8 +28,8 @@ const THEMES := {
 	"woodland": {"light": Color(1.03, 1.0, 0.92), "ambient": Color(0.90, 1.04, 0.88), "fog": Color(0.78, 0.88, 0.74),
 		"sat": 0.98, "contrast": 1.04, "haze": 1.2, "sky": Color(0.97, 1.02, 0.94)},
 	# Marsh: muted, damp, yellow-green haze.
-	"marsh": {"light": Color(1.0, 1.0, 0.88), "ambient": Color(0.94, 1.0, 0.90), "fog": Color(0.80, 0.84, 0.70),
-		"sat": 0.88, "contrast": 0.98, "haze": 1.9, "sky": Color(0.98, 1.0, 0.92)},
+	"marsh": {"light": Color(1.02, 1.0, 0.9), "ambient": Color(0.96, 1.0, 0.92), "fog": Color(0.82, 0.85, 0.72),
+		"sat": 0.9, "contrast": 0.98, "haze": 1.9, "sky": Color(0.98, 1.0, 0.92)},
 	# Reef: vivid tropical turquoise.
 	"reef": {"light": Color(1.04, 1.01, 0.94), "ambient": Color(0.92, 1.03, 1.06), "fog": Color(0.70, 0.93, 0.95),
 		"sat": 1.06, "contrast": 1.04, "haze": 0.8, "sky": Color(0.96, 1.02, 1.04)},
@@ -34,7 +37,7 @@ const THEMES := {
 	"badlands": {"light": Color(1.06, 0.98, 0.88), "ambient": Color(1.03, 0.96, 0.92), "fog": Color(0.98, 0.84, 0.70),
 		"sat": 1.04, "contrast": 1.07, "haze": 1.3, "sky": Color(1.05, 0.97, 0.90)},
 	# Peaks: crisp cold light, blue shadows.
-	"peaks": {"light": Color(0.98, 0.99, 1.05), "ambient": Color(0.90, 0.96, 1.12), "fog": Color(0.82, 0.90, 1.0),
+	"peaks": {"light": Color(1.0, 0.99, 1.03), "ambient": Color(0.93, 0.97, 1.08), "fog": Color(0.82, 0.90, 1.0),
 		"sat": 0.94, "contrast": 1.06, "haze": 1.1, "sky": Color(0.95, 0.99, 1.05)},
 	# Sky islands: dreamy lavender and pink.
 	"sky": {"light": Color(1.04, 0.98, 1.02), "ambient": Color(1.0, 0.94, 1.08), "fog": Color(0.92, 0.86, 1.0),

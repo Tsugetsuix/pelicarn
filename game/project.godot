@@ -334,3 +334,38 @@ anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 environment/defaults/default_clear_color=Color(0.55, 0.75, 0.95, 1)
+
+[shader_globals]
+
+pelicarn_look={
+"type": "float",
+"value": 1.0
+}
+pelicarn_detail={
+"type": "float",
+"value": 1.0
+}
+pelicarn_detail_far={
+"type": "float",
+"value": 45.0
+}
+pelicarn_grass_range={
+"type": "float",
+"value": 60.0
+}
+pelicarn_push_0={
+"type": "vec4",
+"value": Vector4(0, -1000, 0, 0)
+}
+pelicarn_push_1={
+"type": "vec4",
+"value": Vector4(0, -1000, 0, 0)
+}
+pelicarn_push_2={
+"type": "vec4",
+"value": Vector4(0, -1000, 0, 0)
+}
+pelicarn_push_3={
+"type": "vec4",
+"value": Vector4(0, -1000, 0, 0)
+}

@@ -185,6 +185,12 @@ const COVER := {
 	"plateau": [0.4, 0.3, 0.4, []],
 }
 
+## Grass (LookGrass) per area kind: how much of the green ground grows dense grass
+## (woods are shadier, towns and quays mostly paved). Kinds not listed: 1.
+const GRASS_KIND := {"woods": 0.6, "hollow": 0.85, "rocks": 0.3, "crag": 0.25, "plateau": 0.35,
+	"town": 0.3, "square": 0.0, "harbour": 0.0, "garden": 0.45, "landing": 0.55, "snowfield": 0.0,
+	"reef": 0.0, "cove": 0.0, "marsh": 0.9}
+
 ## Trees and bushes in loose groves across the island: [names, m² of land per
 ## grove, trees per grove (min, max), grove spread (m)].
 const GROVES := {
@@ -222,6 +228,9 @@ var _cliff := PackedFloat32Array()
 var _hf := PackedFloat32Array()
 var _pw := PackedFloat32Array()
 var _pc := PackedColorArray()
+## Grass per grid point: density 0..1 and colour (linear, alpha = dryness).
+var _gd := PackedFloat32Array()
+var _gc := PackedColorArray()
 var _n := 0
 var _cell := CELL
 var _org := Vector2.ZERO
@@ -337,6 +346,8 @@ func build_theme(theme_name: String, habitats: Array) -> void:
 	if _sky:
 		_sky_under()
 	_flush()
+	_grass_keep_clear()
+	add_to_group("grass_field")
 	# Wind-blown leaves, fireflies, birds, fish... (FxKit), plus smoke from the chimneys.
 	var amb := FxKit.ambient(self, theme, _avg_r() - 4.0, TOP, 0)
 	for c in amb.get_children():
@@ -783,6 +794,11 @@ func _build_mesh() -> void:
 	var deep := Color.from_hsv(fposmod(top.h + 0.03, 1.0), minf(top.s * 1.1, 1.0), top.v * 0.82)
 	var outside := PackedByteArray()
 	outside.resize(_n * _n)
+	_gd.resize(_n * _n)
+	_gc.resize(_n * _n)
+	var gk := {}
+	for ar in areas_list:
+		gk[ar.name] = float(GRASS_KIND.get(ar.kind, 1.0))
 	for j in _n:
 		for i in _n:
 			var idx := j * _n + i
@@ -837,6 +853,7 @@ func _build_mesh() -> void:
 			if _pw[idx] > 0.0:
 				col = col.lerp(_pc[idx], _pw[idx])
 			cols[idx] = col.srgb_to_linear()
+			_grass_point(idx, col, x, z, h, d, norms[idx].y, outside[idx] == 1, n0, gk)
 	var idxs := PackedInt32Array()
 	var faces := PackedVector3Array()
 	for j in _n - 1:
@@ -882,6 +899,125 @@ func _build_mesh() -> void:
 		_ring_mesh([[1.0, 0.9, -0.4], [0.985, 0.0, -2.6], [0.96, 0.0, -4.5]], ArtKit.material(Color("9a7656"), "rock"),
 				false, 0.5, true, 64)
 		_ring_mesh(SKY_UNDER, ArtKit.material(Color("8d82a8"), "rock"), false, 1.8, true, 64)
+
+
+## Grass at one grid point, from the ground colour it ended up with (green =
+## grass, sand = a few dune tufts, desert ground = sparse dry tufts, paths, rock,
+## snow, mud and streets = none), the area it is in and how steep it is.
+func _grass_point(idx: int, col: Color, x: float, z: float, h: float, coast_d: float, ny: float, out: bool,
+		n0: float, gk: Dictionary) -> void:
+	_gd[idx] = 0.0
+	_gc[idx] = Color(0, 0, 0, 0)
+	if out or h < 0.9 or ny < 0.78 or _pw[idx] > 0.35:
+		return
+	var gv := grass_for_color(col)
+	var dens := gv.x
+	var dry := gv.y
+	if dens <= 0.0:
+		return
+	if dry < 0.5:
+		# Lush: thinner in woods/towns/rocks, on steeper ground and towards paths.
+		for ar in areas_list:
+			var k: float = gk[ar.name]
+			if k >= 1.0:
+				continue
+			var dd := Vector2(x - ar.center.x, z - ar.center.z).length()
+			var w := 1.0 - smoothstep(float(ar.radius) * 0.6, float(ar.radius) * 1.1, dd)
+			dens *= lerpf(1.0, k, w)
+		dens *= smoothstep(0.78, 0.92, ny) * (1.0 - smoothstep(0.1, 0.35, _pw[idx]))
+		# Sun-dried patches, more on breezy cliffs and the dry themes.
+		dry = clampf(0.08 + smoothstep(0.1, 0.6, n0) * 0.3 + (0.15 if theme in ["cliffs", "badlands"] else 0.0), 0.0, 0.5)
+	else:
+		# Dune tufts only above the wet sand, thicker in dunes.
+		if coast_d > -1.5:
+			dens *= 0.4
+		if _in_water(Vector3(x, 0, z), 1.0):
+			return
+	if dens <= 0.01:
+		return
+	_gd[idx] = dens
+	var g := col if dry < 0.5 else col.lerp(Color(0.74, 0.7, 0.42), 0.55)
+	var l := g.srgb_to_linear()
+	_gc[idx] = Color(l.r, l.g, l.b, dry)
+
+
+## Grass round props, houses and habitat spots thins out (after dressing).
+func _grass_keep_clear() -> void:
+	if _gd.is_empty():
+		return
+	for kc in keep_clear:
+		var c: Vector3 = kc[0]
+		var r: float = float(kc[1]) * 0.75
+		var i0 := maxi(int((c.x - r - _org.x) / _cell), 0)
+		var i1 := mini(int((c.x + r - _org.x) / _cell) + 1, _n - 1)
+		var j0 := maxi(int((c.z - r - _org.y) / _cell), 0)
+		var j1 := mini(int((c.z + r - _org.y) / _cell) + 1, _n - 1)
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				if Vector2(_org.x + i * _cell - c.x, _org.y + j * _cell - c.z).length() < r:
+					_gd[j * _n + i] *= 0.3
+
+
+func grass_rect() -> Rect2:
+	if _gd.is_empty():
+		return Rect2()
+	var a := global_transform * Vector3(_org.x, 0, _org.y)
+	var b := global_transform * Vector3(_org.x + (_n - 1) * _cell, 0, _org.y + (_n - 1) * _cell)
+	var c := global_transform * Vector3(_org.x, 0, _org.y + (_n - 1) * _cell)
+	var d := global_transform * Vector3(_org.x + (_n - 1) * _cell, 0, _org.y)
+	var r := Rect2(Vector2(a.x, a.z), Vector2.ZERO)
+	for p in [b, c, d]:
+		r = r.expand(Vector2(p.x, p.z))
+	return r
+
+
+func grass_level() -> float:
+	return global_position.y + TOP + 1.0
+
+
+## Grass for LookGrass from the ground grid (bilinear between grid points).
+func grass_grid(origin: Vector2, step: float, n: int) -> Dictionary:
+	if _gd.is_empty():
+		return {}
+	var inv := global_transform.affine_inverse()
+	var gy := global_position.y
+	var hs := PackedFloat32Array()
+	var ds := PackedFloat32Array()
+	var cs := PackedColorArray()
+	hs.resize(n * n)
+	ds.resize(n * n)
+	cs.resize(n * n)
+	var any := false
+	for j in n:
+		for i in n:
+			var idx := j * n + i
+			var l := inv * Vector3(origin.x + i * step, 0.0, origin.y + j * step)
+			hs[idx] = gy + _height_at(l)
+			ds[idx] = 0.0
+			cs[idx] = Color(0, 0, 0, 0)
+			var fx := (l.x - _org.x) / _cell
+			var fz := (l.z - _org.y) / _cell
+			if fx < 0.0 or fz < 0.0 or fx >= _n - 1 or fz >= _n - 1:
+				continue
+			var gi := int(fx)
+			var gj := int(fz)
+			fx -= gi
+			fz -= gj
+			var g00 := gj * _n + gi
+			var dv := lerpf(lerpf(_gd[g00], _gd[g00 + 1], fx), lerpf(_gd[g00 + _n], _gd[g00 + _n + 1], fx), fz)
+			if dv <= 0.01:
+				continue
+			# Colour from the densest corner.
+			var best := g00
+			for o in [1, _n, _n + 1]:
+				if _gd[g00 + o] > _gd[best]:
+					best = g00 + o
+			ds[idx] = dv
+			cs[idx] = _gc[best]
+			any = true
+	if not any:
+		return {}
+	return {"h": hs, "d": ds, "c": cs}
 
 
 ## Water surfaces of the ponds and pools.

@@ -5,7 +5,13 @@ shader_type spatial;
 // position) and slow gusts roll across the island as waves, so grass ripples.
 // Works on MultiMesh instances (MODEL_MATRIX is the instance transform).
 // Made through ArtKit.foliage(color, kind, profile) / ArtKit.apply_wind(node).
+// Grounded look (pelicarn_look = 1): soft light, mottled leaves (sunny and shady
+// clusters) and bark with vertical furrows on wood; no rim.
 render_mode blend_mix, depth_draw_opaque, cull_back;
+
+global uniform float pelicarn_look;
+global uniform float pelicarn_detail;
+#define PELICARN_LOOK_DECLARED
 
 uniform vec3 albedo : source_color = vec3(0.8);
 uniform float noise_strength : hint_range(0.0, 1.0) = 0.0;
@@ -87,7 +93,21 @@ void fragment() {
 		float n = vnoise3(world_pos * noise_scale) * 0.65 + vnoise3(world_pos * noise_scale * 3.1) * 0.35;
 		col *= 1.0 + (n - 0.5) * 2.0 * noise_strength;
 	}
-	if (grain_strength > 0.0) {
+	if (pelicarn_look > 0.5) {
+		float k = clamp(pelicarn_detail, 0.0, 2.0);
+		float near = 1.0 - smoothstep(15.0, 45.0, length(VERTEX));
+		if (grain_strength > 0.0) {
+			// Bark: vertical furrows and plates.
+			float f = vnoise3(local_pos * vec3(18.0, 1.4, 18.0));
+			float plates = vnoise3(local_pos * vec3(5.0, 2.0, 5.0));
+			col *= 1.0 - (smoothstep(0.55, 0.85, f) * 0.35 + (plates - 0.5) * 0.15) * k * mix(0.4, 1.0, near);
+		} else if (emission_strength <= 0.0) {
+			// Leaves: clusters catch the sun unevenly; a little warm/cool variation.
+			float m = vnoise3(world_pos * 1.3) * 0.6 + vnoise3(world_pos * 3.7 + 4.0) * 0.4;
+			col *= 0.88 + 0.24 * m * k;
+			col = mix(col, col * vec3(1.08, 1.04, 0.86), smoothstep(0.6, 0.8, vnoise3(world_pos * 0.4)) * 0.5 * k);
+		}
+	} else if (grain_strength > 0.0) {
 		float g = vnoise3(local_pos * vec3(7.0, 0.35, 7.0));
 		col *= 1.0 - grain_strength * smoothstep(0.35, 0.75, g);
 	}

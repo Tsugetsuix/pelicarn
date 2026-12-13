@@ -6,6 +6,8 @@ shader_type spatial;
 // black. Outlines fade out with distance and under the sea surface. A gentle
 // vignette is folded into the same multiply.
 // Compatibility (OpenGL) renderer: depth edges only (no normal buffer there).
+// Grounded look (round 5, default): LookProfile sets strength and crease_strength
+// to 0, which skips the edge search entirely; only the faint vignette is left.
 render_mode unshaded, fog_disabled, blend_mul, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled;
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
@@ -44,6 +46,8 @@ vec3 view_pos(vec2 uv, mat4 inv_proj, sampler2D dt) {
 void fragment() {
 	vec2 px = thickness * max(VIEWPORT_SIZE.y / 1080.0, 0.75) / VIEWPORT_SIZE;
 	vec2 uv = SCREEN_UV;
+	vec3 mul = vec3(1.0);
+	if (strength > 0.001) {
 
 	vec3 pc = view_pos(uv, INV_PROJECTION_MATRIX, depth_tex);
 	float dc = -pc.z;
@@ -73,7 +77,8 @@ void fragment() {
 	// Nothing on the sky.
 	e *= step(dc, 3000.0);
 
-	vec3 mul = mix(vec3(1.0), outline_tint, e * strength * mix(1.0, 0.6, night));
+	mul = mix(vec3(1.0), outline_tint, e * strength * mix(1.0, 0.6, night));
+	}
 
 	// Soft vignette (slightly cool), part of the same multiply.
 	vec2 q = uv - 0.5;

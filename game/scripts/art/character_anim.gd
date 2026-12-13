@@ -89,6 +89,8 @@ var _emote_serial: int = -1  # last emote_serial seen on the body (-1 = not yet)
 func _ready() -> void:
 	_rest_scale = scale
 	_body = _find_body()
+	# Deferred: switching materials inside _ready upset co-op sync timing in tests.
+	CrewLook.use_vertex_colors.call_deferred(self)
 	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var skels := find_children("*", "Skeleton3D", true, false)
 	_skel = skels[0] as Skeleton3D if skels.size() > 0 else null
@@ -387,9 +389,14 @@ func _lean_and_squash(delta: float, speed: float, on_floor: bool) -> void:
 	_prev_yaw = yaw
 	var want := clampf(rate * speed * 0.016, -0.28, 0.28) if on_floor else 0.0
 	_lean = lerpf(_lean, want, 1.0 - exp(-8.0 * delta))
-	# Squash: a damped spring around 0.
-	_squash_v += (-_squash * 180.0 - _squash_v * 14.0) * delta
-	_squash = clampf(_squash + _squash_v * delta, -0.3, 0.3)
+	# Squash: a damped spring around 0, in small steps so a slow frame (low fps)
+	# can't make it overshoot and stick at full stretch.
+	var left := minf(delta, 0.25)
+	while left > 0.0:
+		var h := minf(left, 1.0 / 60.0)
+		left -= h
+		_squash_v += (-_squash * 180.0 - _squash_v * 14.0) * h
+		_squash = clampf(_squash + _squash_v * h, -0.3, 0.3)
 	var s := _squash
 	scale = _rest_scale * Vector3(1.0 - s * 0.5, 1.0 + s, 1.0 - s * 0.5)
 	rotation = Vector3(0.0, rotation.y, _lean)

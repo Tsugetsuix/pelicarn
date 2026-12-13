@@ -7,6 +7,11 @@ extends Node3D
 ## Works with the stylized sky shader (res://shaders/stylized_sky.gdshader) and still
 ## supports a plain ProceduralSkyMaterial. At night the Sun light becomes soft moonlight.
 ##
+## Grounded look (LookProfile, the default): the sun is a touch stronger and the
+## sky fill warmer and fuller (shade sides get no toon "shade band" any more), so
+## shadows stay soft and friendly instead of muddy; nights keep their moonlit blue.
+## LookProfile and LookGrass (dense grass near the camera) are attached here too.
+##
 ## Moods: morning = fresh (peach-pink horizon, clean cool light), noon = bright and
 ## clear, dusk = warm and golden, night = readable moonlit blue.
 
@@ -57,6 +62,13 @@ var _base_contrast := 1.05
 var _base_fog_density := 0.0011
 var _air: LookAir
 
+## Grounded look: light multipliers and the warm ground bounce tint (see the top).
+const GROUNDED_SUN := 1.1
+const GROUNDED_MOON := 1.15
+const GROUNDED_AMBIENT := 1.2
+const GROUNDED_AMBIENT_NIGHT := 1.1
+const GROUNDED_BOUNCE := Color(1.1, 1.02, 0.86)
+
 ## Built-in fog is kept light: LookAir's layered haze does the distance fading.
 const BUILTIN_FOG_SHARE := 0.55
 ## Soft overcast colours for drizzle (bright lilac-grey, never muddy).
@@ -69,6 +81,8 @@ func _ready() -> void:
 	_post = LookPost.attach(self)
 	LookToonify.attach(self)
 	_air = LookAir.attach(self)
+	LookProfile.attach(self)
+	LookGrass.attach(self)
 	var sea := get_node_or_null("Sea") as MeshInstance3D
 	if sea and sea.mesh:
 		_sea_material = sea.mesh.surface_get_material(0) as ShaderMaterial
@@ -115,6 +129,7 @@ func _process(delta: float) -> void:
 	var w_cover: float = wx.cover
 	var w_dim: float = wx.dim
 	var w_haze: float = wx.haze
+	var g_on := LookProfile.grounded
 
 	var t: float = GameClock.time_of_day
 	# Sun rises at 6, peaks at 12, sets at 18. Negative height = below the horizon.
@@ -140,7 +155,7 @@ func _process(delta: float) -> void:
 	# One DirectionalLight: sun by day, moon by night (so nights stay readable with soft shadows).
 	if daylight > 0.0 or night < 0.3:
 		sun.rotation = sun_rot
-		sun.light_energy = sun_energy * daylight * lerpf(1.0, 0.9, dusk) * (1.0 - 0.6 * w_dim)
+		sun.light_energy = sun_energy * daylight * lerpf(1.0, 0.9, dusk) * (1.0 - 0.6 * w_dim) * (GROUNDED_SUN if g_on else 1.0)
 		var golden: float = 1.0 - smoothstep(0.12, 0.7, sun_height)
 		var low_col := morning_sun_color if morning else golden_sun_color
 		var edge_col := morning_sun_color.lerp(dusk_sun_color, 0.4) if morning else dusk_sun_color
@@ -148,7 +163,7 @@ func _process(delta: float) -> void:
 		sun.light_color = c * m_light
 	else:
 		sun.rotation = moon_rot
-		sun.light_energy = moon_energy * smoothstep(0.3, 0.8, night)
+		sun.light_energy = moon_energy * smoothstep(0.3, 0.8, night) * (GROUNDED_MOON if g_on else 1.0)
 		sun.light_color = moon_color * m_light.lerp(Color(1, 1, 1), 0.5)
 	sun.visible = sun.light_energy > 0.01
 	# Overcast: softer, fainter shadows.
@@ -208,9 +223,13 @@ func _process(delta: float) -> void:
 	# Ambient light: cool fill by day, fresh lilac at dawn, warm at dusk, blue moonlit nights.
 	var twi_amb := dawn_ambient if morning else dusk_ambient
 	var amb := night_ambient.lerp(day_ambient, daylight).lerp(twi_amb, maxf(dusk * 0.6, fresh * 0.5))
+	if g_on:
+		# Warm bounce light from the ground mixed into the sky fill (by day).
+		amb = amb.lerp(amb * GROUNDED_BOUNCE, daylight * 0.5)
 	if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR:
 		env.ambient_light_color = amb * m_amb
-		env.ambient_light_energy = lerpf(0.85, 0.75, daylight) + 0.12 * w_cover * daylight
+		env.ambient_light_energy = (lerpf(0.85, 0.75, daylight) + 0.12 * w_cover * daylight) \
+			* (lerpf(GROUNDED_AMBIENT_NIGHT, GROUNDED_AMBIENT, daylight) if g_on else 1.0)
 	else:
 		env.ambient_light_energy = lerpf(0.45, 1.0, daylight)
 	# Distant islands fade into a haze: horizon colour mixed with the island's mood.

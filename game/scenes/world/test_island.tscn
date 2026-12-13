@@ -59,6 +59,7 @@
 [ext_resource type="Script" path="res://scripts/art/fx_wind.gd" id="r2_fx_wind"]
 [ext_resource type="PackedScene" path="res://scenes/fx/ambience.tscn" id="r2_ambience"]
 [ext_resource type="PackedScene" path="res://scenes/fx/campfire.tscn" id="r2_campfire"]
+[ext_resource type="Script" path="res://scripts/art/grass_field.gd" id="r5_grass_field"]
 
 [sub_resource type="ShaderMaterial" id="SkyMat"]
 shader = ExtResource("20_sky_shader")
@@ -2001,3 +2002,12 @@ script = ExtResource("r2_fx_wind")
 
 [node name="Fire" parent="Island/Dressing/Beach/Campfire" instance=ExtResource("r2_campfire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+
+[node name="GrassField" type="Node3D" parent="Island"]
+script = ExtResource("r5_grass_field")
+grounds = {
+"../Beach": 0.05,
+"../Cliff": 1.0,
+"../GrassHill": 1.0
+}
+clear = PackedStringArray("../RockPool1", "../RockPool2")

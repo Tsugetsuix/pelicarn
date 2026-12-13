@@ -7,10 +7,8 @@ extends RefCounted
 ##
 ## Performance: recoloured materials are made once per look and material and
 ## shared by every player wearing that look (static cache); nothing is made per
-## frame. When the model was already converted by LookToonify the shared toon
-## version of each colour is used instead (LookToonify caches those by colour).
+## frame. Materials keep the model's painted vertex colours (see base()).
 
-const TOONIFY_PATH := "res://scripts/art/look_toonify.gd"
 
 ## name, then colours per material name in the glb. Look 0 is the original.
 const LOOKS: Array[Dictionary] = [
@@ -25,7 +23,7 @@ const LOOKS: Array[Dictionary] = [
 		"colors": {
 			"coat": Color("e2a12d"), "coat_trim": Color("9a6516"),
 			"scarf": Color("2f5fb0"), "scarf_stripe": Color("f4efe2"),
-			"hair": Color("2e2420"), "skin": Color("cf9a6c"), "nose": Color("c3865c"),
+			"hair": Color("2e2420"), "skin": Color("c98f66"), "nose": Color("c08260"),
 			"trousers": Color("4a4f5c"), "glove": Color("7a4a2a"),
 		},
 	},
@@ -35,7 +33,7 @@ const LOOKS: Array[Dictionary] = [
 		"colors": {
 			"coat": Color("7d4fa6"), "coat_trim": Color("4b2c68"),
 			"scarf": Color("5cc4a0"), "scarf_stripe": Color("f6edd2"),
-			"hair": Color("c4622d"), "skin": Color("f8dcc4"), "nose": Color("f0b79a"),
+			"hair": Color("c4622d"), "skin": Color("dfa682"), "nose": Color("d69a78"),
 			"trousers": Color("7a6a4f"), "glove": Color("c9a26a"),
 		},
 	},
@@ -51,9 +49,56 @@ const LOOKS: Array[Dictionary] = [
 	},
 ]
 
-static var _mats: Dictionary = {}  # "look|material name" -> StandardMaterial3D
-static var _toonify: Script = null
-static var _toonify_checked: bool = false
+static var _mats: Dictionary = {}  # "look|material name" -> material
+static var _made: Dictionary = {}  # instance ids of materials base() made
+
+
+## The people's models carry baked shading in vertex colours (ambient occlusion,
+## blush, lid liner, dust on hems). base() gives the material to draw a surface
+## with: a copy of it with vertex colours on (lit PBR, softer on faces than the
+## toon shader; a ShaderMaterial gets `use_vertex_color` = 1). Shared and cached;
+## safe to call with its own result.
+static func base(src: Material) -> Material:
+	if src == null or _made.has(src.get_instance_id()):
+		return src
+	var key := "b|%d" % src.get_instance_id()
+	if _mats.has(key):
+		return _mats[key]
+	var out: Material = src
+	if src is ShaderMaterial:
+		var d := src.duplicate() as ShaderMaterial
+		d.set_shader_parameter("use_vertex_color", 1.0)
+		out = d
+	elif src is BaseMaterial3D:
+		# Lit (PBR) with the painted vertex colours: the toon shader flattened
+		# the faces (round 5 test), so people keep this softer shading.
+		var d := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+		d.vertex_color_use_as_albedo = true
+		out = d
+	_made[out.get_instance_id()] = true
+	_mats[key] = out
+	return out
+
+
+## Gives every mesh of a person's model its vertex-coloured materials (see base()).
+## Marks the meshes "toonified" so LookToonify doesn't convert them again (it
+## would drop the vertex colours). Call once, at start
+## (character_anim.gd defers it a frame; any look tint already set is kept).
+static func use_vertex_colors(model: Node) -> void:
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		mi.set_meta("toonified", true)
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s)
+			if src == null:
+				continue
+			# Keep a look's tint (made by base() already); replace a plain toon or none.
+			var cur := mi.get_surface_override_material(s)
+			if cur and _made.has(cur.get_instance_id()):
+				continue
+			mi.set_surface_override_material(s, base(cur if cur is BaseMaterial3D else src))
 
 
 static func count() -> int:
@@ -82,21 +127,14 @@ static func apply(model: Node, i: int) -> void:
 		var mi := n as MeshInstance3D
 		if mi.mesh == null:
 			continue
-		var toon := mi.has_meta("toonified")
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s)
 			if src == null:
 				continue
 			var key := src.resource_name
-			var want: Material = src
+			var want: Material = base(src)
 			if colors.has(key):
 				want = _tinted(i, src, colors[key])
-			elif mi.get_surface_override_material(s) == null:
-				continue  # never touched: leave it (and LookToonify) alone
-			if toon:
-				var t := _toon(want)
-				if t:
-					want = t
 			if mi.get_surface_override_material(s) != want:
 				mi.set_surface_override_material(s, want)
 
@@ -109,18 +147,9 @@ static func _tinted(i: int, src: Material, c: Color) -> Material:
 	if dup == null:
 		return src
 	dup.albedo_color = c
-	_mats[key] = dup
-	return dup
-
-
-static func _toon(m: Material) -> Material:
-	if not _toonify_checked:
-		_toonify_checked = true
-		if ResourceLoader.exists(TOONIFY_PATH):
-			_toonify = load(TOONIFY_PATH) as Script
-	if _toonify == null:
-		return null
-	return _toonify.call("toon_for", m) as Material
+	var out := base(dup)
+	_mats[key] = out
+	return out
 
 
 ## Applies a menu look (Social profile): {"hat": 0-3, "<material>": palette index, ...}.
@@ -142,7 +171,6 @@ static func apply_profile(model: Node, look: Dictionary, palettes: Dictionary) -
 		var mi := n as MeshInstance3D
 		if mi.mesh == null:
 			continue
-		var toon := mi.has_meta("toonified")
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s)
 			if src == null or not picks.has(src.resource_name):
@@ -155,10 +183,6 @@ static func apply_profile(model: Node, look: Dictionary, palettes: Dictionary) -
 				if dup == null:
 					continue
 				dup.albedo_color = c
-				_mats[key] = dup
-				want = dup
-			if toon:
-				var t := _toon(want)
-				if t:
-					want = t
+				want = base(dup)
+				_mats[key] = want
 			mi.set_surface_override_material(s, want)
