@@ -185,6 +185,9 @@ func finish_for(peer: int, score: float) -> void:
 	var net := get_node_or_null("/root/Net")
 	if net:
 		by = net.player_for_peer(user_peer)
+	var ach := get_node_or_null("/root/Achievements")
+	if ach and c != null and is_instance_valid(c):
+		ach.on_treatment(user_peer, helper_peer, game, score)
 	user_peer = 0
 	helper_peer = 0
 	patient = null
