@@ -167,6 +167,12 @@ func run_host():
 		check(host_heard.is_empty(), "the client's dialogue did not open on the host")
 		var ep: String = sync.received("option")[0][1]
 		check(scene.get_node(ep).settings.nook == "burrow", "client's enclosure setting applied on the host")
+		if await wait_for(func(): return sync.count("food") > 0, 40.0):
+			var fp: String = sync.received("food")[0][1]
+			check(scene.get_node(fp).settings.food == "berries", "client's food carried into the bowl set the host's pen food")
+			check(get_nodes_in_group("care_item").is_empty(), "the food was used up on the host")
+		else:
+			check(false, "client never put food in the bowl")
 	# Sleeping: one player in a hammock while others are aboard skips nothing.
 	var hammock = null
 	for st in get_nodes_in_group("interactable"):
@@ -424,3 +430,32 @@ func talk_and_set():
 	var synced := await wait_for(func(): return e.settings.nook == "burrow", 5.0)
 	check(synced, "enclosure setting changed by the host and synced back")
 	sync.send("option", str(scene.get_path_to(e)))
+	await carry_food()
+
+
+## Hands-on care: take food at a pen's pantry crate and put it in the bowl.
+func carry_food():
+	var pen = ship.get_node("EnclosureA")
+	var crate = pen.get_node("FoodCrate")
+	var bowl = pen.get_node("FeedingBowl")
+	var hud = scene.get_node("HUD")
+	await face_and_press(crate)
+	var opened := await wait_for(func(): return hud._options_panel.visible, 5.0)
+	check(opened, "pantry crate's food picker opened here (routed by the host)")
+	hud.close_options()
+	crate.picker_choose("food", "berries")
+	var got := await wait_for(func(): return player.carried != null and str(player.carried.get("kind")) == "food", 5.0)
+	check(got, "the host put food in our hands (synced care item)")
+	await face_and_press(bowl)
+	var in_bowl := await wait_for(func(): return pen.settings.food == "berries" and player.carried == null, 5.0)
+	check(in_bowl, "our food went into the bowl: the host changed the pen's food")
+	sync.send("food", str(scene.get_path_to(pen)))
+
+
+func face_and_press(target: Node3D):
+	var to: Vector3 = target.global_position + ship.global_basis.z * 1.2
+	to.y = target.global_position.y + 0.3
+	place(player, to, 0.0)
+	player.get_node("Visual").look_at(Vector3(target.global_position.x, player.global_position.y, target.global_position.z), Vector3.UP)
+	await seconds(0.4)
+	await press("interact")
