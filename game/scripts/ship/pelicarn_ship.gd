@@ -31,12 +31,14 @@ const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
 const NpcScene := preload("res://scenes/npc/npc.tscn")
 const CrewScript := preload("res://scripts/npc/crew.gd")
 const CareShip := preload("res://scripts/care/care_ship.gd")
+const WinchLine := preload("res://scripts/ship/winch_line.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
 
 func _ready() -> void:
 	add_to_group("ship")
+	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
 	_build_extra_rooms()
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	Progress.changed.connect(_apply_upgrades)
