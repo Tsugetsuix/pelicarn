@@ -13,9 +13,22 @@ extends Node3D
 ##   the nearest interesting thing, a lean into turns, squash on landing.
 ## - Footstep dust through FxKit (res://scripts/art/fx_kit.gd) when it exists.
 ## - First person (player.gd `first_person`): every mesh only casts its shadow.
+## - Crew looks (player model only): `set_crew_look(i)`, or a `crew_look` (int)
+##   property on the body, which is followed when it changes (see crew_look.gd).
+## - Emotes: `play_emote(name)`, or `emote` (String) + `emote_serial` (int, bump
+##   it to replay) on the body so the network can sync them. One-shots play once;
+##   looping ones (dance, sit) run until the player moves. Any movement, a jump,
+##   swimming, carrying or talking cancels an emote.
 
 ## Clips that play once (others loop).
-const ONE_SHOTS := ["land", "pickup"]
+const ONE_SHOTS := ["land", "pickup", "point", "shrug"]
+## Emote names for menus / the network.
+const EMOTES := ["wave", "cheer", "point", "clap", "dance", "shrug", "sit"]
+## Emote name -> clip (when they differ).
+const EMOTE_CLIPS := {"sit": "sit_ground"}
+## Seconds a looping emote plays (one-shots play their clip once; absent = until moving).
+const EMOTE_TIME := {"wave": 2.0, "cheer": 2.25, "clap": 2.5}
+const CrewLook := preload("res://scripts/art/crew_look.gd")
 ## Ground speed (m/s) at playback speed 1 for each gait clip (stride per cycle / cycle time).
 const GAIT_SPEED := {"walk": 1.05, "carry_walk": 1.05, "run": 3.0, "sprint": 4.8}
 ## Speeds where the gaits change over.
@@ -65,6 +78,13 @@ var _was_carrying: bool = false
 var _rest_scale := Vector3.ONE
 var _far_acc: float = 0.0
 
+# Crew look + emotes.
+var _crew_look: int = 0
+var _has_looks: bool = false
+var _emote: String = ""
+var _emote_t: float = 0.0
+var _emote_serial: int = -1  # last emote_serial seen on the body (-1 = not yet)
+
 
 func _ready() -> void:
 	_rest_scale = scale
@@ -86,9 +106,93 @@ func _ready() -> void:
 		events.dialogue_requested.connect(_on_dialogue)
 	_blink_left = randf_range(1.0, 4.0)
 	_prev_yaw = global_rotation.y
+	_has_looks = CrewLook.has_looks(self)
+	if _has_looks:
+		CrewLook.apply(self, _crew_look)
 	_setup()
 	if _anim:
 		_play("idle", 1.0)
+
+
+## Pick one of the crew looks (0-3; see crew_look.gd LOOKS). Does nothing on
+## models without looks (NPCs).
+## Menu look from the Social profile (see CrewLook.apply_profile): "hat" picks
+## one of the four crew looks, other parts recolour single materials.
+func apply_look(look: Dictionary, palettes: Dictionary) -> void:
+	if not _has_looks:
+		return
+	_crew_look = wrapi(int(look.get("hat", 0)), 0, CrewLook.count())
+	CrewLook.apply_profile(self, look, palettes)
+
+
+func set_crew_look(i: int) -> void:
+	i = wrapi(i, 0, CrewLook.count())
+	if i == _crew_look and is_node_ready():
+		return
+	_crew_look = i
+	if is_node_ready() and _has_looks:
+		CrewLook.apply(self, i)
+
+
+func get_crew_look() -> int:
+	return _crew_look
+
+
+## Play an emote from EMOTES once (dance and sit loop until the player moves).
+## An empty or unknown name stops the current emote.
+func play_emote(emote_name: String) -> void:
+	if not (emote_name in EMOTES):
+		_emote = ""
+		return
+	_emote = emote_name
+	_emote_t = 0.0
+	_oneshot = ""
+	# Restart even when the same clip is already showing.
+	if _anim and _clip == _emote_clip(emote_name):
+		_clip = ""
+
+
+## The emote playing now, or "".
+func current_emote() -> String:
+	return _emote
+
+
+func _emote_clip(emote_name: String) -> String:
+	return str(EMOTE_CLIPS.get(emote_name, emote_name))
+
+
+## Follow crew_look / emote / emote_serial on the body (set by gameplay or the network).
+func _read_body_state(b: Node) -> void:
+	var look = b.get("crew_look")
+	if look is int and look != _crew_look:
+		set_crew_look(look)
+	var serial = b.get("emote_serial")
+	if serial is int and serial != _emote_serial:
+		var first := _emote_serial == -1
+		_emote_serial = serial
+		var e = b.get("emote")
+		var ename := str(e) if e != null else ""
+		# Joining late: only pick up an emote that is still going (dance, sit).
+		if not first or (serial > 0 and ename in EMOTES and not EMOTE_TIME.has(ename)
+				and not (_emote_clip(ename) in ONE_SHOTS)):
+			play_emote(ename)
+
+
+## The emote clip to show this frame, or "" when there is none (or it ended).
+func _emote_step(delta: float, speed: float, on_floor: bool, swimming: bool, carrying: bool) -> String:
+	if _emote == "":
+		return ""
+	var clip := _emote_clip(_emote)
+	_emote_t += delta
+	var stop := speed > 0.5 or not on_floor or swimming or carrying or _talking or not _anim.has_animation(clip)
+	if not stop and clip in ONE_SHOTS:
+		stop = _clip == clip and _emote_t > 0.1 and not _anim.is_playing()
+	elif not stop and EMOTE_TIME.has(_emote):
+		stop = _emote_t >= float(EMOTE_TIME[_emote])
+	if stop:
+		_emote = ""
+		return ""
+	return clip
 
 
 ## Hook for subclasses (npc_look.gd).
@@ -137,6 +241,7 @@ func _choose(delta: float) -> Array:
 	if b == null:
 		return ["idle", 1.0]
 	_update_first_person()
+	_read_body_state(b)
 	var v := b.velocity
 	var speed := Vector2(v.x, v.z).length()
 	var on_floor := _on_floor(b)
@@ -146,7 +251,7 @@ func _choose(delta: float) -> Array:
 	if _talking and (events == null or not events.get("ui_open")):
 		_talking = false
 	var swimming := _is_swimming()
-	var riding := bool(b.get("riding"))
+	var riding: bool = b.get("riding") == true
 	if riding or swimming:
 		on_floor = true
 
@@ -176,6 +281,10 @@ func _choose(delta: float) -> Array:
 			_oneshot = ""
 		else:
 			return [_oneshot, 1.0]
+
+	var emote_clip := _emote_step(delta, speed, on_floor and _air_time <= 0.12, swimming, carrying)
+	if emote_clip != "":
+		return [emote_clip, 1.0]
 
 	if riding:
 		return ["carry_idle" if carrying else _idle_clip(delta), 1.0]
@@ -447,7 +556,7 @@ func _update_first_person() -> void:
 	if _body == null:
 		return
 	# Co-op: someone else in first person still shows their body to us.
-	var fp: bool = bool(_body.get("first_person")) and _body.is_multiplayer_authority()
+	var fp: bool = _body.get("first_person") == true and _body.is_multiplayer_authority()
 	if fp == _first_person:
 		return
 	_first_person = fp

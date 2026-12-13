@@ -12,7 +12,12 @@ elbows, knees and the torso bend instead of rigid parts rotating. Modules:
   clips.py   all animation clips (idle, idle_fidget, walk, run, sprint, jump_up,
              fall, land, carry_idle, carry_walk, talk, talk2, wave, pickup,
              swim_idle, swim, sit, sleep, idle_look, idle_hips, idle_crossed,
-             idle_tend)
+             idle_tend; player-only emotes cheer, point, clap, dance, shrug,
+             sit_ground)
+
+Player crew looks: people.look0_hat .. look3_hat build the headgear as separate
+meshes Look0_Hat .. Look3_Hat; game/scripts/art/crew_look.gd shows one and
+recolours the shared body materials (coat, coat_trim, scarf, hair, skin...).
 
 Conventions: 1 unit = 1 m, feet on z = 0, faces +Y in Blender (= -Z in Godot).
 Face bones (eye_L/R, brow_L/R, mouth, mouth_open) are also driven at runtime by

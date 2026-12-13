@@ -13,14 +13,14 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable
 uniform sampler2D normal_tex : hint_normal_roughness_texture, filter_nearest, repeat_disable;
 #endif
 
-uniform vec3 outline_tint : source_color = vec3(0.26, 0.21, 0.32); // multiply colour at full strength
-uniform float strength : hint_range(0.0, 1.0) = 0.75;
-uniform float thickness = 2.0;            // in pixels at 1080p (scales with resolution)
+uniform vec3 outline_tint : source_color = vec3(0.40, 0.35, 0.48); // multiply colour at full strength
+uniform float strength : hint_range(0.0, 1.0) = 0.42;   // faint: a hint of an edge, never a drawn line
+uniform float thickness = 1.6;            // in pixels at 1080p (scales with resolution)
 uniform float depth_threshold = 0.035;    // relative depth jump that starts an outline
 uniform float normal_threshold = 0.35;    // 1 - cos(angle) that starts a crease line
-uniform float crease_strength : hint_range(0.0, 1.0) = 0.55;
+uniform float crease_strength : hint_range(0.0, 1.0) = 0.35;
 uniform float fade_start = 25.0;          // metres
-uniform float fade_end = 140.0;
+uniform float fade_end = 110.0;
 uniform float sea_level = 0.0;
 uniform float vignette : hint_range(0.0, 1.0) = 0.22;
 uniform float night = 0.0;                // softer lines at night (set by day_night.gd)

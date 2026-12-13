@@ -154,6 +154,10 @@ def brows(c, fn):
 # Clips
 # ---------------------------------------------------------------------------
 
+## Player-only emote clips (left out of the NPC model).
+EMOTE_CLIPS = ("cheer", "point", "clap", "dance", "shrug", "sit_ground")
+
+
 def make_clips(npc=False):
     clips = []
 
@@ -426,6 +430,140 @@ def make_clips(npc=False):
     c.scl("mouth_open", lambda t: (1.6 + 0.4 * S(t), 1.2, 3 + 2 * S(t)))
     clips.append(c)
 
+
+    # --- Emotes (player) ------------------------------------------------------
+    # Names mirrored in game/scripts/art/character_anim.gd (EMOTES / EMOTE_CLIPS).
+    # Cheer: two little hops with both fists up (0.75 s per hop).
+    c = clip("cheer", 18)
+
+    def hop(t):
+        return pos(S(t)) ** 0.8
+
+    def crouch(t):
+        return pos(-S(t)) ** 1.2
+    c.loc("hips", lambda t: (0, 0, 0.09 * hop(t) - 0.06 * crouch(t)))
+    for s, sx in SIDES:
+        c.rot(bone(s, "thigh"), lambda t: (34 * crouch(t) + 6 * hop(t), 0, 0))
+        c.rot(bone(s, "shin"), lambda t: (-62 * crouch(t) - 10 * hop(t), 0, 0))
+        c.rot(bone(s, "foot"), lambda t: (28 * crouch(t) - 25 * hop(t), 0, 0))
+        c.rot(bone(s, "upper_arm"), lambda t, sx=sx: (12 + 6 * hop(t), -sx * (148 + 14 * hop(t)), 0))
+        c.rot(bone(s, "forearm"), lambda t: (18 - 14 * hop(t), 0, 0))
+        c.rot(bone(s, "hand"), lambda t, sx=sx: (0, 0, -sx * 20))
+        c.rot(bone(s, "tail"), lambda t: (8 + 30 * hop(t), 0, 0))
+        c.rot(bone(s, "flap"), lambda t, sx=sx: (0, sx * 25 * hop(t), 0))
+    c.rot("spine", lambda t: (6 * hop(t) - 6 * crouch(t), 0, 0))
+    c.rot("head", lambda t: (14 * hop(t), 0, 0))
+    c.rot("scarf_1", lambda t: (-20 * hop(t) + 20 * crouch(t), 0, 0))
+    c.rot("scarf_2", lambda t: (-12 * hop(t) + 14 * crouch(t), 0, 0))
+    c.scl("mouth", lambda t: (1.4, 1, 1.5))
+    c.scl("mouth_open", lambda t: (3.0, 1.8, 12 + 4 * hop(t)))
+    brows(c, lambda t: (0, 0, 0.018))
+    clips.append(c)
+
+    # Point: "look over there!" (one-shot, 1.75 s).
+    c = clip("point", 42)
+
+    def pe(t):
+        return env(t / TAU, 0.02, 1.0, 0.16)
+    c.rot("upper_arm_R", lambda t: (98 * pe(t), -14 * pe(t), 0))
+    c.rot("forearm_R", lambda t: (-12 * pe(t), 0, 0))
+    c.rot("hand_R", lambda t: (-8 * pe(t), 0, 0))
+    c.rot("upper_arm_L", lambda t: (-10 * pe(t), 36 * pe(t), 0))
+    c.rot("forearm_L", lambda t: (8 * pe(t), -100 * pe(t), 0))
+    c.rot("hand_L", lambda t: (0, -20 * pe(t), 0))
+    c.rot("chest", lambda t: (-4 * pe(t), 0, 10 * pe(t)))
+    c.rot("spine", lambda t: (-5 * pe(t), 0, 4 * pe(t)))
+    c.rot("head", lambda t: (-2 * pe(t) + 3 * pe(t) * S(3 * t), 0, 4 * pe(t)))
+    c.loc("hips", lambda t: (0, 0.02 * pe(t), 0))
+    c.rot("thigh_R", lambda t: (14 * pe(t), 0, 0))
+    c.rot("thigh_L", lambda t: (-6 * pe(t), 0, 0))
+    c.rot("shin_R", lambda t: (-8 * pe(t), 0, 0))
+    c.scl("mouth_open", lambda t: (1 + 1.4 * pe(t), 1 + 0.6 * pe(t), 1 + 8 * pe(t)))
+    brows(c, lambda t: (0, 0, 0.016 * pe(t)))
+    clips.append(c)
+
+    # Clap: hands together in front of the chest, two claps a second.
+    c = clip("clap", 24)
+    breathe(c, 0.6)
+
+    def gap(t):
+        return 0.5 + 0.5 * C(4 * t)  # 1 = apart, 0 = together
+    for s, sx in SIDES:
+        c.rot(bone(s, "upper_arm"), lambda t, sx=sx: (42, sx * (8 + 12 * gap(t)), sx * (34 - 10 * gap(t))))
+        c.rot(bone(s, "forearm"), lambda t, sx=sx: (62, 0, sx * (38 - 12 * gap(t))))
+        c.rot(bone(s, "hand"), lambda t, sx=sx: (0, 0, sx * 70))
+    c.loc("hips", lambda t: (0, 0, -0.008 * (1 - gap(t))))
+    c.rot("head", lambda t: (6 + 4 * (1 - gap(t)), 0, 3 * S(t)))
+    c.scl("mouth", lambda t: (1.35, 1, 1.4))
+    c.scl("mouth_open", lambda t: (2.4, 1.4, 6))
+    brows(c, lambda t: (0, 0, 0.012))
+    clips.append(c)
+
+    # Dance: sway the hips, bounce the knees, arms pump up in turn (2 s loop).
+    c = clip("dance", 48)
+
+    def bounce(t):
+        return 0.5 - 0.5 * C(4 * t)
+    c.loc("hips", lambda t: (0.045 * S(2 * t), 0, -0.035 * bounce(t)))
+    c.rot("hips", lambda t: (0, -6 * S(2 * t), 10 * S(t)))
+    c.rot("spine", lambda t: (-3, 8 * S(2 * t), -6 * S(t)))
+    c.rot("chest", lambda t: (2 * bounce(t), 4 * S(2 * t), -4 * S(t)))
+    c.rot("head", lambda t: (-6 * bounce(t) + 3, -10 * S(2 * t), 8 * S(t)))
+    for s, sx in SIDES:
+        c.rot(bone(s, "thigh"), lambda t: (18 * bounce(t), 0, 0))
+        c.rot(bone(s, "shin"), lambda t: (-32 * bounce(t), 0, 0))
+        c.rot(bone(s, "foot"), lambda t: (14 * bounce(t), 0, 0))
+        up = (lambda t: pos(S(t))) if s == "L" else (lambda t: pos(-S(t)))
+        c.rot(bone(s, "upper_arm"), lambda t, sx=sx, up=up: (25 + 15 * (1 - up(t)), -sx * (28 + 122 * up(t)), 0))
+        c.rot(bone(s, "forearm"), lambda t, up=up: (55 - 40 * up(t), 0, 0))
+        c.rot(bone(s, "hand"), lambda t, sx=sx: (0, 0, -sx * 30))
+        c.rot(bone(s, "tail"), lambda t, sx=sx: (10 * bounce(t), 0, -sx * 12 * S(t)))
+        c.rot(bone(s, "flap"), lambda t, sx=sx: (0, sx * 15 * bounce(t), 0))
+    c.rot("scarf_1", lambda t: (10 * bounce(t), 14 * S(t), 0))
+    c.rot("scarf_2", lambda t: (12 * bounce(t), 18 * S(t - 0.6), 0))
+    c.rot("satchel", lambda t: (0, 0, 14 * S(t - 0.4)))
+    c.scl("mouth", lambda t: (1.35, 1, 1.4))
+    c.scl("mouth_open", lambda t: (2.2, 1.4, 4 + 4 * bounce(t)))
+    brows(c, lambda t: (0, 0, 0.01 + 0.006 * bounce(t)))
+    clips.append(c)
+
+    # Shrug: "no idea!" (one-shot, 1.5 s).
+    c = clip("shrug", 36)
+
+    def se(t):
+        return env(t / TAU, 0.05, 0.95, 0.22)
+    for s, sx in SIDES:
+        c.rot(bone(s, "upper_arm"), lambda t, sx=sx: (14 * se(t), -sx * 30 * se(t), 0))
+        c.rot(bone(s, "forearm"), lambda t, sx=sx: (70 * se(t), 0, -sx * 30 * se(t)))
+        c.rot(bone(s, "hand"), lambda t, sx=sx: (0, 0, sx * 80 * se(t)))
+        c.loc(bone(s, "upper_arm"), lambda t: (0, 0, 0.045 * se(t)))
+    c.rot("neck", lambda t: (6 * se(t), 0, 0))
+    c.rot("head", lambda t: (6 * se(t), 12 * se(t), 0))
+    c.rot("chest", lambda t: (4 * se(t), 0, 0))
+    c.scl("mouth", lambda t: (1 - 0.3 * se(t), 1, 1))
+    c.scl("mouth_open", lambda t: (1 + 0.6 * se(t), 1, 1 + 1.5 * se(t)))
+    brows(c, lambda t: (0, 0, 0.022 * se(t)))
+    clips.append(c)
+
+    # Sit on the ground, knees up, arms round the knees, rocking a little.
+    c = clip("sit_ground", 96)
+    breathe(c)
+    idle_secondary(c)
+    c.loc("hips", lambda t: (0, -0.04, -0.4))
+    c.rot("hips", lambda t: (-8 + 2 * S(t), 0, 0))
+    c.rot("spine", lambda t: (-4 + 2 * S(t), 0, 0))
+    c.rot("chest", lambda t: (-6, 0, 0))
+    for s, sx in SIDES:
+        c.rot(bone(s, "thigh"), lambda t, sx=sx: (122, -sx * 10, 0))
+        c.rot(bone(s, "shin"), lambda t: (-100, 0, 0))
+        c.rot(bone(s, "foot"), lambda t: (-20, 0, 0))
+        c.rot(bone(s, "upper_arm"), lambda t, sx=sx: (62, sx * 6, sx * 8))
+        c.rot(bone(s, "forearm"), lambda t, sx=sx: (14, 0, sx * 40))
+        c.rot(bone(s, "tail"), lambda t: (-80, 0, 0))
+    c.rot("head", lambda t: (8 + 2 * S(2 * t), 0, 8 * S(t) ** 3))
+    c.rot("scarf_1", lambda t: (25, 0, 0))
+    clips.append(c)
+
     # --- NPC idles ----------------------------------------------------------
     c = clip("idle_look", 144)
     breathe(c)
@@ -494,4 +632,5 @@ def make_clips(npc=False):
 
     if not npc:
         return clips
-    return [c for c in clips if c.name not in ("jump_up", "fall", "land", "sprint", "swim", "swim_idle", "carry_idle", "carry_walk")]
+    return [c for c in clips if c.name not in ("jump_up", "fall", "land", "sprint", "swim", "swim_idle", "carry_idle", "carry_walk")
+            and c.name not in EMOTE_CLIPS]

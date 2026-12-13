@@ -2,7 +2,8 @@ extends Node3D
 ## Turns the sun and tints the sky, fog, ambient light and sea to match GameClock,
 ## and blends in each island's colour mood (scripts/art/look_grading.gd) by the
 ## camera's distance to the islands. Also adds the look extras at start-up:
-## the outline post pass (LookPost) and toon materials for imported models (LookToonify).
+## the outline post pass (LookPost), toon materials for imported models (LookToonify)
+## and the air (LookAir: layered distance haze, cloud banks, weather from LookWeather).
 ## Works with the stylized sky shader (res://shaders/stylized_sky.gdshader) and still
 ## supports a plain ProceduralSkyMaterial. At night the Sun light becomes soft moonlight.
 ##
@@ -54,15 +55,24 @@ var _mood_timer := 0.0
 var _base_saturation := 1.12
 var _base_contrast := 1.05
 var _base_fog_density := 0.0011
+var _air: LookAir
+
+## Built-in fog is kept light: LookAir's layered haze does the distance fading.
+const BUILTIN_FOG_SHARE := 0.55
+## Soft overcast colours for drizzle (bright lilac-grey, never muddy).
+const OVERCAST_TOP := Color(0.62, 0.68, 0.84)
+const OVERCAST_HORIZON := Color(0.86, 0.88, 0.94)
 
 
 func _ready() -> void:
 	add_to_group("world")
 	_post = LookPost.attach(self)
 	LookToonify.attach(self)
+	_air = LookAir.attach(self)
 	var sea := get_node_or_null("Sea") as MeshInstance3D
 	if sea and sea.mesh:
 		_sea_material = sea.mesh.surface_get_material(0) as ShaderMaterial
+		_air.add_haze_material(_sea_material)
 	if world_environment and world_environment.environment:
 		var env := world_environment.environment
 		_base_saturation = env.adjustment_saturation
@@ -100,6 +110,11 @@ func _process(delta: float) -> void:
 	var m_light: Color = _mood.light
 	var m_amb: Color = _mood.ambient
 	var m_sky: Color = _mood.sky
+	var wx: Dictionary = _air.weather if _air else {"mist": 0.0, "rain": 0.0, "cover": 0.0, "dim": 0.0, "haze": 0.0}
+	var w_mist: float = wx.mist
+	var w_cover: float = wx.cover
+	var w_dim: float = wx.dim
+	var w_haze: float = wx.haze
 
 	var t: float = GameClock.time_of_day
 	# Sun rises at 6, peaks at 12, sets at 18. Negative height = below the horizon.
@@ -125,7 +140,7 @@ func _process(delta: float) -> void:
 	# One DirectionalLight: sun by day, moon by night (so nights stay readable with soft shadows).
 	if daylight > 0.0 or night < 0.3:
 		sun.rotation = sun_rot
-		sun.light_energy = sun_energy * daylight * lerpf(1.0, 0.9, dusk)
+		sun.light_energy = sun_energy * daylight * lerpf(1.0, 0.9, dusk) * (1.0 - 0.6 * w_dim)
 		var golden: float = 1.0 - smoothstep(0.12, 0.7, sun_height)
 		var low_col := morning_sun_color if morning else golden_sun_color
 		var edge_col := morning_sun_color.lerp(dusk_sun_color, 0.4) if morning else dusk_sun_color
@@ -136,6 +151,8 @@ func _process(delta: float) -> void:
 		sun.light_energy = moon_energy * smoothstep(0.3, 0.8, night)
 		sun.light_color = moon_color * m_light.lerp(Color(1, 1, 1), 0.5)
 	sun.visible = sun.light_energy > 0.01
+	# Overcast: softer, fainter shadows.
+	sun.shadow_opacity = 1.0 - 0.45 * w_cover
 
 	if _post:
 		_post.set_param("night", night)
@@ -152,6 +169,10 @@ func _process(delta: float) -> void:
 	top *= m_sky
 	horizon *= m_sky
 	horizon = horizon.lerp(fog_mood, 0.2 * daylight * (1.0 - dusk))
+	# Weather: drizzle turns the sky a soft bright lilac-grey; mist pales the horizon.
+	var ov_k := lerpf(0.25, 1.0, daylight)
+	top = top.lerp(OVERCAST_TOP * ov_k * m_sky, w_cover * 0.75 * (1.0 - night * 0.5))
+	horizon = horizon.lerp(OVERCAST_HORIZON * ov_k * m_sky, (w_cover * 0.45 + w_mist * 0.35) * (1.0 - night * 0.5))
 
 	var sky_material: Material = env.sky.sky_material if env.sky else null
 	if sky_material is ShaderMaterial:
@@ -170,10 +191,14 @@ func _process(delta: float) -> void:
 		var shade_twi := Color(0.62, 0.52, 0.72) if morning else Color(0.58, 0.42, 0.58)
 		var cloud_lit := Color(1.0, 0.99, 0.96).lerp(lit_twi, dusk).lerp(Color(0.30, 0.36, 0.54), night)
 		var cloud_dark := Color(0.68, 0.74, 0.90).lerp(shade_twi, dusk).lerp(Color(0.10, 0.13, 0.25), night)
+		cloud_dark = cloud_dark.lerp(Color(0.66, 0.70, 0.82) * ov_k, w_cover * 0.5)
 		sm.set_shader_parameter("cloud_light", cloud_lit * m_sky)
 		sm.set_shader_parameter("cloud_shade", cloud_dark * m_sky)
-		# Thinner clouds at night so the stars show; a bit more texture at dusk.
-		sm.set_shader_parameter("cloud_coverage", lerpf(0.46, 0.32, night) + dusk * 0.04)
+		# Thinner clouds at night so the stars show; a bit more texture at dusk; more when overcast.
+		sm.set_shader_parameter("cloud_coverage", lerpf(0.46, 0.32, night) + dusk * 0.04 + w_cover * 0.4)
+		if _air:
+			_air.apply({"cloud_light": cloud_lit * m_sky, "cloud_shade": cloud_dark * m_sky,
+				"glow": Color(1.0, 0.88, 0.66).lerp(glow_twi, dusk), "sun_dir": sun_dir if night < 0.5 else moon_dir})
 	elif sky_material is ProceduralSkyMaterial:
 		var psm := sky_material as ProceduralSkyMaterial
 		psm.sky_top_color = top
@@ -185,14 +210,24 @@ func _process(delta: float) -> void:
 	var amb := night_ambient.lerp(day_ambient, daylight).lerp(twi_amb, maxf(dusk * 0.6, fresh * 0.5))
 	if env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR:
 		env.ambient_light_color = amb * m_amb
-		env.ambient_light_energy = lerpf(0.85, 0.75, daylight)
+		env.ambient_light_energy = lerpf(0.85, 0.75, daylight) + 0.12 * w_cover * daylight
 	else:
 		env.ambient_light_energy = lerpf(0.45, 1.0, daylight)
 	# Distant islands fade into a haze: horizon colour mixed with the island's mood.
 	var haze_col := horizon.lerp(top, 0.15).lerp(fog_mood * lerpf(0.25, 1.0, daylight), 0.3 * (1.0 - night * 0.6))
 	env.fog_light_color = haze_col
-	env.fog_density = _base_fog_density * float(_mood.haze) * lerpf(1.0, 1.25, dusk)
-	env.adjustment_saturation = _base_saturation * float(_mood.sat) * lerpf(1.0, 0.72, night)
+	env.fog_density = _base_fog_density * BUILTIN_FOG_SHARE * float(_mood.haze) * lerpf(1.0, 1.25, dusk) * (1.0 + w_haze * 0.8)
+	env.adjustment_saturation = _base_saturation * float(_mood.sat) * lerpf(1.0, 0.72, night) * (1.0 - 0.08 * w_cover)
+	if _air:
+		# Layered haze: far layers take the horizon colour, nearer ones a touch of the sky above.
+		var far_col := haze_col.lerp(horizon, 0.5)
+		var near_col := far_col.lerp(top, 0.22 * (1.0 - night * 0.5))
+		var mist_col := horizon.lerp(Color(0.95, 0.95, 0.97) * lerpf(0.3, 1.0, daylight), 0.5).lerp(twi_hor * 0.9, dusk * 0.3)
+		_air.apply({"haze_near": near_col, "haze_far": far_col, "mist_color": mist_col,
+			"haze_density": 0.0021 * float(_mood.haze) * lerpf(1.0, 1.2, dusk) * (1.0 + w_haze),
+			"haze_start": lerpf(90.0, 45.0, clampf(w_haze, 0.0, 1.0)),
+			"haze_max": lerpf(0.82, 0.93, clampf(w_haze, 0.0, 1.0)),
+			"sky_haze": 0.3 + w_mist * 0.45 + w_cover * 0.2, "low_fog": w_mist, "daylight": daylight})
 	env.adjustment_contrast = _base_contrast * float(_mood.contrast)
 
 	if _sea_material:

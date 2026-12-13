@@ -101,17 +101,17 @@ static func toon_for(src: Material) -> Material:
 			m.set_shader_parameter("rim_strength", 0.6)
 			m.set_shader_parameter("rim_width", 0.4)
 			m.set_shader_parameter("shade_level", 0.3)
-			m.set_shader_parameter("brush_strength", 0.03)
+			m.set_shader_parameter("brush_strength", 0.015)
 		"wood":
 			m.set_shader_parameter("grain_strength", 0.1)
 			m.set_shader_parameter("rim_strength", 0.3)
 			m.set_shader_parameter("roughness", 0.8)
-			m.set_shader_parameter("brush_strength", 0.06)
+			m.set_shader_parameter("brush_strength", 0.03)
 		"canvas":
 			m.set_shader_parameter("band_softness", 0.45)
 			m.set_shader_parameter("shade_level", 0.3)
 			m.set_shader_parameter("rim_strength", 0.4)
-			m.set_shader_parameter("brush_strength", 0.05)
+			m.set_shader_parameter("brush_strength", 0.025)
 		"skin":
 			m.set_shader_parameter("band_softness", 0.4)
 			m.set_shader_parameter("shade_level", 0.32)

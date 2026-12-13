@@ -90,6 +90,21 @@ PALETTE = {
     "seam": ("#9e2f2c", 0.6, 0.0),
     "sea": ("#5fb4d8", 0.8, 0.0),
     "land": ("#9ccf6a", 0.8, 0.0),
+    # round 3 (cosy interiors, cosy.py): tinted glass stays glossy (LookToonify keeps roughness < 0.2)
+    "jaramber": ("#e8a23e", 0.12, 0.0),
+    "jargreen": ("#86c27e", 0.12, 0.0),
+    "jarblue": ("#74b6dc", 0.12, 0.0),
+    "jarrose": ("#e892a6", 0.12, 0.0),
+    "jarclear": ("#d6eee8", 0.12, 0.0),
+    "cork": ("#b98a5a", 0.9, 0.0),
+    "herb": ("#7fa851", 0.9, 0.0),
+    "herbdry": ("#b3a25c", 0.9, 0.0),
+    "lavender": ("#9a85cc", 0.85, 0.0),
+    "plum": ("#7b4a7f", 0.85, 0.0),
+    "leather": ("#9a5134", 0.65, 0.0),
+    "bread": ("#d99a52", 0.9, 0.0),
+    "blueprint": ("#3f6fa8", 0.85, 0.0),
+    "carrot": ("#f08a3a", 0.8, 0.0),
 }
 
 

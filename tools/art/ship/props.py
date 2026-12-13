@@ -205,7 +205,7 @@ def cabin(kind):
             k = 0
             while y < 3.3:
                 cube("Board", M(("wood2", "wood3")[k % 2]), (sx * 3.52 - 0.02 if sx > 0 else -3.56, y, 0.05),
-                     (3.56 if sx > 0 else -3.5, y + 0.42, 3.65), r, bevel=0.02, segs=1)
+                     (3.56 if sx > 0 else -3.5, y + 0.42, 3.65), r, bevel=0)
                 y += 0.48
                 k += 1
     else:
@@ -255,7 +255,7 @@ def cabin(kind):
         disc("EmblemHub", M("copper"), (0, 3.92, 4.5), 0.2, 0.1, "Y", r, verts=10)
         for k in range(8):
             a = 2 * math.pi * k / 8
-            obox("Tooth", M("brass"), (0.58 * math.cos(a), 3.85, 4.5 + 0.58 * math.sin(a)), (0.1, 0.05, 0.1), (0, -math.degrees(a), 0), r, bevel=0.02)
+            obox("Tooth", M("brass"), (0.58 * math.cos(a), 3.85, 4.5 + 0.58 * math.sin(a)), (0.1, 0.05, 0.1), (0, -math.degrees(a), 0), r, bevel=0.02, segs=1)
         sweep("Pipe", M("copper"), [(-3.6, -2.6, 0.2), (-3.75, -2.6, 0.2), (-3.75, -2.6, 4.6), (-3.2, -2.6, 5.2), (-3.2, -2.6, 5.8)], 0.12, r, verts=6)
         cylinder_between("PipeCap", M("brass"), (-3.2, -2.6, 5.8), (-3.2, -2.6, 6.0), 0.22, r, verts=8, r2=0.12)
         # tool rack on the back wall (flat)
@@ -279,6 +279,9 @@ def cabin(kind):
         for k, y in enumerate((-1.6, -0.9, -0.2)):
             disc("Pan", M("copper"), (-3.12, y, 2.3), 0.26, 0.05, "X", r, verts=12)
             cylinder_between("PanHandle", M("wooddark"), (-3.12, y, 2.55), (-3.12, y, 3.0), 0.03, r, verts=5)
+    # round 3: shelves, jars, herbs, lamps (rooms.py)
+    import rooms
+    (rooms.workshop if kind == "workshop" else rooms.galley)(r)
 
 
 PARTS = {

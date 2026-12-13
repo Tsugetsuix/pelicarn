@@ -400,6 +400,8 @@ def sick_bay():
     from deckprops import collider as col
     col(tuple(collider_local[0]), tuple(collider_local[1]))
     col((2.45, 1.55, 0.0), (2.95, 2.05, 1.0))
+    import rooms
+    rooms.sick_bay(r)
 
 
 def globe(parent, base):
@@ -488,6 +490,8 @@ def map_room():
     from deckprops import collider as col
     col((2.05, 1.3, 0.0), (2.85, 2.1, 1.55))
     col((2.3, -2.75, 0.0), (3.0, -2.05, 0.8))
+    import rooms
+    rooms.map_room(r)
 
 
 PARTS = {

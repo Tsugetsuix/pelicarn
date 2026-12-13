@@ -323,21 +323,7 @@ def build_head_interior(root):
         # round window at the eye
         ring("WinRing", M("brass"), (sx * 5.45, 16.5, 13.0), 0.75, 0.12, "X", root, seg=20, mseg=6)
         disc("WinGlass", M("glass"), (sx * 5.47, 16.5, 13.0), 0.72, 0.04, "X", root, verts=18)
-        # high shelves with books (above head height)
-        for y0, y1 in ((9.0, 10.9), (12.1, 13.6), (17.8, 19.6)):
-            cube("Shelf", M("wooddark"), (min(sx * 5.0, sx * 5.47), y0, 11.7), (max(sx * 5.0, sx * 5.47), y1, 11.82), root, bevel=0.02)
-            y = y0 + 0.1
-            k = 0
-            while y < y1 - 0.2:
-                h = 0.42 + 0.12 * ((k * 7) % 3)
-                th = 0.12 + 0.04 * (k % 2)
-                col = ("book", "teal", "red", "wood2", "tealdark")[k % 5]
-                cube("Book", M(col), (min(sx * 5.12, sx * 5.44), y, 11.82), (max(sx * 5.12, sx * 5.44), y + th, 11.82 + h), root, bevel=0.015, segs=1)
-                y += th + 0.03
-                k += 1
-    # A framed sea chart on the left wall (flat).
-    cube("ChartFrame", M("brass"), (-5.47, 12.3, 9.9), (-5.4, 15.2, 11.3), root, bevel=0.02)
-    cube("Chart", M("paper"), (-5.4, 12.4, 10.0), (-5.37, 15.1, 11.2), root, bevel=0)
+        # shelves, books, sketches and the rest of the furnishing: rooms.head_room (head_room.glb)
     # Ceiling boards and beams (ceiling at 14.5).
     cube("Ceiling", M("wood"), (-5.53, 7.92, 14.44), (5.53, 20.2, 14.53), root, bevel=0)
     for y in (8.25, 11.5, 14.0, 17.0, 19.9):
@@ -699,7 +685,6 @@ def build_dressing(root, env, rail_back):
     dressing.head_detail(root)
     dressing.envelope_net(env)
     tracks += dressing.envelope_pennant(env)
-    dressing.head_room_cosy(root)
     # bunting from the mast: to the head, and out to the rigging fore and aft
     mast_top = Vector((0, -4.0, 19.6))
     tracks += dressing.bunting(root, mast_top + Vector((0, 0.38, 0)), (0, 7.6, 16.35), 10, sag=0.7, name="BuntF")

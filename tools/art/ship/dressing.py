@@ -293,21 +293,3 @@ def envelope_pennant(ep):
     disc("TopMastFoot", M("brass"), top + Vector((0, 0, 0.05)), 0.35, 0.12, "Z", ep, verts=10)
     return chain_flag(ep, top + Vector((0, -0.08, 2.5)), height=0.9, seg=0.75, n=6, bands=("crossred", "cream"),
                       swallow=True, amp=12.0, speed=4, name="TopPennant")
-
-
-def head_room_cosy(root):
-    """A round rag rug and two hanging plant baskets in the head room."""
-    for k, (r, m) in enumerate(((2.3, "teal"), (1.85, "cream"), (1.4, "crossred"), (0.95, "cream"), (0.5, "teal"))):
-        disc("Rug", M(m), (0, 13.2, 8.006 + 0.003 * k), r, 0.012, "Z", root, verts=24)
-    for sx in (-1, 1):
-        top = Vector((sx * 4.3, 18.6, 14.44))
-        c = top + Vector((0, 0, -1.45))
-        for k in range(3):
-            a = 2 * math.pi * k / 3
-            cylinder_between("PlantCord", M("rope"), top, c + Vector((0.28 * math.cos(a), 0.28 * math.sin(a), 0.2)), 0.012, root, verts=4)
-        sphere("PlantBasket", M("wood2"), tuple(c), (0.34, 0.34, 0.22), root, segs=10, rings=6)
-        for k in range(5):
-            a = 2 * math.pi * k / 5 + 0.3
-            sphere("PlantTrail", M("leaf" if k % 2 else "leafdark"), tuple(c + Vector((0.3 * math.cos(a), 0.3 * math.sin(a), 0.05 - 0.25 * (k % 2)))),
-                   (0.16, 0.16, 0.3), root, segs=8, rings=5)
-        sphere("PlantTop", M("leaf"), tuple(c + Vector((0, 0, 0.2))), 0.26, root, segs=8, rings=5)

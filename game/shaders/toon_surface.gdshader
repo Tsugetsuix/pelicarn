@@ -1,6 +1,6 @@
 shader_type spatial;
 // Pelicarn chunky stylized surface: soft three-step toon ramp with cool shadows,
-// painterly brush-noise along the light/shadow edge, rim light, soft backlight
+// a faint brush-noise along the light/shadow edge (kept calm), rim light, soft backlight
 // (subsurface look) on foliage-coloured surfaces, optional top/side colours (grass on
 // top, earth on the sides), large-scale noise tint, faceted (low-poly) normals,
 // toon glint + sheen for metals and emission for glowing bits.
@@ -14,7 +14,8 @@ uniform float top_threshold : hint_range(0.0, 1.0) = 0.6;
 uniform float noise_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float noise_scale = 0.08;                         // world-space frequency
 uniform float grain_strength : hint_range(0.0, 1.0) = 0.0;  // wood streaks
-uniform float faceted : hint_range(0.0, 1.0) = 0.0;       // 1 = flat-shaded facets
+uniform float faceted : hint_range(0.0, 1.0) = 0.0;       // 1 = flat-shaded facets (rock)
+uniform float side_facets : hint_range(0.0, 1.0) = 0.7;   // two-tone ground/grass: flat facets on the steep sides (cliffs)
 uniform float band_softness : hint_range(0.01, 1.0) = 0.22;
 uniform float shade_level : hint_range(0.0, 1.0) = 0.18;  // light that still reaches the dark band
 uniform float rim_strength : hint_range(0.0, 2.0) = 0.25;
@@ -25,7 +26,7 @@ uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float emission_strength : hint_range(0.0, 16.0) = 0.0;
 // Painterly finish (on by default, subtle):
-uniform float brush_strength : hint_range(0.0, 0.5) = 0.05;   // soft strokes in the colour
+uniform float brush_strength : hint_range(0.0, 0.5) = 0.02;   // soft strokes in the colour
 uniform float brush_scale = 1.4;                              // strokes per metre
 uniform float ramp_mid : hint_range(0.0, 1.0) = 0.62;         // middle step of the light ramp
 uniform vec3 shadow_tint : source_color = vec3(0.80, 0.80, 1.0); // cool shift of sunlight in the shade
@@ -61,15 +62,23 @@ void vertex() {
 
 void fragment() {
 	vec3 n_world = normalize(world_normal);
+	vec3 col = albedo;
 	if (faceted > 0.5) {
 		vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 		NORMAL = fn;
 		n_world = normalize((INV_VIEW_MATRIX * vec4(fn, 0.0)).xyz);
+		// Crisp facets: each face orientation gets its own slight tint.
+		col *= 1.0 + (hash13(floor(n_world * 3.5 + 0.5) + 2.0) - 0.5) * 0.14;
 	}
-	vec3 col = albedo;
 	if (two_tone > 0.0) {
 		float top = smoothstep(top_threshold - 0.08, top_threshold + 0.08, n_world.y);
-		col = mix(side_color, albedo, mix(1.0, top, two_tone));
+		col = mix(side_color, col, mix(1.0, top, two_tone));
+		// Steep sides (cliffs, banks) read as chunky flat facets; tops stay smooth.
+		if (side_facets > 0.0 && faceted < 0.5) {
+			vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+			float k = (1.0 - top) * side_facets * two_tone;
+			NORMAL = normalize(mix(NORMAL, fn, k));
+		}
 	}
 	if (noise_strength > 0.0) {
 		float n = vnoise3(world_pos * noise_scale) * 0.65 + vnoise3(world_pos * noise_scale * 3.1) * 0.35;
@@ -83,7 +92,7 @@ void fragment() {
 	// Brush strokes: stretched world-space noise, faded out with distance so far
 	// surfaces stay calm (and don't shimmer).
 	brush_n = 0.5;
-	float brush_fade = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
+	float brush_fade = (1.0 - smoothstep(14.0, 45.0, length(VERTEX))) * (1.0 - step(0.5, faceted));
 	if (brush_strength > 0.0 && brush_fade > 0.0) {
 		vec3 bp = world_pos * brush_scale;
 		vec3 stretch = abs(n_world.y) > 0.6 ? vec3(1.0, 1.0, 3.2) : vec3(1.0, 3.2, 1.0);
@@ -106,4 +115,6 @@ void fragment() {
 #define TOON_RAMP_MID ramp_mid
 #define TOON_SHADOW_TINT shadow_tint
 #define TOON_BACKLIGHT backlight
+// Faceted rock gets crisper light/shadow steps.
+#define TOON_SOFT (faceted > 0.5 ? band_softness * 0.45 : band_softness)
 #include "res://shaders/toon_light.gdshaderinc"

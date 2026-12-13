@@ -1,4 +1,4 @@
-[gd_scene load_steps=29 format=3]
+[gd_scene load_steps=30 format=3]
 
 [ext_resource type="Script" path="res://scripts/ship/pelicarn_ship.gd" id="1_ship"]
 [ext_resource type="PackedScene" path="res://scenes/npc/npc.tscn" id="2_npc"]
@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://assets/ship/fog_lantern.glb" id="15_fog_lantern"]
 [ext_resource type="PackedScene" path="res://assets/ship/workshop.glb" id="16_workshop"]
 [ext_resource type="PackedScene" path="res://assets/ship/galley.glb" id="17_galley"]
+[ext_resource type="PackedScene" uid="uid://dtg0vbqiftuwt" path="res://assets/ship/head_room.glb" id="18_head_room"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_wood"]
 albedo_color = Color(0.5, 0.32, 0.18, 1)
@@ -396,5 +397,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 8, -18)
 [node name="Model" parent="Workshop" instance=ExtResource("16_workshop")]
 
 [node name="Model" parent="Galley" instance=ExtResource("17_galley")]
+
+[node name="HeadRoomDecor" parent="." instance=ExtResource("18_head_room")]
 
 [editable path="Model"]

@@ -278,6 +278,16 @@ def boot(s, sx, x, p):
 # ---------------------------------------------------------------------------
 
 def player_gear(p):
+    """Body gear shared by every crew look, then the four looks' headgear."""
+    look0_hat(p)
+    look1_hat(p)
+    look2_hat(p)
+    look3_hat(p)
+    _player_body_gear(p)
+
+
+def look0_hat(p, G="Look0_Hat"):
+    """Look 0 (the original rescuer): aviator cap, goggles, ear flaps."""
     # Aviator cap: a dome cut on a tilted plane (high at the brow, low at the nape).
     capc = Vector((0, -0.02, 1.38))
     capr = Vector((0.288, 0.282, 0.27))
@@ -285,10 +295,10 @@ def player_gear(p):
     tilt = math.radians(CAP_TILT)
     no = Vector((0, -math.sin(tilt), math.cos(tilt)))
     cut_below(cap, CAP_CUT, no)
-    add(cap, "head")
+    add(cap, "head", G)
     # Fleece trim along the cut edge.
     add(place(torus("cap_trim", p["fur"], major=0.276, minor=0.026), Vector(CAP_CUT) + Vector((0, -0.02, 0.0)),
-              (CAP_TILT, 0, 0), (1.03, 1.0, 1.0)), "head")
+              (CAP_TILT, 0, 0), (1.03, 1.0, 1.0)), "head", G)
     # A centre seam over the crown.
     pts = []
     for k in range(11):
@@ -297,7 +307,7 @@ def player_gear(p):
         q = capc + Vector((0, d.y * capr.y, d.z * capr.z)) * 1.01
         if (q - Vector(CAP_CUT)).dot(no) > 0.02:
             pts.append((q.x, q.y, q.z, 0.007))
-    add(tube("cap_seam", p["leather_dk"], pts, segs=6), "head")
+    add(tube("cap_seam", p["leather_dk"], pts, segs=6), "head", G)
 
     def on_cap(d, out=0.0):
         d = Vector(d).normalized()
@@ -311,25 +321,118 @@ def player_gear(p):
         d = Vector((math.sin(ph), math.cos(ph) * 0.8, 0.62 * math.cos(ph) + 0.42))
         q, n = on_cap(d, 0.012)
         strap.append((q.x, q.y, q.z, 0.017))
-    add(tube("goggle_strap", p["leather_dk"], strap, segs=6, flat=0.45), "head")
+    add(tube("goggle_strap", p["leather_dk"], strap, segs=6, flat=0.45), "head", G)
     for s, sx in (("L", -1), ("R", 1)):
         q, n = on_cap((0.3 * sx, 0.8, 0.62 * 0.95 + 0.42), 0.03)
         el = math.degrees(math.asin(n.z))
         yaw = -math.degrees(math.atan2(n.x, n.y))
-        add(place(torus("goggle_rim_" + s, p["brass"], major=0.058, minor=0.021), q, (-(90 - el), 0, yaw)), "head")
-        add(place(blob("goggle_lens_" + s, p["glass"], size=(0.048, 0.048, 0.022), segs=14), q, (-(90 - el), 0, yaw)), "head")
+        add(place(torus("goggle_rim_" + s, p["brass"], major=0.058, minor=0.021), q, (-(90 - el), 0, yaw)), "head", G)
+        add(place(blob("goggle_lens_" + s, p["glass"], size=(0.048, 0.048, 0.022), segs=14), q, (-(90 - el), 0, yaw)), "head", G)
     q, n = on_cap((0, 0.8, 0.62 + 0.42), 0.03)
-    add(place(box("goggle_bridge", p["brass"], size=(0.03, 0.012, 0.012), bevel=0.4), q), "head")
+    add(place(box("goggle_bridge", p["brass"], size=(0.03, 0.012, 0.012), bevel=0.4), q), "head", G)
     # Ear flaps on their own bones so they bounce.
     for s, sx in (("L", -1), ("R", 1)):
-        add(place(blob("flap_" + s, p["cap"], size=(0.05, 0.1, 0.12), segs=14), (0.262 * sx, -0.02, 1.33)), "flap_" + s)
-        add(place(blob("flap_fur_" + s, p["fur"], size=(0.045, 0.085, 0.035), segs=10), (0.262 * sx, -0.02, 1.225)), "flap_" + s)
+        add(place(blob("flap_" + s, p["cap"], size=(0.05, 0.1, 0.12), segs=14), (0.262 * sx, -0.02, 1.33)), "flap_" + s, G)
+        add(place(blob("flap_fur_" + s, p["fur"], size=(0.045, 0.085, 0.035), segs=10), (0.262 * sx, -0.02, 1.225)), "flap_" + s, G)
     # Hair: fringe tufts under the cap and a little at the nape.
     for i, (x, rz, ln) in enumerate(((-0.13, 26, 0.09), (-0.055, 8, 0.11), (0.03, -6, 0.1), (0.11, -22, 0.085))):
         q = face_point(x, 1.545, -0.02)
-        add(place(cone("fringe_%d" % i, p["hair"], r1=0.045, depth=ln, verts=10, scale=(1, 0.55, 1)), q, (-162, rz, 0)), "head")
-    add(place(blob("nape", p["hair"], size=(0.2, 0.1, 0.09), segs=14), (0, -0.19, 1.27)), "head")
+        add(place(cone("fringe_%d" % i, p["hair"], r1=0.045, depth=ln, verts=10, scale=(1, 0.55, 1)), q, (-162, rz, 0)), "head", G)
+    add(place(blob("nape", p["hair"], size=(0.2, 0.1, 0.09), segs=14), (0, -0.19, 1.27)), "head", G)
 
+
+def _fringe(p, G, z=1.5, tufts=((-0.13, 26, 0.09), (-0.055, 8, 0.11), (0.03, -6, 0.1), (0.11, -22, 0.085))):
+    for i, (x, rz, ln) in enumerate(tufts):
+        q = face_point(x, z, -0.02)
+        add(place(cone("%s_fringe_%d" % (G, i), p["hair"], r1=0.045, depth=ln, verts=10, scale=(1, 0.55, 1)), q, (-162, rz, 0)), "head", G)
+
+
+def look1_hat(p, G="Look1_Hat"):
+    """Look 1: a slouchy knit beanie with a big bobble (tall, round silhouette)."""
+    from npcs import carve, hair_shell
+    knit = mat("look1_knit", hexc("#2f5fb0"), rough=0.95)
+    rib = mat("look1_knit_stripe", hexc("#f4efe2"), rough=0.95)
+    add(hair_shell("look1_hair", p["hair"], hairline=1.5, back=1.16, sideburn=1.26), "head", G)
+    _fringe(p, G, 1.47, ((-0.12, 22, 0.075), (-0.04, 6, 0.09), (0.05, -8, 0.085), (0.12, -24, 0.07)))
+    # Slouchy dome, pulled a little to the back.
+    dome = place(blob("look1_dome", knit, size=(0.305, 0.3, 0.3), segs=24), (0, -0.04, 1.47), (-12, 0, 0))
+    carve(dome, lambda co: co.z < 1.46 or (co.y > 0.05 and co.z < 1.49))
+    add(dome, "head", G)
+    # Ribbed fold-up cuff with a white stripe.
+    add(place(torus("look1_cuff", knit, major=0.282, minor=0.05), (0, -0.015, 1.47), (8, 0, 0), (1.03, 1.0, 1.15)), "head", G)
+    add(place(torus("look1_stripe", rib, major=0.288, minor=0.05), (0, -0.015, 1.47), (8, 0, 0), (1.031, 1.0, 0.35)), "head", G)
+    # Ribs: little vertical ridges round the cuff.
+    for i in range(18):
+        a = 2 * math.pi * i / 18
+        c = Vector((math.cos(a) * 0.318 * 1.03, -0.015 + math.sin(a) * 0.318, 1.47 + 0.044 * math.sin(a)))
+        add(place(box("look1_rib_%d" % i, knit, size=(0.012, 0.012, 0.05), bevel=0.5), c, (8, 0, math.degrees(a) + 90)), "head", G)
+    # A chunky bobble on top.
+    add(place(blob("look1_bobble", rib, size=(0.115, 0.115, 0.11), segs=16), (0, -0.09, 1.82)), "head", G)
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        add(place(blob("look1_bobble_tuft_%d" % i, rib, size=(0.05, 0.05, 0.05), segs=8),
+                  (0.085 * math.cos(a), -0.09 + 0.085 * math.sin(a), 1.84 + 0.02 * math.sin(3 * a))), "head", G)
+
+
+def look2_hat(p, G="Look2_Hat"):
+    """Look 2: a wide-brim explorer hat with a pinched crown (wide, flat silhouette)."""
+    from npcs import hair_shell
+    felt = mat("look2_felt", hexc("#d3b27a"), rough=0.85)
+    band = mat("look2_band", hexc("#5a3620"), rough=0.7)
+    add(hair_shell("look2_hair", p["hair"], hairline=1.5, back=1.12, sideburn=1.2, puff=1.03), "head", G)
+    # Ginger puffs sticking out under the brim at the sides.
+    for s, sx in (("L", -1), ("R", 1)):
+        add(place(blob("look2_puff_" + s, p["hair"], size=(0.08, 0.11, 0.1), segs=12), (0.25 * sx, -0.08, 1.36)), "head", G)
+    add(place(blob("look2_back", p["hair"], size=(0.22, 0.1, 0.12), segs=14), (0, -0.2, 1.28)), "head", G)
+    # Brim: a wide flat disc with a rolled edge.
+    add(place(cyl("look2_brim", felt, r=0.5, depth=0.024, verts=32), (0, -0.02, 1.53), (-3, 0, 0), (1, 0.94, 1)), "head", G)
+    add(place(torus("look2_brim_edge", felt, major=0.495, minor=0.02), (0, -0.02, 1.545), (-3, 0, 0), (1, 0.94, 1)), "head", G)
+    # Crown with a pinched top.
+    add(lathe("look2_crown", felt, [(1.54, 0.25, 0.235), (1.64, 0.24, 0.225), (1.74, 0.215, 0.2), (1.79, 0.17, 0.12), (1.8, 0.1, 0.05)],
+              segs=24, center=(0, -0.03)), "head", G)
+    add(place(blob("look2_pinch", band, size=(0.13, 0.025, 0.02), segs=10), (0, -0.03, 1.79)), "head", G)
+    add(place(torus("look2_band", band, major=0.248, minor=0.03), (0, -0.03, 1.585), scale=(1, 0.95, 1.0)), "head", G)
+    add(place(box("look2_badge", p["brass"], size=(0.04, 0.012, 0.04), bevel=0.4), (0.12, 0.2, 1.59), (0, 0, -30)), "head", G)
+    # A long feather on the band.
+    pts = []
+    for i in range(7):
+        u = i / 6
+        pts.append((-0.22 - 0.03 * u, -0.06 - 0.22 * u, 1.6 + 0.2 * u - 0.05 * u * u, 0.03 * math.sin(math.pi * (0.15 + 0.8 * u))))
+    add(tube("look2_feather", mat("look2_feather", hexc("#e8553f"), rough=0.8), pts, segs=8, flat=0.25), "head", G)
+
+
+def look3_hat(p, G="Look3_Hat"):
+    """Look 3: a knotted headscarf with a big hair bun on top and hoop earrings."""
+    from npcs import carve, hair_shell
+    cloth = mat("look3_scarf", hexc("#f2c84b"), rough=0.9)
+    dots = mat("look3_dots", hexc("#fff6dc"), rough=0.9)
+    add(hair_shell("look3_hair", p["hair"], hairline=1.5, back=1.15, sideburn=1.27), "head", G)
+    band = place(blob("look3_band", cloth, size=(0.302, 0.292, 0.25), segs=24), (0, -0.02, 1.42))
+    carve(band, lambda co: co.z < 1.45 + 0.12 * max(0.0, -co.y) or (co.y > 0.0 and co.z < 1.48) or co.z > 1.62)
+    add(band, "head", G)
+    add(place(torus("look3_hem", cloth, major=0.283, minor=0.03), (0, -0.02, 1.475), (6, 0, 0), (1.04, 1.0, 1.0)), "head", G)
+    for i in range(10):
+        a = 2 * math.pi * (i + 0.5) / 10
+        d = Vector((math.cos(a) * 0.9, math.sin(a) * 0.9, 0.42 + 0.25 * (i % 2)))
+        d.normalize()
+        c = Vector((0, -0.02, 1.42)) + Vector((d.x * 0.302, d.y * 0.292, d.z * 0.25))
+        if c.z < 1.49 or c.z > 1.6:
+            continue
+        add(place(blob("look3_dot_%d" % i, dots, size=(0.025, 0.025, 0.025), segs=8), c), "head", G)
+    # Knot and two tails at the back of the head.
+    add(place(blob("look3_knot", cloth, size=(0.08, 0.065, 0.065), segs=12), (0, -0.29, 1.5)), "head", G)
+    for s, sx in (("L", -1), ("R", 1)):
+        add(place(blob("look3_loop_" + s, cloth, size=(0.07, 0.03, 0.05), segs=10), (0.075 * sx, -0.3, 1.53), (0, 0, -25 * sx)), "head", G)
+        add(place(blob("look3_tail_" + s, cloth, size=(0.055, 0.024, 0.15), segs=10), (0.07 * sx, -0.32, 1.38), (14, 0, 24 * sx)), "head", G)
+    # Big bun poking out of the top.
+    add(place(blob("look3_bun", p["hair"], size=(0.13, 0.125, 0.12), segs=16), (0, -0.07, 1.72)), "head", G)
+    add(place(torus("look3_bun_wrap", cloth, major=0.11, minor=0.026), (0, -0.07, 1.65)), "head", G)
+    # Brass hoop earrings.
+    for s, sx in (("L", -1), ("R", 1)):
+        add(place(torus("look3_hoop_" + s, p["brass"], major=0.03, minor=0.008), (0.272 * sx, 0.0, 1.25), (0, 90, 0)), "head", G)
+
+
+def _player_body_gear(p):
     # Scarf: a chunky ring with stripes and a tail that flaps.
     scw = by_z([(1.05, "chest"), (1.12, "neck")])
     add(place(torus("scarf", p["scarf"], major=0.155, minor=0.062), (0, 0, 1.06), (8, 0, 0), (1.05, 1.0, 1.0)), scw)

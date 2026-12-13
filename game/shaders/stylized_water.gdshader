@@ -26,9 +26,13 @@ uniform vec3 tint_color : source_color = vec3(0.10, 0.52, 0.60);
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 
+// Layered distance haze and low sea mist (only on the sea: look_air.gd turns it on).
+#include "res://shaders/look_haze.gdshaderinc"
+
 varying vec3 world_pos;
 varying float wave_h;
 varying float glitter;
+varying float haze_keep;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -184,6 +188,15 @@ void fragment() {
 	SPECULAR = 0.25;
 	ALPHA = mix(shallow_alpha, 1.0, smoothstep(0.0, 0.5, dt));
 	ALPHA = max(ALPHA, foam);
+	// Air: the far sea settles into the same haze as the islands.
+	haze_keep = 1.0;
+	if (haze_enabled) {
+		vec4 hz = look_haze(INV_VIEW_MATRIX[3].xyz, world_pos);
+		haze_keep = 1.0 - hz.a;
+		ALBEDO *= haze_keep;
+		EMISSION = hz.rgb * hz.a;
+		ALPHA = mix(ALPHA, 1.0, hz.a);
+	}
 }
 
 void light() {
@@ -193,14 +206,15 @@ void light() {
 		lit = smoothstep(-0.1, 0.4, ndl) * ATTENUATION;
 	}
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * lit;
+	float sp_keep = haze_keep * haze_keep;
 	// Toon sparkle where the sun reflects.
 	vec3 hv = normalize(LIGHT + VIEW);
 	float sp = pow(max(dot(NORMAL, hv), 0.0), 220.0);
 	sp = smoothstep(0.35, 0.5, sp);
-	SPECULAR_LIGHT += LIGHT_COLOR / PI * sp * sparkle_strength * ATTENUATION;
+	SPECULAR_LIGHT += LIGHT_COLOR / PI * sp * sparkle_strength * ATTENUATION * sp_keep;
 	// Glitter shows on the sun side of the view (a wide lobe round the reflection).
 	if (LIGHT_IS_DIRECTIONAL && glitter > 0.0) {
 		float lobe = smoothstep(0.9, 0.985, max(dot(NORMAL, hv), 0.0));
-		SPECULAR_LIGHT += LIGHT_COLOR * glitter * glitter_strength * lobe * ATTENUATION;
+		SPECULAR_LIGHT += LIGHT_COLOR * glitter * glitter_strength * lobe * ATTENUATION * sp_keep;
 	}
 }

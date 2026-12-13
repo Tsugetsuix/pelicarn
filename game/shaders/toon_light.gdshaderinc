@@ -7,6 +7,7 @@
 //   TOON_RAMP_MID     float, middle step of the three-step light ramp
 //   TOON_SHADOW_TINT  vec3, cool colour shift of sunlight on the shade side
 //   TOON_BACKLIGHT    float, strength of the foliage backlight
+//   TOON_SOFT         float, softness of the light/shadow steps (default band_softness)
 // e.g. foliage:  #define TOON_LEAFY 1.0   then   #include "res://shaders/toon_light.gdshaderinc"
 
 #ifndef TOON_BRUSH
@@ -24,12 +25,15 @@
 #ifndef TOON_BACKLIGHT
 #define TOON_BACKLIGHT 0.55
 #endif
+#ifndef TOON_SOFT
+#define TOON_SOFT band_softness
+#endif
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	// Brushy terminator: the light/shadow edge wobbles a little.
-	float ndl_b = ndl + (TOON_BRUSH - 0.5) * 0.14;
-	float soft = band_softness;
+	// Brushy terminator: the light/shadow edge wobbles very slightly (calm, not noisy).
+	float ndl_b = ndl + (TOON_BRUSH - 0.5) * 0.06;
+	float soft = TOON_SOFT;
 	// Three soft steps: shade -> mid -> full.
 	float b1 = smoothstep(-soft * 0.3, soft, ndl_b);
 	float b2 = smoothstep(0.25, 0.25 + soft * 2.0, ndl_b);
