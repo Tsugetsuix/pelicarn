@@ -186,7 +186,10 @@ func _world() -> Node:
 
 
 func _player() -> Node3D:
-	return get_tree().get_first_node_in_group("player")
+	# Co-op: this machine's player (on a client the first one is the host's).
+	var net := get_node_or_null("/root/Net")
+	var p: Node3D = net.local_player() if net else null
+	return p if p else get_tree().get_first_node_in_group("player") as Node3D
 
 
 func _input(event: InputEvent) -> void:
