@@ -233,13 +233,67 @@ func run():
 	t4.game = "bandage"
 	root.add_child(t4)
 	await frames(2)
+	check(not t4._started and t4._t == 0.0, "the clock waits for the first move")
+	t4._started = true
 	for i in 8:
+		t4._t += 0.25
 		t4._bandage_key(i % 4)
+	t4._t += 0.25
 	t4._bandage_key(3)  # out of order: no wrap
 	check(t4._wraps == 8, "move keys in the turning order wrap the bandage (%d)" % t4._wraps)
+	var before_score: float = t4.score()
+	t4._bandage_key(0)  # no time since the last one: too tight, no wrap
+	check(t4._wraps == 9 and t4._tight == 0, "an unhurried wrap counts (%d)" % t4._wraps)
+	t4._bandage_key(1)
+	check(t4._wraps == 9 and t4._tight == 1 and t4.score() < before_score + 0.1, "a rushed wrap goes on too tight")
 	t4.close()
 	await frames(2)
 	check(not Ev.ui_open, "closing gives controls back")
+
+	print("11. food put out before the patient arrives")
+	var prog = root.get_node("Progress")
+	if not prog.built.has("enclosure_2"):
+		prog.built.append("enclosure_2")
+		prog.changed.emit()
+	await frames(3)
+	var enc_b = ship.get_node("EnclosureB")
+	if player.carried != null:
+		await goto(enc.global_position + Vector3(0, 0.5, 0))
+		player.drop()
+		await frames(3)
+	enc_b.get_node("FoodCrate").pick_for(player, "food", right_food)
+	enc_b.put_food(player.carried)
+	await frames(2)
+	check(player.carried == null and enc_b.settings.get("bowl", false), "food waits in an empty pen's bowl")
+	var c2 = load("res://scenes/props/injured_puffin.tscn").instantiate()
+	scene.add_child(c2)
+	await frames(2)
+	c2.brain.settle()
+	player.pick_up(c2)
+	await frames(3)
+	await goto(enc_b.global_position + Vector3(0, 0.2, 2.0))
+	await press("interact")
+	await frames(3)
+	check(c2.enclosure == enc_b and c2.fed_today and c2.ate_right_food and not enc_b.settings.bowl,
+		"the new patient eats what was waiting (fed %s)" % c2.fed_today)
+
+	print("12. a released patient goes back to its wild group")
+	var wild = root.get_node("Wildlife")
+	wild.enabled = true
+	var c3 = load("res://scenes/props/injured_puffin.tscn").instantiate()
+	scene.add_child(c3)
+	await frames(2)
+	c3.global_position = Vector3(-6, 1.6, 30)
+	c3.state = 2
+	c3._release(player)
+	await frames(3)
+	var freed = null
+	for a in wild.animals():
+		if a.has_meta("released") and a.species_id == "puffin":
+			freed = a
+	check(freed != null and not is_instance_valid(c3) or (freed != null and c3.is_queued_for_deletion()),
+		"a healthy wild puffin takes its place and heads home")
+	check(freed != null and freed.wild_healthy and not freed.is_in_group("creature"), "it counts as wildlife, not a patient")
 
 	print("FAILURES ", failures)
 	quit()

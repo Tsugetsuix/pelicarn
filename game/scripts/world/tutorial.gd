@@ -42,7 +42,7 @@ const STEPS := [
 	{"id": "find", "title": "Something's hurt", "text": "Explore the island. Get close to animals to add them to your notebook, and find the hurt one.",
 		"done": "_done_find", "progress": "_progress_find"},
 	{"id": "pick_up", "title": "Gently does it", "text": "{interact} catch it gently",
-		"done": "_done_pick_up"},
+		"done": "_done_pick_up", "when": "_when_near_hurt"},
 	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak to Wren.",
 		"done": "_done_to_wren", "say": ["Archivist Wren", "Got one? Up the beak ramp, I'm in the head room!"]},
 	{"id": "enclosure", "title": "A safe place", "text": "{interact} put it down inside a pen on deck",
@@ -55,7 +55,7 @@ const STEPS := [
 	{"id": "stations", "title": "Make it feel at home", "text": "{open_archive} your notebook shows what you have learned",
 		"done": "_done_stations", "progress": "_progress_stations"},
 	{"id": "release", "title": "Going home", "text": "{interact} set it free anywhere on its island",
-		"done": "_done_release"},
+		"done": "_done_release", "when": "_when_ready"},
 	{"id": "reward", "title": "Rescue complete!", "text": "Supplies and reputation build the ship. Now: find every creature there is.",
 		"done": "_done_reward", "hold": 9.0,
 		"say": ["Archivist Wren", "Our first patient home! Now, how many creatures are out there, I wonder?"]},
@@ -477,6 +477,29 @@ func _progress_care() -> String:
 
 func _done_care() -> bool:
 	return _any(func(c): return c.state == 2) or _rescued_any()
+
+
+## A step with "when" only shows its key hint while this is true (and the
+## hint goes away again when it stops being true).
+func step_relevant(step: Dictionary) -> bool:
+	var f := str(step.get("when", ""))
+	return f == "" or not has_method(f) or bool(call(f))
+
+
+## Standing on land near a hurt animal that is still loose.
+func _when_near_hurt() -> bool:
+	var p := _player()
+	if p == null or not p.is_on_floor() or p.get("is_swimming") == true:
+		return false
+	for c in _creatures():
+		if c.state == 0 and c.carrier == null and (c as Node3D).global_position.distance_to(p.global_position) < 20.0:
+			return true
+	return false
+
+
+## A patient is ready to go home.
+func _when_ready() -> bool:
+	return _any(func(c): return c.state == 2)
 
 
 func _done_release() -> bool:

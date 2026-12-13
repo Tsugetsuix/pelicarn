@@ -294,8 +294,8 @@ func apply_net_identity() -> void:
 		tag = Label3D.new()
 		tag.name = "NetTag"
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.font_size = 48
-		tag.outline_size = 12
+		tag.font_size = 36
+		tag.outline_size = 10
 		tag.pixel_size = 0.006
 		tag.position = Vector3(0, 2.35, 0)
 		add_child(tag)
@@ -305,7 +305,7 @@ func apply_net_identity() -> void:
 		torus.inner_radius = 0.3
 		torus.outer_radius = 0.38
 		ring.mesh = torus
-		ring.position = Vector3(0, 1.25, 0)
+		ring.position = Vector3(0, 0.04, 0)  # a coloured ring on the ground at the feet
 		ring.material_override = StandardMaterial3D.new()
 		visual.add_child(ring)
 	if tag:

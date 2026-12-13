@@ -387,7 +387,10 @@ func _on_peer_connected(peer_id: int) -> void:
 	var spot := DECK_SPAWN + Vector3(slot - 1, 0, 0)
 	var global_spot: Vector3 = ship.to_global(spot) if ship else Vector3(0, 10, 0)
 	_spawner.spawn({"id": peer_id, "pos": (_world as Node3D).to_local(global_spot)})
-	Events.notify("%s came aboard." % player_label(peer_id))
+	# Their name arrives with their profile a moment after they connect.
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		if slots.has(peer_id):
+			Events.notify("%s came aboard." % player_label(peer_id)))
 	player_joined.emit(peer_id)
 
 
