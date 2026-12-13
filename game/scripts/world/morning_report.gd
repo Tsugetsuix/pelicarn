@@ -34,7 +34,11 @@ static func lines(tree: SceneTree) -> Array:
 				var island := GoalsScript._island_name(island_id, ship)
 				# Seen it already: name it. Otherwise only a vague report.
 				if c.has_meta("spotted"):
-					out.append(["patient", "The hurt %s is still out on %s." % [name, island]])
+					var words: String = str(c.call("injury_words")) if c.has_method("injury_words") else ""
+					if words != "":
+						out.append(["patient", "The %s %s is still out on %s." % [name, words, island]])
+					else:
+						out.append(["patient", "The hurt %s is still out on %s." % [name, island]])
 				else:
 					out.append(["patient", "Word from %s: an animal there seems to be hurt." % island])
 		elif c.state == 2:

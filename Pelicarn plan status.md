@@ -35,6 +35,8 @@ Last updated: 2026-12-12
 - **Achievements (2026-12-13).** Romke asked for the base now: 39 achievements (5 secret) across the notebook, rescue and care, the ship, exploring and co-op, kept per player like on Steam and ready to map onto Steam achievements; more can be added closer to launch. See "Pelicarn achievements.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
+- **Injury cases (2026-12-13).** Romke after playing: catching shouldn't just be picking it up into a basket; each injury or sickness case needs its own hands-on gimmick. Every hurt animal now has a case (fishing line, hurt wing, hurt leg, thorns, oil, chill, stuck in mud) that shows on the animal, gives a ~10 s first-aid game in the field before you can carry it (untangle, splint, soothe, towel, warm, lever), and picks its treatment table game (new: wash). Gentle work keeps it calmer; you can't fail. Co-op: one player does it, a second can hold it still. Details in CLAUDE.md "Injury cases"; numbers are guesses until a playtest.
+
 ## World map
 
 Decided 2026-12-12 (Romke: take inspiration from One Piece's geography of different oceans, each with its own regions and creatures). Names and lore are our own.

@@ -75,6 +75,11 @@ func run():
 	check(Pr.build("carry_crate"), "build carry crate")
 	await frames(3)
 	await press("interact")
+	# Its injury case comes first: the first aid (smoke_injuries.gd covers the games).
+	check(eider.in_aid and eider.field_aid.open_ui() != null, "E starts the eider's first aid (%s)" % eider.injury)
+	if eider.field_aid.open_ui():
+		eider.field_aid.open_ui().simulate(0.8)
+	await frames(3)
 	check(player.carried == eider, "picked up with the crate")
 	await press("interact")
 	await frames(2)

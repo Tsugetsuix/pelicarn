@@ -106,12 +106,20 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 				var catch_tip := _catch_hint(c, tree_players(c))
 				if catch_tip != "":
 					return [4, catch_tip, c]
+			var words: String = str(c.call("injury_words")) if c.has_method("injury_words") else ""
+			if words != "" and c.get("in_aid"):
+				return [4, "First aid for the %s, then carry it aboard." % name, c]
+			if words != "":
+				return [4, "A %s %s. Help it, then carry it aboard." % [name, words], c]
 			return [4, "Catch the hurt %s and bring it aboard." % name, c]
 		var anchor: Node = ship.find_anchor(island) if ship else null
 		if not spotted:
 			return [99, "", null]
 		if anchor and not anchor.is_reachable():
 			return [9, "A hurt %s is on %s. %s" % [name, island_name, anchor.locked_reason()], _ship_node(ship, "Workbench")]
+		var case_words: String = str(c.call("injury_words")) if c.has_method("injury_words") else ""
+		if case_words != "":
+			return [6, "A %s %s is on %s. Fly there from the helm." % [name, case_words, island_name], helm]
 		return [6, "A hurt %s is on %s. Fly there from the helm." % [name, island_name], helm]
 
 	# In care.

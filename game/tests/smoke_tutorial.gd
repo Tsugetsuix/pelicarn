@@ -122,6 +122,12 @@ func run():
 	check(Ar.is_discovered("puffin"), "seeing it discovers the puffin")
 	check(target_is(c), "now the marker points at the puffin")
 	await press("interact")
+	# The puffin's injury case: a hurt wing, folded and splinted first.
+	check(c.in_aid and c.field_aid.open_ui() != null and c.field_aid.open_ui().game == "splint", "E starts the first aid (fold the wing)")
+	check(player.carried == null, "not carried during the first aid")
+	if c.field_aid.open_ui():
+		c.field_aid.open_ui().simulate(0.9)
+	await frames(3)
 	check(player.carried == c, "picked up")
 	check(await reach("to_wren"), "picking up completes 'pick_up'")
 	check(target_is(ship.get_node("Archivist")), "marker points at Wren while carrying")

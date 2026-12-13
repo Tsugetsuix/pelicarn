@@ -147,6 +147,22 @@ func run_host():
 		check(cp != null and puffin().brain.noise_of(cp) < 0.3, "a crouching client is quiet to the host's creatures (%.2f)" % (puffin().brain.noise_of(cp) if cp else -1.0))
 	else:
 		check(false, "client never crouched")
+	if await wait_for(func(): return sync.count("aid_open") > 0, 40.0):
+		await seconds(0.3)
+		var ac = puffin()
+		var aid_peer: int = sync.received("aid_open")[0][0]
+		check(ac != null and ac.in_aid and ac.field_aid.user_peer == aid_peer and not ac.is_loose(),
+			"host: the client is giving the puffin first aid; it holds still (%s)" % (ac.injury if ac else "?"))
+		check(ac != null and ac.field_aid.open_ui() == null, "host: the client's first-aid game didn't open on the host")
+		if clients >= 2:
+			# Watch for the helper here (client 1 finishes soon after it sees one).
+			var helper := [0]
+			await wait_for(func():
+				helper[0] = ac.field_aid.helper_peer if ac.field_aid.helper_peer != 0 else helper[0]
+				return helper[0] != 0, 30.0)
+			check(helper[0] != 0 and helper[0] != aid_peer, "host: a second client holds it still (peer %d)" % helper[0])
+	else:
+		check(false, "client never started the first aid")
 	if await wait_for(func(): return sync.count("carrying") > 0, 40.0):
 		await seconds(0.3)
 		var c = puffin()
@@ -338,6 +354,9 @@ func run_client():
 	if index == 1:
 		await carry_puffin()
 		await talk_and_set()
+	# Client 2: hold the puffin still while client 1 gives it first aid.
+	if index == 2:
+		await help_first_aid()
 
 	# Back on deck and fly along.
 	place(player, deck(Vector3(-2.0 + index, 8.3, -3.0)))
@@ -504,9 +523,24 @@ func carry_puffin():
 	sync.send("crouching")
 	await seconds(0.4)
 	await press("interact")
+	# Injury cases: E on a hurt animal starts its first aid; the host decides,
+	# the game opens only here (for us).
+	var aiding := await wait_for(func(): return c.in_aid and c.field_aid.open_ui() != null, 5.0)
+	check(aiding and c.field_aid.user_peer == net.local_peer_id(),
+		"E on the hurt puffin: the host started our first aid (%s), its game opened here" % c.injury)
+	check(player.carried == null and not c.is_loose(), "not carried yet, and it holds still during the first aid")
+	sync.send("aid_open")
+	if clients >= 2:
+		# Client 2 comes over and holds it still; finish once it says so.
+		await wait_for(func(): return sync.count("helping") > 0, 25.0)
+		var helped := await wait_for(func(): return c.field_aid.helper_peer != 0, 5.0)
+		check(helped and c.field_aid.ease_now() >= 0.4, "another player holds it still: easier for us (ease %.2f)" % c.field_aid.ease_now())
+	if aiding and c.field_aid.open_ui() != null:
+		c.field_aid.open_ui().simulate(0.85)
 	Input.action_release("crouch")
 	var got := await wait_for(func(): return player.carried == c and c.carrier == player, 5.0)
 	check(got, "picked up the puffin (the host agreed)")
+	check(c.aided and absf(c.aid_score - 0.85) < 0.02, "our first aid result reached the host (score %.2f)" % c.aid_score)
 	check(c.get_parent() == player.carry_point, "puffin in our hands")
 	sync.send("carrying")
 	await seconds(0.5)
@@ -524,6 +558,36 @@ func carry_puffin():
 	var tossed := await wait_for(func(): return get_nodes_in_group("treat").size() > 0, 5.0)
 	check(tossed, "our toss went to the host and the treat shows up here")
 	sync.send("tossed")
+
+## Another player's first aid: we see it, it doesn't open here, and our E
+## holds the animal still (the host makes the game easier for them).
+func help_first_aid():
+	if not await wait_for(func(): return sync.count("aid_open") > 0, 60.0):
+		check(false, "never saw client 1 start the first aid")
+		return
+	var c = puffin()
+	var seen := await wait_for(func(): return c != null and c.in_aid, 5.0)
+	check(seen and c.field_aid.open_ui() == null and c.field_aid.user_peer != net.local_peer_id(),
+		"others see the first aid, but its game doesn't open here")
+	if not seen:
+		return
+	place(player, c.global_position + Vector3(1.3, 0.3, 0.0))
+	await seconds(0.3)
+	player.get_node("Visual").look_at(Vector3(c.global_position.x, player.global_position.y, c.global_position.z), Vector3.UP)
+	await seconds(0.4)
+	check(str(player._prompt).contains("Hold"), "our prompt offers to hold it still ('%s')" % player._prompt)
+	await press("interact")
+	var holding := await wait_for(func(): return c.field_aid.helper_peer == net.local_peer_id(), 5.0)
+	check(holding, "our E holds it still for them (the host agreed)")
+	sync.send("helping")
+	var carried_by := [null]
+	var done := await wait_for(func():
+		if c.carrier != null:
+			carried_by[0] = c.carrier
+		return c.aided and not c.in_aid and carried_by[0] != null, 30.0)
+	check(done and c.field_aid.helper_peer == 0 and carried_by[0] != player, "the first aid is done here too: it went into client 1's hands")
+	check(str(c.injury) != "" and c.aided, "the puffin's case (%s) and first aid reached us" % c.injury)
+
 
 func talk_and_set():
 	var Ev = root.get_node("Events")

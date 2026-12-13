@@ -645,6 +645,9 @@ func _get_creatures() -> Array:
 			"spotted": c.has_meta("spotted"),
 			"treatments": int(c.get("treatments")), "treat_bonus": snappedf(float(c.get("treat_bonus")), 0.001),
 			"in_treatment": bool(c.get("in_treatment")),
+			"injury": str(c.get("injury")), "aided": bool(c.get("aided")),
+			"aid_score": snappedf(float(c.get("aid_score")), 0.01), "in_aid": bool(c.get("in_aid")),
+			"aid": c.field_aid.net_state() if c.get("field_aid") != null else [],
 		})
 	return out
 
@@ -687,6 +690,14 @@ func _set_creatures(v: Variant) -> void:
 		c.treatments = int(rec.get("treatments", 0))
 		c.treat_bonus = float(rec.get("treat_bonus", 0.0))
 		c.in_treatment = bool(rec.get("in_treatment", false))
+		if c.injury != str(rec.get("injury", "")):
+			c.injury = str(rec.get("injury", ""))
+		if c.aided != bool(rec.get("aided", false)):
+			c.aided = bool(rec.get("aided", false))
+		c.aid_score = float(rec.get("aid_score", 0.0))
+		c.in_aid = bool(rec.get("in_aid", false))
+		if c.field_aid != null:
+			c.field_aid.net_apply(rec.get("aid", []) as Array)
 		var carrier_peer := int(rec.carrier)
 		if str(rec.where) == "loose":
 			_release_from_carrier(c)
@@ -933,6 +944,34 @@ func _request_treatment_result(path: String, score: float) -> void:
 	if t and t.has_method("finish_for"):
 		run_for_peer(sender, func() -> void: t.finish_for(sender, score))
 		push_now()
+
+
+## Client: our first aid on a hurt creature (field_aid.gd) finished with `score`.
+func request_aid_result(creature: Node, score: float) -> void:
+	_request_aid_result.rpc_id(1, _net_id(creature), score)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_aid_result(id: int, score: float) -> void:
+	if not is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	var player := player_for_peer(sender)
+	if player == null:
+		return
+	var c: Node3D = null
+	for n in get_tree().get_nodes_in_group("creature"):
+		if n.has_meta("net_id") and int(n.get_meta("net_id")) == id:
+			c = n as Node3D
+	var aid: Node = c.get("field_aid") if c else null
+	# Only the player doing the first aid, and only from close by.
+	if aid == null or int(aid.get("user_peer")) != sender:
+		return
+	if player.global_position.distance_to(c.global_position) > 4.0 + REACH_SLACK:
+		return
+	var s := clampf(score, 0.0, 1.0) if is_finite(score) else 0.0
+	run_for_peer(sender, func() -> void: aid.finish_for(sender, s))
+	push_now()
 
 
 # --- Voyages: the host flies, everyone rides -------------------------------------------

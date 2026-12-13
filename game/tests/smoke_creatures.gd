@@ -76,6 +76,8 @@ func spawn(species: String, x: float, z: float):
 	var c = load("res://scenes/props/injured_%s.tscn" % species).instantiate()
 	c.position = Vector3(x, ground_y(x, z), z)
 	scene.add_child(c)
+	# Catching only: no injury case (after its own deferred pick; smoke_injuries.gd covers cases).
+	c.set_deferred("injury", "")
 	return c
 
 func ground_y(x: float, z: float) -> float:
@@ -90,6 +92,7 @@ func ground_y(x: float, z: float) -> float:
 
 ## A fresh, unbothered creature (no alarm, no calm bonus).
 func reset(c):
+	c.injury = ""  # catching only (smoke_injuries.gd covers injury cases)
 	c.brain.alert = 0.0
 	c.brain.calm_timer = 0.0
 	c.brain.stamina = float(c.brain.p.stamina)
@@ -99,6 +102,10 @@ func reset(c):
 func run():
 	await physics(10)
 	Clock.time_of_day = 10.0
+	# This test is about catching: no injury cases, so E picks up straight
+	# away and nobody is pinned (tests/smoke_injuries.gd covers the cases).
+	for n in get_nodes_in_group("creature"):
+		n.injury = ""
 	var S = load("res://scripts/creatures/creature_brain.gd").S
 
 	print("1. families")

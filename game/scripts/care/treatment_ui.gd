@@ -8,6 +8,9 @@ extends CanvasLayer
 ##                meter in the green. Too hard and the patient flinches.
 ##   "medicine" - give medicine: press E (or click) when the breathing circle
 ##                is at its smallest, three times.
+##   "wash"     - wash off oil or mud: scrub the dirty spot that shows (press
+##                its direction key a few times, or rub the mouse over it).
+##                Scrubbing too fast is "too rough".
 ##
 ## It opens only on the machine of the player who is treating (see
 ## treatment_table.gd), never pauses the world, and blocks only that player's
@@ -16,11 +19,17 @@ extends CanvasLayer
 ## `finished(score)`; the table sends that to the host.
 ##
 ## Tests: `simulate(score)` ends at once with that score.
+##
+## field_aid_ui.gd extends this for the first-aid games in the field: it
+## overrides the per-game hooks (_game_step, _game_input, score, _complete,
+## _status_text, _instructions, _draw_board, _is_hold_game, _title_text,
+## _footer_text, _duration).
 
 signal finished(score: float)
 
 const DURATION := 15.0
-const TITLES := {"bandage": "Wrap the bandage", "thorns": "Pull the thorns", "medicine": "Give the medicine"}
+const TITLES := {"bandage": "Wrap the bandage", "thorns": "Pull the thorns", "medicine": "Give the medicine",
+	"wash": "Wash it clean"}
 const STEPS := ["move_forward", "move_right", "move_back", "move_left"]
 const ARROWS := ["^", ">", "v", "<"]
 const THORNS := 3
@@ -30,6 +39,8 @@ const BREATH := 2.4
 var table: Node = null
 var game: String = "bandage"
 var creature_name: String = "patient"
+## Set by the table from the injury case (e.g. "Wrap the wing"); "" = TITLES.
+var title_override: String = ""
 
 var _t: float = 0.0
 var _done: bool = false
@@ -63,6 +74,18 @@ var _hold_override: int = -1
 # medicine
 var _doses: Array = []
 var _cool: float = 0.0
+# wash
+## Dirty spots to clean, and how many scrubs each takes.
+const WASH_SPOTS := 5
+const SCRUBS_PER_SPOT := 3
+## Seconds a scrub needs; faster ones are too rough.
+const SCRUB_PACE := 0.15
+var _spot_dir: int = 0
+var _spot_dirt: float = 1.0
+var _spots_done: int = 0
+var _rough: int = 0
+var _last_scrub_t: float = -1.0
+var _rub: float = 0.0
 
 
 func _ready() -> void:
@@ -108,6 +131,9 @@ func score() -> float:
 			# Doses not given in time: Ada gives the rest, a bit less well.
 			total += 0.3 * float(DOSES - _doses.size())
 			return clampf(total / float(DOSES), 0.0, 1.0)
+		"wash":
+			var got := (float(_spots_done) + (1.0 - _spot_dirt)) / float(WASH_SPOTS)
+			return clampf(got * (1.0 - minf(0.4, 0.06 * _rough)), 0.0, 1.0)
 	return 0.5
 
 
@@ -119,7 +145,31 @@ func _complete() -> bool:
 			return _pulled >= THORNS
 		"medicine":
 			return _doses.size() >= DOSES
+		"wash":
+			return _spots_done >= WASH_SPOTS
 	return false
+
+
+## How long the game runs once its clock starts.
+func _duration() -> float:
+	return DURATION
+
+
+## Games you play by holding a button start their clock when you first hold it.
+func _is_hold_game() -> bool:
+	return game == "thorns"
+
+
+## Games where moving the mouse is already playing.
+func _mouse_starts() -> bool:
+	return game == "bandage" or game == "wash"
+
+
+## True while E (or the mouse button) is held, or the test override says so.
+func _holding() -> bool:
+	if _hold_override >= 0:
+		return _hold_override == 1
+	return Input.is_action_pressed("interact") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
 # --- Play -----------------------------------------------------------------------------
@@ -135,24 +185,29 @@ func _process(delta: float) -> void:
 		if _wait_t > AUTO_START:
 			_started = true
 	if not _started:
-		if game == "thorns" and (_hold_override == 1 or (_hold_override < 0 and Input.is_action_pressed("interact"))):
+		if _is_hold_game() and _holding():
 			_started = true
 		else:
 			_status.text = "Ready when you are: start whenever you like."
 			_board.queue_redraw()
 			return
 	_t += delta
+	_game_step(delta)
+	if _complete() or _t >= _duration():
+		_finish(score())
+		return
+	_bar.value = 100.0 * (1.0 - _t / _duration())
+	_status.text = _status_text()
+	_board.queue_redraw()
+
+
+## One frame of the running game.
+func _game_step(delta: float) -> void:
 	match game:
 		"thorns":
 			_thorns_step(delta)
 		"medicine":
 			_cool = maxf(0.0, _cool - delta)
-	if _complete() or _t >= DURATION:
-		_finish(score())
-		return
-	_bar.value = 100.0 * (1.0 - _t / DURATION)
-	_status.text = _status_text()
-	_board.queue_redraw()
 
 
 func _status_text() -> String:
@@ -164,6 +219,8 @@ func _status_text() -> String:
 			return "Thorns out: %d / %d%s" % [_pulled, THORNS, helped]
 		"medicine":
 			return "Doses: %d / %d%s" % [_doses.size(), DOSES, helped]
+		"wash":
+			return "Clean spots: %d / %d%s" % [_spots_done, WASH_SPOTS, helped]
 	return ""
 
 
@@ -177,8 +234,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _started:
 		var pressed := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed()
-		if pressed or (game == "bandage" and event is InputEventMouseMotion):
+		if pressed or (_mouse_starts() and event is InputEventMouseMotion):
 			_started = true
+	_game_input(event)
+	# Keep keys away from the rest of the game (Tab, E, movement...).
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		get_viewport().set_input_as_handled()
+
+
+## One input event for the running game.
+func _game_input(event: InputEvent) -> void:
 	match game:
 		"bandage":
 			for i in STEPS.size():
@@ -191,9 +256,12 @@ func _input(event: InputEvent) -> void:
 				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
 			if event.is_action_pressed("interact") or event.is_action_pressed("jump") or click:
 				give_dose()
-	# Keep keys away from the rest of the game (Tab, E, movement...).
-	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
-		get_viewport().set_input_as_handled()
+		"wash":
+			for i in STEPS.size():
+				if event.is_action_pressed(STEPS[i]):
+					scrub(i)
+			if event is InputEventMouseMotion:
+				_wash_mouse(event as InputEventMouseMotion)
 
 
 func _bandage_key(i: int) -> void:
@@ -237,8 +305,7 @@ func _advance_wrap() -> void:
 
 
 func _thorns_step(delta: float) -> void:
-	var holding := _hold_override == 1 if _hold_override >= 0 else \
-		(Input.is_action_pressed("interact") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var holding := _holding()
 	_meter += (0.75 if holding else -0.6) * delta
 	# The patient twitches now and then (less when calm or held).
 	_twitch_t -= delta
@@ -275,6 +342,53 @@ func give_dose() -> float:
 	_say("Gulp! Perfect." if q > 0.75 else ("Gulp." if q > 0.3 else "Pfft! Most of it went down anyway."))
 	_sfx("medicine_gulp" if q > 0.3 else "creature_eep")
 	return q
+
+
+## Wash: one scrub towards direction `dir` (0 up, 1 right, 2 down, 3 left).
+## Returns true if it hit the dirty spot.
+func scrub(dir: int) -> bool:
+	if _spots_done >= WASH_SPOTS:
+		return false
+	if dir != _spot_dir:
+		_say("The dirty spot is over there!")
+		return false
+	if _last_scrub_t >= 0.0 and _t - _last_scrub_t < SCRUB_PACE:
+		_rough += 1
+		_last_scrub_t = _t
+		_say("Too rough! Gently.")
+		_sfx("creature_eep")
+		return false
+	_last_scrub_t = _t
+	_scrub_amount(1.0 / float(SCRUBS_PER_SPOT) * (1.0 + 0.5 * _ease()))
+	return true
+
+
+func _scrub_amount(amount: float) -> void:
+	_spot_dirt -= amount
+	_sfx("bush_rustle")
+	if _spot_dirt <= 0.0:
+		_spots_done += 1
+		_spot_dirt = 1.0
+		_say("Sparkling!" if _spots_done < WASH_SPOTS else "All clean!")
+		_sfx("bucket_pour")
+		# The next spot is somewhere else.
+		_spot_dir = (_spot_dir + 1 + randi() % (STEPS.size() - 1)) % STEPS.size()
+
+
+func _wash_mouse(e: InputEventMouseMotion) -> void:
+	var centre := _board.get_global_rect().get_center()
+	var ang := -PI / 2.0 + _spot_dir * PI / 2.0
+	var spot := centre + Vector2(cos(ang), sin(ang)) * 70.0
+	if e.position.distance_to(spot) < 45.0:
+		_rub += e.relative.length()
+		# Very fast rubbing is too rough too.
+		if e.relative.length() > 90.0:
+			_rough += 1
+			_say("Too rough! Gently.")
+			_rub = 0.0
+		elif _rub > 160.0:
+			_rub = 0.0
+			_scrub_amount(1.0 / float(SCRUBS_PER_SPOT))
 
 
 func _say(text: String) -> void:
@@ -343,15 +457,16 @@ func _build() -> void:
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 0.5
 	_panel.anchor_bottom = 0.5
-	_panel.offset_left = -310
-	_panel.offset_right = 310
-	_panel.offset_top = -250
-	_panel.offset_bottom = 250
+	var shift := _panel_shift()
+	_panel.offset_left = -310 + shift.x
+	_panel.offset_right = 310 + shift.x
+	_panel.offset_top = -250 + shift.y
+	_panel.offset_bottom = 250 + shift.y
 	root.add_child(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	_panel.add_child(box)
-	var title := HudStyle.label("%s: %s" % [TITLES.get(game, "Treatment"), creature_name], 28, true, Color(1.0, 0.8, 0.4))
+	var title := HudStyle.label(_title_text(), 28, true, Color(1.0, 0.8, 0.4))
 	box.add_child(title)
 	_info = HudStyle.label(_instructions(), 18)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -369,9 +484,23 @@ func _build() -> void:
 	_bar.show_percentage = false
 	_bar.value = 100.0
 	box.add_child(_bar)
-	var foot := HudStyle.label("You can't get this wrong: better work just heals faster. Esc: let Ada finish.", 15)
+	var foot := HudStyle.label(_footer_text(), 15)
 	foot.modulate = Color(1, 1, 1, 0.6)
 	box.add_child(foot)
+
+
+## Where the panel sits, from the middle of the screen (pixels at 1600x900).
+func _panel_shift() -> Vector2:
+	return Vector2.ZERO
+
+
+func _title_text() -> String:
+	var t: String = title_override if title_override != "" else str(TITLES.get(game, "Treatment"))
+	return "%s: %s" % [t, creature_name]
+
+
+func _footer_text() -> String:
+	return "You can't get this wrong: better work just heals faster. Esc: let Ada finish."
 
 
 func _instructions() -> String:
@@ -382,6 +511,8 @@ func _instructions() -> String:
 			return "Hold E (or the mouse button) to pull. Keep the needle in the green: too hard and it flinches."
 		"medicine":
 			return "Press E (or click) when the breathing circle is at its smallest. Three doses."
+		"wash":
+			return "Scrub the dark spot: press the key it lights up (or rub the mouse over it), not too fast."
 	return ""
 
 
@@ -435,5 +566,27 @@ func _draw_board() -> void:
 				var at := Vector2(c.x - 40.0 + i * 40.0, r.size.y - 18.0)
 				var given := i < _doses.size()
 				_board.draw_circle(at, 12.0, green if given and float(_doses[i]) > 0.5 else (Color(0.9, 0.7, 0.3) if given else Color(0.3, 0.22, 0.15)))
+		"wash":
+			_board.draw_circle(c, 52.0, Color(0.85, 0.7, 0.5))
+			for i in STEPS.size():
+				var ang := -PI / 2.0 + i * PI / 2.0
+				var at := c + Vector2(cos(ang), sin(ang)) * 70.0
+				if i == _spot_dir and _spots_done < WASH_SPOTS:
+					_board.draw_circle(at, 30.0 * (0.5 + 0.5 * _spot_dirt), Color(0.12, 0.1, 0.12, 0.85))
+					var key := HudStyle.key_name(STEPS[i])
+					if key.length() > 2:
+						key = ARROWS[i]
+					var kat := c + Vector2(cos(ang), sin(ang)) * 125.0
+					_board.draw_circle(kat, 22.0, green)
+					_board.draw_string(font, kat + Vector2(-22, 9), key, HORIZONTAL_ALIGNMENT_CENTER, 44, 24, Color(0.1, 0.08, 0.05))
+			# Soap bubbles for every clean spot.
+			for i in _spots_done:
+				_board.draw_circle(Vector2(c.x - 80.0 + i * 40.0, r.size.y - 18.0), 11.0, Color(0.8, 0.92, 1.0, 0.9))
+	_draw_flash()
+
+
+func _draw_flash() -> void:
+	var r := _board.get_rect()
+	var font := HudStyle.heading_font()
 	if _flash_t > 0.0:
 		_board.draw_string(font, Vector2(0, 30), _flash, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color(1, 0.9, 0.5, minf(1.0, _flash_t * 2.0)))
