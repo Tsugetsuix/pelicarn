@@ -72,23 +72,19 @@ def build_aft_hull(root):
         y -= 1.5
     ys += [AEND + 0.45, AEND + 0.25, AEND + 0.1, AEND]
     rings = [[aft_point(y, j) for j in range(ship.HULL_N + 1)] for y in ys]
-    mats = [M("teal"), M("wood"), M("wood2"), M("copper")]
+    mats = [M(n) for n in ship.HULL_MATS]
 
     def mf(i, j):
         if i < 0 or i >= len(ys):
             return 1
         h = (ship.hull_h(j) + ship.hull_h(j + 1)) / 2
-        if h < 0.14:
-            return 0
-        if h > 0.72:
-            return 3
-        return 1 if j % 2 == 0 else 2
+        return ship.hull_band(h, j)
 
     # rings run from the main stern backwards; flip so normals face out
     loft("AftHull", rings, mats, mf, root, closed=False, cap_start=False, cap_end=True, flip=False)
     cube("AftHullTop", M("wooddark"), (-8.3, AEND + 0.05, 7.7), (8.3, STERN + 0.4, 7.9), root, bevel=0)
     # brass rub strip + rivets continuing the main hull's
-    hj = 0.14
+    hj = ship.PAINT_H
     for sx in (-1, 1):
         path, rivets = [], []
         for y in [STERN + 0.45] + ys[1:]:
@@ -147,7 +143,7 @@ def build_stern(root):
         o.rotation_mode = "QUATERNION"
         o.rotation_quaternion = Vector((0, 1, 0)).rotation_difference(d)
         tip = base + d * (L * 0.9)
-        o2 = sphere("TailTip", M("teal"), tuple(tip), (0.32, 0.3, 0.1), root, segs=10, rings=5)
+        o2 = sphere("TailTip", M("featherdark"), tuple(tip), (0.32, 0.3, 0.1), root, segs=10, rings=5)
         o2.rotation_mode = "QUATERNION"
         o2.rotation_quaternion = Vector((0, 1, 0)).rotation_difference(d)
     sphere("TailRoot", M("feather2"), (0, t - 0.1, 5.75), (1.7, 0.7, 0.4), root, segs=14, rings=8)
@@ -177,7 +173,7 @@ def build_aft_deck(root):
     for sx in (-1, 1):
         xi, xo = 7.7, 8.32
         lo_x, hi_x = (xi, xo) if sx > 0 else (-xo, -xi)
-        cube("Bulwark", M("teal"), (lo_x, AEND + 0.3, 7.9), (hi_x, STERN + 0.3, 8.62), root, bevel=0.06)
+        cube("Bulwark", M("feather2"), (lo_x, AEND + 0.3, 7.9), (hi_x, STERN + 0.3, 8.62), root, bevel=0.06)
         cube("BulwarkCap", M("wood"), (lo_x - 0.02, AEND + 0.3, 8.55), (hi_x + 0.02, STERN + 0.3, 8.7), root, bevel=0.05)
         tx0, tx1 = (7.68, 8.04) if sx > 0 else (-8.04, -7.68)
         cube("RailTop", M("brass"), (tx0, AEND + 0.25, 9.03), (tx1, STERN + 0.25, 9.22), root, bevel=0.07)
@@ -189,7 +185,7 @@ def build_aft_deck(root):
             lantern(root, (sx * 7.86, y, 9.22), 0.6, glow="glow")
         lifebuoy(root, (sx * 8.42, -66.0 if sx < 0 else -75.0, 8.2), "X")
     # back rail (z 85.7..86.0 -> Blender y -86.0..-85.7)
-    cube("BulwarkBack", M("teal"), (-8.32, AEND, 7.9), (8.32, -85.7, 8.62), root, bevel=0.06)
+    cube("BulwarkBack", M("feather2"), (-8.32, AEND, 7.9), (8.32, -85.7, 8.62), root, bevel=0.06)
     cube("BulwarkBackCap", M("wood"), (-8.34, AEND - 0.02, 8.55), (8.34, -85.68, 8.7), root, bevel=0.05)
     cube("RailBackTop", M("brass"), (-8.04, -86.04, 9.03), (8.04, -85.68, 9.22), root, bevel=0.07)
     x = -7.2
