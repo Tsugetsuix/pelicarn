@@ -2,7 +2,7 @@ class_name HudIcon
 extends Control
 ## Small hand-drawn HUD icons, so no icon font is needed.
 ## kind: "sun", "moon", "supplies", "reputation", "home", "check", "tip",
-## "patient", "heart", "upgrade", "rumour".
+## "patient", "heart", "upgrade", "rumour", "weather".
 
 @export var kind: String = "sun"
 ## 0..1: how far the check mark is drawn (animated by hint cards).
@@ -73,6 +73,14 @@ func _draw() -> void:
 			draw_circle(c + Vector2(-r * 0.32, -r * 0.15), r * 0.38, col)
 			draw_circle(c + Vector2(r * 0.32, -r * 0.15), r * 0.38, col)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.68, -r * 0.02), c + Vector2(r * 0.68, -r * 0.02), c + Vector2(0, r * 0.78)]), col)
+		"weather":
+			# A small cloud (the day's weather news).
+			var col := Color(0.92, 0.95, 1.0) * tint
+			for b in [[Vector2(-0.38, 0.12), 0.34], [Vector2(0.05, -0.12), 0.44], [Vector2(0.45, 0.14), 0.3]]:
+				draw_circle(c + (b[0] as Vector2) * r, r * float(b[1]) + 1.5, outline)
+			for b in [[Vector2(-0.38, 0.12), 0.34], [Vector2(0.05, -0.12), 0.44], [Vector2(0.45, 0.14), 0.3]]:
+				draw_circle(c + (b[0] as Vector2) * r, r * float(b[1]), col)
+			draw_rect(Rect2(c + Vector2(-r * 0.38, r * 0.12), Vector2(r * 0.83, r * 0.32)), col)
 		"tip", "rumour":
 			var col := (Color(1.0, 0.9, 0.45) if kind == "tip" else Color(0.8, 0.7, 1.0)) * tint
 			draw_circle(c + Vector2(0, -r * 0.15), r * 0.6, outline)

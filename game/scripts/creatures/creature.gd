@@ -503,10 +503,22 @@ func _release(player: Node3D) -> void:
 	# It goes home for real: a healthy wild animal takes its place right here
 	# and trots back to its own kind (everyone in co-op sees it, as wildlife).
 	var wildlife := get_node_or_null("/root/Wildlife")
+	# It leaves a keepsake for everyone there and stays a friend on its island
+	# (Keepsakes): next visit it comes over to say hello.
+	var friend_id := 0
+	var keepsakes := get_node_or_null("/root/Keepsakes")
+	if keepsakes and multiplayer.is_server():
+		var island_id: String = wildlife.island_at(start) if wildlife and wildlife.has_method("island_at") else ""
+		friend_id = keepsakes.on_release(species_id, start, player, island_id)
 	var freed: Node3D = null
 	if wildlife and wildlife.has_method("add_released") and multiplayer.is_server():
 		freed = wildlife.add_released(species_id, scene_file_path, start)
 	if freed:
+		if friend_id > 0:
+			freed.set_meta("friend_id", friend_id)
+			# Everyone here just said goodbye: no hello until the next visit.
+			for pl in get_tree().get_nodes_in_group("player"):
+				freed.brain.mark_greeted(pl)
 		freed.rotation = global_rotation
 		var vis: Node3D = freed.get("body_visual")
 		if vis:

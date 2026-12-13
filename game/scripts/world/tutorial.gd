@@ -68,6 +68,10 @@ const TIPS := [
 		"when": "_tip_wait"},
 	{"id": "night", "title": "Night falls", "text": "Night: some animals sleep, others wake. The hammock skips to morning.",
 		"when": "_tip_night"},
+	{"id": "lantern", "title": "A dark night", "text": "{lantern} light your lantern: you'll make out animals from further away",
+		"when": "_tip_lantern"},
+	{"id": "cabin", "title": "Your cabin", "text": "{interact} on your blanket, pennant, rug, lamp or plant to make your cabin yours",
+		"when": "_tip_cabin"},
 	{"id": "workbench", "title": "Nell's workbench", "text": "Nell's workbench turns supplies into rooms, tools and new seas",
 		"when": "_tip_workbench"},
 	{"id": "helm", "title": "The helm", "text": "{interact} take the helm    {helm_map} map and autopilot",
@@ -535,6 +539,29 @@ func _tip_wait() -> bool:
 
 func _tip_night() -> bool:
 	return GameClock.is_night() and _past("move")
+
+
+## A night out on an island with the lantern still dark.
+func _tip_lantern() -> bool:
+	if not GameClock.is_night() or not _past("move"):
+		return false
+	var me := _player()
+	if me == null or bool(me.get("lantern_on")):
+		return false
+	var ship := get_tree().get_first_node_in_group("ship")
+	return ship == null or not ship.is_aboard(me)
+
+
+## Close to your own cabin (Keepsakes; scripts/ship/crew_cabins.gd).
+func _tip_cabin() -> bool:
+	var me := _player()
+	var k := get_node_or_null("/root/Keepsakes")
+	var cabins := get_tree().get_first_node_in_group("ship")
+	if me == null or k == null or cabins == null or not _past("enclosure"):
+		return false
+	var i: int = k.cabin_of(k.name_of(me))
+	var cab: Node3D = cabins.get_node_or_null("CrewCabins/Cabin%d" % i)
+	return cab != null and cab.global_position.distance_to(me.global_position) < 4.0
 
 
 func _tip_workbench() -> bool:

@@ -16,7 +16,18 @@ extends Node
 ## The brain is "active" while the creature is wild, not carried and not
 ## aboard the ship. Otherwise it does nothing.
 
-enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE }
+enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE, GREET, FOLLOW }
+
+## Friends (animals the crew set free, meta "friend_id", see Keepsakes): they
+## never take fright at players. When a player they haven't greeted on this
+## visit comes within GREET_RANGE, they trot over (GREET), say hello with a hop,
+## hearts and a call, then tag along for a while (FOLLOW).
+const GREET_RANGE := 18.0
+const GREET_REACH := 1.8
+const GREET_GIVE_UP := 15.0
+const FOLLOW_TIME := 25.0
+## Friends don't wander further than this from home while tagging along.
+const FOLLOW_LEASH := 45.0
 
 ## Daily routine of healthy wild animals (and calm hurt ones): what they do
 ## when left alone, so a quiet player can watch and learn their needs.
@@ -89,6 +100,9 @@ var _was_active: bool = false
 var _net_pos: Vector3
 var _net_yaw: float = 0.0
 var _net_has: bool = false
+## Friends: players (peer ids) greeted on this visit, and who we're greeting.
+var _greeted: Dictionary = {}
+var _greet_target: Node3D = null
 
 
 func _ready() -> void:
@@ -279,7 +293,11 @@ func _physics_process(delta: float) -> void:
 	if near > DORMANT_RANGE:
 		_speed_now = 0.0
 		return
-	_hear(delta)
+	if is_friend():
+		alert = 0.0
+		_friend_step(delta)
+	else:
+		_hear(delta)
 	_think(delta)
 	if state != S.FLEE:
 		stamina = minf(float(p.stamina), stamina + delta * 0.5)
@@ -359,6 +377,9 @@ func noise_of(pl: Node3D) -> float:
 		n = 0.35 + 0.65 * clampf((speed - 0.5) / 7.5, 0.0, 1.0)
 	if absf(v.y) > 1.5 and not bool(pl.get("_swimming")):
 		n += 0.15
+	# Night animals notice a lit lantern from further off (scripts/player/lantern.gd).
+	if bool(pl.get("lantern_on")) and family() == "night":
+		n *= 1.35
 	return n
 
 
@@ -439,6 +460,28 @@ func _think(delta: float) -> void:
 				_treat.call("start_eating", EAT_TIME)
 			elif _move_to(_treat.global_position, maxf(float(p.wander_speed) * 2.2, 1.6), delta) and _fails > 2:
 				_set_state(S.IDLE)
+		S.GREET:
+			if _greet_target == null or not is_instance_valid(_greet_target) or _timer <= 0.0:
+				_greet_target = null
+				_set_state(S.IDLE)
+			elif _flat(_greet_target.global_position - creature.global_position).length() < GREET_REACH:
+				_say_hello(_greet_target)
+				_set_state(S.FOLLOW)
+				_timer = FOLLOW_TIME
+			else:
+				_move_to(_greet_target.global_position, maxf(float(p.wander_speed) * 2.4, 1.8), delta)
+		S.FOLLOW:
+			var home: Vector3 = creature.get("found_position")
+			if _greet_target == null or not is_instance_valid(_greet_target) or _timer <= 0.0 \
+					or _flat(_greet_target.global_position - home).length() > FOLLOW_LEASH:
+				_greet_target = null
+				_set_state(S.IDLE)
+				_timer = randf_range(1.0, 3.0)
+			elif _flat(_greet_target.global_position - creature.global_position).length() > 3.2:
+				_move_to(_greet_target.global_position, maxf(float(p.wander_speed) * 2.0, 1.5), delta)
+			else:
+				_speed_now = 0.0
+				_face(_greet_target.global_position - creature.global_position, delta, true)
 		S.EAT:
 			_speed_now = 0.0
 			if _timer <= 0.0:
@@ -752,7 +795,7 @@ func _blink_step(delta: float) -> void:
 func _update_looks(delta: float) -> void:
 	var want_anim := "idle"
 	match state:
-		S.WANDER, S.FLEE, S.SEEK_FOOD:
+		S.WANDER, S.FLEE, S.SEEK_FOOD, S.GREET, S.FOLLOW:
 			want_anim = "walk" if _speed_now > 0.05 or hop_y > 0.0 else "idle"
 			if (style() == "fly" or style() == "hop") and state == S.FLEE and _has_anim("fly"):
 				want_anim = "fly"
@@ -847,6 +890,70 @@ func _process(delta: float) -> void:
 			var audio := get_node_or_null("/root/Audio")
 			if audio:
 				audio.play_sfx("munch", creature.global_position, -2.0)
+		elif state == S.FOLLOW:
+			_hello_fx()
+
+
+# --- Friends: released animals that remember the crew -------------------------------
+
+## True for an animal the crew set free (see Keepsakes.friends).
+func is_friend() -> bool:
+	return creature != null and creature.has_meta("friend_id")
+
+
+## Host: looks for a player to greet (one we haven't greeted this visit).
+func _friend_step(_delta: float) -> void:
+	if state not in [S.IDLE, S.WANDER, S.ROUTINE]:
+		return
+	var best: Node3D = null
+	var best_d := GREET_RANGE
+	for n in get_tree().get_nodes_in_group("player"):
+		var pl := n as Node3D
+		if _greeted.has(pl.get_multiplayer_authority()):
+			continue
+		var d := _flat(pl.global_position - creature.global_position).length()
+		if d < best_d and absf(pl.global_position.y - creature.global_position.y) < 6.0:
+			best = pl
+			best_d = d
+	if best:
+		routine = ""
+		_greet_target = best
+		_set_state(S.GREET)
+		_timer = GREET_GIVE_UP
+
+
+## Host: the hello itself: remembered, and the player gets a personal note.
+func _say_hello(pl: Node3D) -> void:
+	var peer := pl.get_multiplayer_authority()
+	_greeted[peer] = true
+	var keepsakes := get_node_or_null("/root/Keepsakes")
+	if keepsakes and keepsakes.has_method("on_greeted"):
+		keepsakes.on_greeted(creature, pl)
+
+
+## Every machine: a hop, a few hearts and a happy call.
+func _hello_fx() -> void:
+	var vis := creature.get("body_visual") as Node3D
+	if vis:
+		InteractFX.hop(vis, 0.35, 0.45)
+	var mood: Node = creature.get("care_mood")
+	for i in 3:
+		if mood and mood.has_method("_float_heart"):
+			mood.call("_float_heart", i)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_creature_call"):
+		audio.play_creature_call(str(creature.get("species_id")), creature.global_position)
+		audio.play_sfx("heart_chime", creature.global_position)
+
+
+## A new visit (the animal was spawned again): everyone can be greeted again.
+func forget_greetings() -> void:
+	_greeted.clear()
+
+
+## For tests and the release moment: count this player as already greeted.
+func mark_greeted(pl: Node3D) -> void:
+	_greeted[pl.get_multiplayer_authority()] = true
 
 
 # --- Co-op: clients follow the host ---------------------------------------------
