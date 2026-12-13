@@ -3,6 +3,8 @@ extends SceneTree
 # Needs a display, e.g. from the game folder:
 #   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --resolution 1600x900 --script res://tests/screenshot_ship.gd
 # Saves /tmp/shots/ship_*.png. Cameras are given in ship space (Godot units).
+# Extra args after --: view names to take only those; "stowed" shows the ship as
+# in flight (gangway in, doors shut), saved as ship_<view>_stowed.png.
 var scene; var ship
 
 const VIEWS := {
@@ -38,8 +40,17 @@ func go():
 	scene.add_child(cam)
 	cam.make_current()
 	var only := []
+	var suffix := ""
 	for a in OS.get_cmdline_user_args():
-		only.append(a)
+		if a == "stowed":
+			suffix = "_stowed"
+			var g = ship.get_node_or_null("Gangway")
+			if g:
+				ship.traveling = true
+				g.deployed = 0.0
+				g._apply()
+		else:
+			only.append(a)
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	for name in VIEWS:
 		if not only.is_empty() and not only.has(name):
@@ -50,6 +61,6 @@ func go():
 		cam.make_current()
 		await frames(8)
 		var img = root.get_viewport().get_texture().get_image()
-		img.save_png("/tmp/shots/%s.png" % name)
-		print("saved /tmp/shots/%s.png" % name)
+		img.save_png("/tmp/shots/%s%s.png" % [name, suffix])
+		print("saved /tmp/shots/%s%s.png" % [name, suffix])
 	quit()

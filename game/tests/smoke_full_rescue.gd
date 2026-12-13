@@ -335,6 +335,7 @@ func check_shell_cay():
 	for tick in 45:
 		await physics_frame
 	check(ship.is_aboard(player) and player.is_on_floor(), "fall recovery at current island")
+	await gangway_down()
 	await goto(ship.global_position + Vector3(0, 8.2, -17), 0)
 	player.camera_pivot.global_rotation = Vector3.ZERO
 	Input.action_press("move_forward")
@@ -456,6 +457,7 @@ func check_expedition(id: String, node_name: String):
 	Engine.time_scale = 1
 	await frames(20)
 	check(ship.current_anchor == destination and ship.is_aboard(player), "arrive at " + id)
+	await gangway_down()
 	await goto(ship.global_position + Vector3(0, 8.2, -17), 0)
 	player.camera_pivot.global_rotation = Vector3.ZERO
 	Input.action_press("move_forward")
@@ -525,3 +527,12 @@ func inspect_site(site, offset := Vector3(0, 0.2, 1.1), yaw := 0.0):
 	check(player._focused == site, "inspect " + site.name)
 	await press("interact")
 	await close_dialogue()
+
+
+## The gangway slides out and the chest doors open after docking (gangway.gd).
+func gangway_down():
+	var g = ship.get_node_or_null("Gangway")
+	for tick in 600:
+		if g == null or g.deployed >= 1.0:
+			return
+		await physics_frame

@@ -40,6 +40,7 @@ const SkyScript := preload("res://scripts/world/sky.gd")
 var flight: Node
 var helm_control: Node
 const WinchLine := preload("res://scripts/ship/winch_line.gd")
+const Gangway := preload("res://scripts/ship/gangway.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
@@ -47,6 +48,7 @@ const WinchLine := preload("res://scripts/ship/winch_line.gd")
 func _ready() -> void:
 	add_to_group("ship")
 	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
+	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	_build_flight()
