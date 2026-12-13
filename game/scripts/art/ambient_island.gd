@@ -129,6 +129,9 @@ func _ready() -> void:
 		_max_y = 12.0
 	elif theme == "sky":
 		_min_y = 0.6
+	# Generated islands have hills (IslandTerrain.max_ground_y).
+	if terrain and terrain.get("max_ground_y") != null:
+		_max_y = maxf(_max_y, float(terrain.get("max_ground_y")) + 0.5)
 	_collect_avoid()
 	_plan()
 
@@ -596,7 +599,7 @@ func _ponds() -> Array:
 		var mi := c as MeshInstance3D
 		var m := mi.material_override
 		var is_water := m in waters
-		if m is ShaderMaterial and (m as ShaderMaterial).shader and String((m as ShaderMaterial).shader.resource_path).contains("water"):
+		if m is ShaderMaterial and (m as ShaderMaterial).shader and (String((m as ShaderMaterial).shader.resource_path).contains("water") or String((m as ShaderMaterial).shader.resource_path).contains("pond")):
 			is_water = true
 		if not is_water or mi.mesh == null:
 			continue

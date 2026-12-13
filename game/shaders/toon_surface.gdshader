@@ -10,6 +10,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back;
 uniform vec3 albedo : source_color = vec3(0.8);
 uniform vec3 side_color : source_color = vec3(0.6, 0.45, 0.3);
 uniform float two_tone : hint_range(0.0, 1.0) = 0.0;     // 1 = top colour on up-facing faces
+uniform float use_vertex_color : hint_range(0.0, 1.0) = 0.0;  // 1 = albedo times the mesh's vertex colours (island terrain)
 uniform float top_threshold : hint_range(0.0, 1.0) = 0.6;
 uniform float noise_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float noise_scale = 0.08;                         // world-space frequency
@@ -62,7 +63,7 @@ void vertex() {
 
 void fragment() {
 	vec3 n_world = normalize(world_normal);
-	vec3 col = albedo;
+	vec3 col = albedo * mix(vec3(1.0), COLOR.rgb, use_vertex_color);
 	if (faceted > 0.5) {
 		vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 		NORMAL = fn;
