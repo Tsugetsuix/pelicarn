@@ -41,6 +41,17 @@ func go():
 	menus.open_credits()
 	await shot("credits")
 	menus.close_all()
+	# Achievements: a few earned (one secret), some on their way.
+	var ach = root.get_node("Achievements")
+	ach.reset_all()
+	ach.enabled = true
+	for id in ["first_page", "keen_eye", "gently_does_it", "homeward_bound", "umbrella_weather", "butterfingers"]:
+		ach.earned[id] = int(Time.get_unix_time_from_system()) - 7200
+	ach.stats["salvage"] = 4
+	ach.sets["islands"] = ["puffin_isle", "bramble_isle", "gullrock"]
+	menus.open_achievements()
+	await shot("achievements")
+	menus.close_all()
 	menus.open_settings()
 	var tabs = root.find_child("Tabs", true, false)
 	for i in tabs.get_tab_count():
@@ -61,6 +72,9 @@ func go():
 	menus.close_all()
 	paused = false
 	await shot("hud", 8)
+	ach.unlock("night_owl")
+	await shot("achievement_card", 20)
+	ach.reset_all()
 	# Chat log, an emote bubble and the emote wheel.
 	var social = root.get_node("Social")
 	social.chat_received.emit(2, "Skylark", Color(0.35, 0.7, 1.0), "Found the puffin by the rock pools!")

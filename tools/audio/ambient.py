@@ -15,7 +15,15 @@ LOOPS = {}
 LEVEL = {"open_sea": 2.0, "peaks": 1.0, "ship_interior": -2.0, "night": -1.0}
 
 
+# Loops were 40-56 s; at that length a listener starts to recognise the
+# same gull or gust coming round. They are now about twice as long, and
+# event counts are scaled with them (STRETCH) so the density stays the same.
+STRETCH = 1.9
+
+
 def loop(name, seconds):
+    seconds = round(seconds * STRETCH)
+
     def deco(fn):
         def run():
             n = samples(seconds)
@@ -65,6 +73,7 @@ def wind(n, rng, centers, q=0.7, gust_rate=0.08, depth=0.7, whistle=0.0):
 def events(n, rng, makers, count, gain=1.0, pan_range=0.8, lp=None, rev=0.0):
     """Scatter `count` one-off sounds (from makers) across the loop."""
     big = np.zeros((n + samples(4), 2))
+    count = max(1, int(round(count * STRETCH))) if count > 1 else count
     for k in range(count):
         mk = makers[int(rng.integers(len(makers)))]
         x = mk(rng)
@@ -129,7 +138,9 @@ def crickets(n, rng, count=4, level=1.0):
         pulse_len = 0.11
         # each chirp is 3-4 quick pulses
         gate = (ph * (1 / rate) < pulse_len) * (0.5 + 0.5 * np.sin(2 * math.pi * 30 * t)) ** 4
-        tone = np.sin(2 * math.pi * f * t) * gate
+        jitter = 1 + 0.25 * np.sin(2 * math.pi * rate * 0.37 * t + rng.uniform(0, 6))
+        tone = (np.sin(2 * math.pi * f * t) + 0.25 * np.sin(2 * math.pi * 2 * f * t + 0.5)
+                + 0.12 * np.sin(2 * math.pi * 3 * f * t)) * gate * jitter
         tone = dsp.spectral_circular(tone, dsp.lp_gain(7000, 2))
         mod = slow(n, rng, 0.05, 0.2, 1.0)  # each cricket pauses now and then
         out += dsp.pan(tone * mod * level * rng.uniform(0.4, 1.0), float(rng.uniform(-0.8, 0.8)))
@@ -218,7 +229,7 @@ def _marsh(n, rng):
     x = crickets(n, rng, 3, 0.03)
     hum = cnoise(n, rng, lambda f: dsp.bp_gain(4800, 4)(f), True, 0.2) * slow(n, rng, 0.1, 0.3, 1.0)[:, None] * 0.04
     x += hum
-    x += events(n, rng, [frog], 26, 0.3, rev=0.25, lp=3000)
+    x += events(n, rng, [frog], 26, 0.22, rev=0.25, lp=3000)
     x += events(n, rng, [lapping], 14, 0.12)
     x += events(n, rng, [call("duck", 1.0, 3.0), call("songbird", 0.7, 2.5)], 4, 0.2, rev=0.3)
     x += wind(n, rng, [400, 1200], gust_rate=0.05) * 0.05
@@ -264,15 +275,38 @@ def _night(n, rng):
     return x
 
 
+def rope(rng):
+    """A rope or line taking strain: a short dry stretch."""
+    m = samples(rng.uniform(0.25, 0.6))
+    g = sfx.grains(m, 350, 0.004, 600, 2500, rng) * np.sin(np.linspace(0, math.pi, m)) ** 2
+    return g
+
+
+def thunk(rng):
+    """Something settling in a cupboard: a muffled wooden knock."""
+    m = samples(0.25)
+    t = tvec(m)
+    f = rng.uniform(140, 260)
+    return (np.sin(2 * math.pi * f * t) * np.exp(-t / 0.05) + dsp.lowpass(rng.standard_normal(m), 900) * np.exp(-t / 0.01) * 0.4)
+
+
 @loop("ship_interior", 44)
 def _ship(n, rng):
+    # (the old loop was mostly a 55 Hz hum: a drone on headphones, nothing on
+    # laptop speakers.) Now: a soft warm room tone, the engine far off through
+    # the planks, the hull breathing in the wind, creaks, ropes and knocks.
     t = tvec(n)
     L = n / SR
-    hum_f = round(55 * L) / L
-    hum = (np.sin(2 * math.pi * hum_f * t) + 0.4 * np.sin(4 * math.pi * hum_f * t)) * slow(n, rng, 0.1, 0.7, 1.0)
-    x = dsp.to_stereo(hum) * 0.08
-    x += cnoise(n, rng, lambda f: pink(f) * dsp.hp_gain(120, 2)(f) * dsp.lp_gain(900, 2)(f), True, 0.5) * 0.25
-    x += events(n, rng, [creak], 16, 0.6, rev=0.25)
+    room = cnoise(n, rng, lambda f: pink(f) * dsp.hp_gain(90, 2)(f) * dsp.lp_gain(1800, 2)(f), True, 0.6)
+    x = room * 0.12 * slow(n, rng, 0.05, 0.75, 1.0)[:, None]
+    chuff_rate = round(2.2 * L) / L
+    ch = (0.5 + 0.5 * np.cos(2 * math.pi * chuff_rate * t)) ** 6
+    engine = cnoise(n, rng, lambda f: dsp.bp_gain(170, 1.2)(f), True, 0.9) * ch[:, None]
+    x += engine * 0.06
+    x += wind(n, rng, [220, 520], q=0.9, gust_rate=0.05, depth=0.8) * 0.05
+    x += events(n, rng, [creak], 12, 0.9, rev=0.3)
+    x += events(n, rng, [rope], 6, 0.1, rev=0.2)
+    x += events(n, rng, [thunk], 3, 0.05, lp=1500, rev=0.3)
     return x
 
 
