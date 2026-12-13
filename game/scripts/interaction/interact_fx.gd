@@ -214,18 +214,28 @@ static func _end_scale(n: Node3D) -> void:
 
 # --- Floating text --------------------------------------------------------
 
+## Sound words are shown by sound, motion and puffs instead of text (UI
+## overhaul): float_text with one of these only pops the thing.
+const SOUND_WORDS := ["slips away!", "wriggle!", "Zzz", "Rested", "Swish!", "Splash!", "Sploosh!", "Full!",
+	"Noted!", "New species!", "Put back", "Hung up", "Scooped out", "Steady..."]
+
+
 ## A short line of text that rises from `at` and fades away, e.g. "Nook: a
 ## dark burrow nook". It is parented to `at`, so it travels with the ship.
+## Kept small and quiet; pure sound words only pop `at` (see SOUND_WORDS).
 static func float_text(at: Node3D, text: String, height: float = 1.7,
 		color: Color = Color(1.0, 0.93, 0.72)) -> Label3D:
 	if at == null or not at.is_inside_tree():
+		return null
+	if text in SOUND_WORDS:
+		pop(at, 0.08, 0.24)
 		return null
 	var label := Label3D.new()
 	label.name = "FloatText"
 	label.text = text
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 52
-	label.outline_size = 14
+	label.font_size = 40
+	label.outline_size = 12
 	label.outline_modulate = Color(0.12, 0.07, 0.03, 1.0)
 	label.modulate = color
 	label.pixel_size = 0.0042
@@ -238,7 +248,7 @@ static func float_text(at: Node3D, text: String, height: float = 1.7,
 	at.add_child(label)
 	var tw := label.create_tween()
 	tw.tween_property(label, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(label, "position:y", height + 0.8, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(label, "position:y", height + 0.5, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(label, "modulate:a", 0.0, 0.6).set_delay(1.2)
 	tw.parallel().tween_property(label, "outline_modulate:a", 0.0, 0.6).set_delay(1.2)
 	tw.tween_callback(label.queue_free)

@@ -281,7 +281,7 @@ func _on_seen(animal: Node3D, sid: String) -> void:
 	if not animal.has_meta("spotted"):
 		animal.set_meta("spotted", true)
 		if animal.is_in_group("creature") and int(animal.get("state")) == 0 and not bool(animal.get("registered")):
-			Events.notify("That %s is limping. It's hurt! Catch it gently and bring it aboard." % animal.call("species_short_name"))
+			Events.notify("That %s is limping!" % animal.call("species_short_name"))
 	if Archive.discover(sid):
 		var sp := SpeciesDB.get_species(sid)
 		var total := SpeciesDB.all_ids().size()

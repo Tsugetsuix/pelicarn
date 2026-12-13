@@ -247,9 +247,23 @@ func _show_bubble(id: String) -> void:
 			InteractFX.pop(_bubble, 0.25, 0.25)
 	_bubble.visible = icon != ""
 	var small := id == "sleep"
-	_bubble.scale = Vector3.ONE * (0.7 if small else 1.0)
-	_bubble.modulate.a = 0.75 if small else 1.0
-	_bubble.position.y = _bubble_y + sin(_t * 3.0) * 0.04
+	# UI overhaul: the picture says it; the words only show up close, and
+	# the bubble fades out with distance instead of bobbing about.
+	var near := _local_distance()
+	_words.visible = near < 4.0
+	var fade := clampf((14.0 - near) / 6.0, 0.0, 1.0)
+	_bubble.scale = Vector3.ONE * (0.7 if small else 0.9)
+	_bubble.modulate.a = (0.75 if small else 1.0) * fade
+	_bubble.position.y = _bubble_y
+
+
+## Metres from this machine's player (0 when there is none, e.g. tests).
+func _local_distance() -> float:
+	var net := get_node_or_null("/root/Net")
+	var p: Node3D = net.local_player() if net else null
+	if p == null or not p.is_inside_tree():
+		return 0.0
+	return p.global_position.distance_to(creature.global_position)
 
 
 # --- Behaviour (moves only the Animal visual) ---------------------------------------

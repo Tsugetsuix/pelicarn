@@ -15,6 +15,19 @@ const BRASS := Color(0.85, 0.65, 0.28)
 const KEY_BG := Color(0.98, 0.93, 0.80)
 const KEY_TEXT := Color(0.24, 0.16, 0.08)
 
+# --- Field-kit palette (UI overhaul 2026-12-13, see "Pelicarn UI overhaul.md") ---
+## Paper slips and pages, ink text, brass trim. Bare text over the world is
+## cream with a soft dark shadow (no panel).
+const PAPER := Color("#f3e7cc")
+const PAPER_DARK := Color("#d9c7a0")
+const INK := Color("#3b2a1e")
+const INK_MUTED := Color("#7a6650")
+const BRASS_INK := Color("#a8741f")
+const VERDIGRIS := Color("#3f8f7b")
+const SIGNAL := Color("#c8553d")
+const LEATHER := Color("#5a3a26")
+const SHADOW := Color(0.05, 0.03, 0.02, 0.55)
+
 static var _heading: Font
 static var _body: Font
 static var _body_bold: Font
@@ -213,3 +226,130 @@ static func keyify(text: String) -> String:
 static func hints_on() -> bool:
 	var s := _settings()
 	return s == null or s.get("show_hints") != false
+
+
+# --- Field-kit pieces ---------------------------------------------------------------
+
+## Bare text over the world: cream, soft shadow, thin outline. No panel.
+static func bare_label(text: String, size: int, heading := false, color := CREAM) -> Label:
+	var l := label(text, size, heading, color)
+	l.add_theme_constant_override("outline_size", 3)
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.03, 0.6))
+	l.add_theme_color_override("font_shadow_color", SHADOW)
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", 6)
+	return l
+
+
+## Ink text for paper (no outline).
+static func ink_label(text: String, size: int, heading := false, color := INK) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", heading_font() if heading else body_font())
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## A small paper slip (toasts, stamps, status chips).
+static func chip_style(radius := 6, margin := 8) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(PAPER, 0.95)
+	sb.set_corner_radius_all(radius)
+	sb.border_color = Color(INK, 0.35)
+	sb.set_border_width_all(1)
+	sb.border_width_bottom = 2
+	sb.content_margin_left = margin + 4
+	sb.content_margin_right = margin + 4
+	sb.content_margin_top = margin - 2
+	sb.content_margin_bottom = margin - 1
+	sb.anti_aliasing = true
+	sb.shadow_color = Color(0, 0, 0, 0.22)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
+	return sb
+
+
+static func chip(radius := 6, margin := 8) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", chip_style(radius, margin))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+## A full screen page: paper with a leather frame (notebook, map, workshop).
+static func page_style(margin := 28) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PAPER
+	sb.set_corner_radius_all(10)
+	sb.border_color = LEATHER
+	sb.set_border_width_all(10)
+	sb.content_margin_left = margin
+	sb.content_margin_right = margin
+	sb.content_margin_top = margin - 4
+	sb.content_margin_bottom = margin - 6
+	sb.anti_aliasing = true
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 18
+	sb.shadow_offset = Vector2(0, 6)
+	return sb
+
+
+static func page(margin := 28) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", page_style(margin))
+	return p
+
+
+## A button drawn on paper: ink text, brass underline, warm hover.
+static func paper_button(text: String, size := 18) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_override("font", heading_font())
+	b.add_theme_font_size_override("font_size", size)
+	for c in ["font_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, INK)
+	b.add_theme_color_override("font_hover_color", Color("#6b3d12"))
+	b.add_theme_color_override("font_disabled_color", Color(INK_MUTED, 0.7))
+	var states := {"normal": Color(PAPER_DARK, 0.55), "hover": Color("#f7d99a"), "pressed": Color("#e9c27a"),
+		"hover_pressed": Color("#e9c27a"),
+		"focus": Color(0, 0, 0, 0), "disabled": Color(PAPER_DARK, 0.25)}
+	for k in states:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = states[k]
+		sb.set_corner_radius_all(6)
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+		sb.content_margin_top = 5
+		sb.content_margin_bottom = 6
+		if k == "focus":
+			sb.draw_center = false
+			sb.border_color = BRASS_INK
+			sb.set_border_width_all(2)
+		elif k != "disabled":
+			sb.border_color = Color(BRASS_INK, 0.8)
+			sb.border_width_bottom = 2
+		b.add_theme_stylebox_override(k, sb)
+	return b
+
+
+## Opens a screen with a short grow and fade (motion only, no layout change).
+static func open_anim(c: Control) -> void:
+	c.visible = true
+	c.modulate.a = 0.0
+	c.pivot_offset = c.size * 0.5
+	c.scale = Vector2.ONE * 0.965
+	var tw := c.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "modulate:a", 1.0, 0.18)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.26)
+
+
+## A rich text label for ink on paper.
+static func ink_rich(size: int, width: float) -> RichTextLabel:
+	var r := rich(size, width)
+	r.add_theme_color_override("default_color", INK)
+	r.add_theme_constant_override("outline_size", 0)
+	return r

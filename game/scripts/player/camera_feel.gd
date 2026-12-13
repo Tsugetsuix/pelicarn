@@ -1,0 +1,154 @@
+class_name CameraFeel
+extends Node
+## Context camera (UI overhaul, "make it feel alive"). Child "CameraFeel" of
+## the player this machine controls; only touches that player's camera
+## through player.cam_fov_extra / cam_distance_extra / cam_shake_offset, so
+## nothing here is game state and co-op is unaffected.
+## - crouching pulls the camera in a little (you're sneaking),
+## - carrying something or standing on deck gives a bit more room,
+## - gliding widens the view,
+## - in a dialogue the camera turns to frame the speaker,
+## - catching an animal, a hard landing or an animal bolting right next to
+##   you gives a small shake / punch.
+
+var player: CharacterBody3D
+var _trauma := 0.0
+var _punch := 0.0
+var _t := 0.0
+var _scan := 0.0
+var _fleeing := {}
+var _speaker: Node3D = null
+
+
+static func attach(p: CharacterBody3D) -> void:
+	if p.has_node("CameraFeel"):
+		return
+	var f := CameraFeel.new()
+	f.name = "CameraFeel"
+	f.player = p
+	p.add_child(f)
+
+
+func _ready() -> void:
+	if player == null:
+		player = get_parent() as CharacterBody3D
+	if player.has_signal("picked_up"):
+		player.picked_up.connect(_on_picked_up)
+	if player.has_signal("landed"):
+		player.landed.connect(func(impact: float) -> void:
+			if impact > 9.0:
+				shake(clampf((impact - 9.0) / 12.0, 0.1, 0.45)))
+
+
+## Adds camera shake (0..1; it fades by itself).
+func shake(amount: float) -> void:
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+
+
+func _on_picked_up(item: Variant) -> void:
+	if item is Node3D and (item as Node).is_in_group("creature"):
+		shake(0.22)
+		_punch = 1.0
+		var fx := load("res://scripts/art/fx_kit.gd")
+		if fx:
+			fx.dust(get_tree(), (item as Node3D).global_position, "grass", 0.8)
+
+
+func _process(delta: float) -> void:
+	if player == null or not player.is_multiplayer_authority():
+		return
+	_t += delta
+	var fov := 0.0
+	var dist := 0.0
+	var crouching: bool = player.get("crouching") == true
+	var carrying: bool = player.get("carried") != null
+	var gliding: bool = player.get("gliding") == true
+	var ship := get_tree().get_first_node_in_group("ship")
+	var aboard: bool = ship != null and ship.has_method("is_aboard") and ship.is_aboard(player)
+	if crouching:
+		fov -= 5.0
+		dist -= 1.0
+	if carrying:
+		dist += 0.4
+	if aboard and not crouching:
+		dist += 0.5
+	if gliding:
+		fov += 9.0
+		dist += 1.2
+	# Catch punch: a quick narrowing of the view that springs back.
+	_punch = move_toward(_punch, 0.0, delta * 3.5)
+	fov -= 6.0 * _punch * _punch
+	if _frame_speaker(delta):
+		fov -= 6.0
+		dist -= 1.0
+	player.set("cam_fov_extra", lerpf(float(player.get("cam_fov_extra")), fov, 1.0 - exp(-6.0 * delta)))
+	player.set("cam_distance_extra", dist)
+	# Shake: smooth noise, scaled by trauma squared.
+	_trauma = move_toward(_trauma, 0.0, delta * 1.6)
+	var k := _trauma * _trauma * 0.16
+	player.set("cam_shake_offset", Vector2(sin(_t * 37.0) + sin(_t * 23.0) * 0.6, cos(_t * 31.0) + sin(_t * 19.0) * 0.5) * k)
+	_scan -= delta
+	if _scan <= 0.0:
+		_scan = 0.15
+		_watch_creatures()
+
+
+## In a dialogue, turn the camera so the speaker is in view. True while it does.
+func _frame_speaker(delta: float) -> bool:
+	var hud := get_tree().current_scene.get_node_or_null("HUD") if get_tree().current_scene else null
+	if hud == null or not hud.has_method("is_dialogue_open") or not hud.is_dialogue_open():
+		_speaker = null
+		return false
+	if _speaker == null or not is_instance_valid(_speaker):
+		_speaker = _find_speaker(str(hud.get("dialogue_speaker_name")))
+		if _speaker == null:
+			return false
+	var pivot := player.get("camera_pivot") as Node3D
+	if pivot == null or player.get("first_person") == true:
+		return false
+	# Look from behind the player's shoulder towards the speaker.
+	var to := _speaker.global_position - player.global_position
+	to.y = 0.0
+	if to.length() < 0.2:
+		return false
+	var want_yaw := atan2(-to.x, -to.z) + 0.35
+	var rot := pivot.global_rotation
+	rot.y = lerp_angle(rot.y, want_yaw, 1.0 - exp(-3.5 * delta))
+	rot.x = lerpf(rot.x, deg_to_rad(-9.0), 1.0 - exp(-3.0 * delta))
+	pivot.global_rotation = rot
+	return true
+
+
+func _find_speaker(speaker_name: String) -> Node3D:
+	if speaker_name == "":
+		return null
+	var best: Node3D = null
+	var best_d := 9.0
+	for n in get_tree().get_nodes_in_group("interactable"):
+		var n3 := n as Node3D
+		if n3 == null or not n3.is_inside_tree():
+			continue
+		var dn: Variant = n3.get("display_name")
+		if dn == null or not speaker_name.ends_with(str(dn)):
+			continue
+		var d := n3.global_position.distance_to(player.global_position)
+		if d < best_d:
+			best = n3
+			best_d = d
+	return best
+
+
+## A wild animal bolting right next to you jolts the camera a touch.
+func _watch_creatures() -> void:
+	var now := {}
+	for c in get_tree().get_nodes_in_group("creature"):
+		var c3 := c as Node3D
+		if c3 == null or c3.global_position.distance_to(player.global_position) > 9.0:
+			continue
+		var b := c3.get_node_or_null("NoticeBubble") as Label3D
+		var fleeing := b != null and b.visible and b.text == "!"
+		if fleeing:
+			now[c3.get_instance_id()] = true
+			if not _fleeing.has(c3.get_instance_id()):
+				shake(0.12)
+	_fleeing = now

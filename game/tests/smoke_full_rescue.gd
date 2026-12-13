@@ -321,7 +321,7 @@ func check_shell_cay():
 	await frames(3)
 	Engine.time_scale = 8
 	for button in hud._map_list.find_children("*", "Button", true, false):
-		if button.text.begins_with("Fly to Shell"):
+		if button.text.trim_prefix("! ").begins_with("Shell"):
 			button.pressed.emit()
 	check(ship.traveling, "map departure")
 	if not ship.traveling:
@@ -446,7 +446,7 @@ func check_expedition(id: String, node_name: String):
 	await frames(3)
 	Engine.time_scale = 8
 	for button in hud._map_list.find_children("*", "Button", true, false):
-		if button.text.begins_with("Fly to " + destination.island_name) and not button.disabled:
+		if button.text.trim_prefix("! ") == destination.island_name and not button.disabled:
 			button.pressed.emit()
 	check(ship.traveling, "depart for " + id)
 	if not ship.traveling:

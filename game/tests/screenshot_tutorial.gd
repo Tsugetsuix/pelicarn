@@ -29,7 +29,7 @@ func shot(name: String):
 	var img = root.get_viewport().get_texture().get_image()
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	img.save_png("/tmp/shots/tut_%s_%s.png" % [tag, name])
-	print("shot ", name, " tutorial=", root.get_node("Tutorial").current_step().get("id", "-"), " cards=", hud._tutorial_cards.state(), " card at ", hud._tutorial_cards._step_card.position, " vis=", hud._tutorial_cards._step_card.visible, " top=", hud._tutorial_cards.cards_top)
+	print("shot ", name, " tutorial=", root.get_node("Tutorial").current_step().get("id", "-"), " hint=", hud._tutorial_cards.state(), " feed=", hud.feed.state(), " goal=", hud.objective.goal_visible())
 
 
 func look(from: Vector3, yaw_deg: float, pitch_deg := -12.0):
@@ -57,6 +57,8 @@ func go():
 	look(c.global_position + Vector3(4, 1.0, 9), 25)
 	await wait(2.0)
 	await shot("02_find_marker")
+	if c.get("brain"):
+		c.brain.settle()
 	look(c.global_position + Vector3(0.4, 1.0, 1.6), 0)
 	player.get_node("Visual").global_rotation = Vector3(0, 0.0, 0)
 	await wait(2.5)

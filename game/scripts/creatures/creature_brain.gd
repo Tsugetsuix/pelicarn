@@ -825,24 +825,17 @@ func _process(delta: float) -> void:
 				text = "!"
 				col = Color(1.0, 0.45, 0.3)
 		S.HIDE:
-			text = "!" if _bubble_t > 0.0 else "..."
-		S.REST:
-			text = "z" if fmod(Time.get_ticks_msec() / 700.0, 2.0) < 1.0 else "zZ"
-			col = Color(0.7, 0.8, 1.0)
+			text = "!" if _bubble_t > 0.0 else ""
 		S.TIRED:
 			text = "~"
 			col = Color(0.8, 0.9, 1.0)
-		S.EAT:
-			text = "nom"
-			col = Color(0.6, 1.0, 0.5)
-		S.ROUTINE:
-			text = {"forage": "nom", "nest": "...", "bathe": "splish"}.get(routine, "")
-			col = Color(0.75, 0.95, 0.85)
+		# UI overhaul: sleeping, eating and daily routines show through the
+		# animal's animation and sounds, not words over its head.
 	if _bubble.is_inside_tree():
 		_bubble.visible = text != ""
 		_bubble.text = text
 		_bubble.modulate = col
-		_bubble.position.y = _bubble_y + lift_y + sin(Time.get_ticks_msec() / 200.0) * 0.04
+		_bubble.position.y = _bubble_y + lift_y
 	if state != _last_state:
 		_last_state = state
 		if state == S.FLEE or state == S.HIDE:
