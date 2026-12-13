@@ -14,8 +14,9 @@ const WRONG_FOOD_RECOVERY := 5.0
 const RECOVERY_PER_NEED := 12.0
 ## Days in a row without food before the creature passes away.
 const DAYS_WITHOUT_FOOD_LIMIT := 2
-## How close to where it was found the creature must be to release it.
-const RELEASE_RADIUS := 10.0
+## How close to where it was found the creature must be to release it:
+## anywhere on its home island will do.
+const RELEASE_RADIUS := 60.0
 ## Hours a species sleeps, by its bedtime (the lamp value of its "bedtime"
 ## need). Each pair is [from, to) in hours; a pair may wrap past midnight.
 const SLEEP_HOURS := {
@@ -28,6 +29,11 @@ const SLEEP_HOURS := {
 }
 
 @export var species_id: String = "puffin"
+## A healthy wild animal (part of an island's population, see wildlife.gd):
+## it lives its routine, can be watched and discovered, but is not a patient.
+## Set before adding it to the tree. Healthy ones are in group "wildlife",
+## not "creature", so care, goals and saving never see them.
+var wild_healthy: bool = false
 
 
 ## Wriggling while carried: per second it calms down by this much.
@@ -60,9 +66,13 @@ var anim: AnimationPlayer = null
 
 func _ready() -> void:
 	super._ready()
-	add_to_group("creature")
+	if wild_healthy:
+		add_to_group("wildlife")
+		remove_from_group("interactable")
+	else:
+		add_to_group("creature")
 	found_position = global_position
-	display_name = "injured " + species_short_name()
+	display_name = species_short_name() if wild_healthy else "injured " + species_short_name()
 	GameClock.day_started.connect(_on_day_started)
 	_add_carry_gear()
 	brain = CreatureBrain.new()
@@ -201,7 +211,8 @@ func _update_beacon() -> void:
 
 func _process(delta: float) -> void:
 	_update_beacon()
-	mood_label.visible = carrier == null
+	mood_label.visible = carrier == null and not wild_healthy
+	mood_label.visibility_range_end = 9.0 if is_loose() else 18.0
 	mood_label.text = _mood_text()
 	_play(_wanted_animation())
 	_update_loose_look(delta)
@@ -231,7 +242,7 @@ func _play(anim_name: String) -> void:
 		anim.speed_scale = _anim_rate * (brain.anim_speed if is_loose() else 1.0)
 	var bandage := body_visual.find_child("Bandage", true, false)
 	if bandage:
-		bandage.visible = state != State.READY
+		bandage.visible = state != State.READY and not wild_healthy
 
 
 ## True while this species is asleep, going by its bedtime need.
@@ -534,8 +545,10 @@ func _mood_text() -> String:
 	var name := species_short_name().capitalize()
 	match state:
 		State.WILD:
+			# Out in the wild you have to spot the hurt one yourself: its label
+			# only shows up close.
 			if is_loose():
-				return name + "\n" + brain.mood()
+				return name + "\nHurt · " + brain.mood()
 			return name + "\nHurt, needs help"
 		State.READY:
 			return name + "\nReady to go home!"

@@ -1,0 +1,132 @@
+extends SceneTree
+# Headless check of island wildlife and the field notebook (autoload
+# "Wildlife"): every species lives in a zone, populations appear near players
+# and go away when they leave, seeing an animal discovers its species,
+# watching it forage/nest/bathe/sleep writes a field note, and hurt animals
+# stay off the goal line and marker until someone has seen them.
+#   godot --headless --path game --script res://tests/smoke_wildlife.gd
+var scene; var player; var ship
+var Ar; var Wild; var Goals; var IDB; var SDB
+var failures := 0
+
+
+func _initialize():
+	var saves = root.get_node("SaveGame")
+	saves.save_path = "user://wildlife_test_%d.json" % OS.get_process_id()
+	if saves.has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
+	root.get_node("Tutorial").reset()
+	root.get_node("Tutorial").skipped = true
+	Goals = load("res://scripts/world/goals.gd")
+	IDB = load("res://scripts/data/islands_db.gd")
+	SDB = load("res://scripts/data/species_db.gd")
+	scene = load("res://scenes/world/test_island.tscn").instantiate()
+	root.add_child(scene)
+	current_scene = scene
+	player = scene.get_node("Player"); ship = scene.get_node("Pelicarn")
+	Ar = root.get_node("Archive"); Wild = root.get_node("Wildlife")
+	root.get_node("Events").message.connect(func(t): print("  [msg] ", t))
+	run.call_deferred()
+
+
+func check(ok, label):
+	print("PASS " if ok else "FAIL ", label)
+	if not ok:
+		failures += 1
+
+
+func wait(seconds: float):
+	await create_timer(seconds).timeout
+
+
+func goto(pos: Vector3):
+	player.global_position = pos
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	await physics_frame
+
+
+func wild(species: String) -> Array:
+	return get_nodes_in_group("wildlife").filter(func(c): return c.species_id == species)
+
+
+func run():
+	print("1. zones")
+	var missing := []
+	for id in SDB.all_ids():
+		if IDB.islands_of(id).is_empty():
+			missing.append(id)
+	check(missing.is_empty(), "every species lives in some island zone (missing %s)" % [missing])
+	var anchors := {}
+	for a in get_nodes_in_group("anchor"):
+		anchors[a.island_id] = true
+	for island_id in IDB.ZONES:
+		check(anchors.has(island_id), "zone island %s has an anchor" % island_id)
+	check(IDB.pool_of("puffin_isle").size() >= 4, "Puffin Isle has a pool of species (%s)" % [IDB.pool_of("puffin_isle")])
+
+	print("2. population near the player")
+	await wait(1.5)
+	var all: Array = get_nodes_in_group("wildlife")
+	print("   ", all.size(), " animals: ", all.map(func(c): return c.species_id))
+	check(all.size() >= 10, "Puffin Isle has a wild population (%d)" % all.size())
+	check(wild("puffin").size() >= 3, "a group of healthy puffins")
+	var k = wild("kittiwake")[0] if not wild("kittiwake").is_empty() else null
+	check(k != null and not k.is_in_group("creature") and not k.is_in_group("interactable"), "wildlife is not a patient and can't be picked up")
+	check(k != null and k.is_loose() and k.wild_healthy, "wildlife runs on the creature brain")
+	check(get_nodes_in_group("creature").filter(func(c): return c.species_id == "puffin").size() == 1, "still one hurt puffin")
+
+	print("3. discovering")
+	var before: int = Ar.discovered_count()
+	check(not Ar.is_discovered("herring_gull"), "gulls not discovered yet")
+	var gull = wild("herring_gull")[0]
+	gull.brain.settle(20.0)
+	await goto(gull.global_position + Vector3(0, 0.5, 6.0))
+	await wait(1.8)
+	check(Ar.is_discovered("herring_gull"), "standing near a gull discovers it")
+	check(Ar.discovered_count() > before, "the notebook count goes up (%d -> %d)" % [before, Ar.discovered_count()])
+
+	print("4. watching writes field notes")
+	var nest_need := ""
+	for n in SDB.need_ids("herring_gull"):
+		if SDB.need("herring_gull", n).setting == "nook":
+			nest_need = n
+	check(not Ar.has_note("herring_gull", nest_need), "gull shelter unknown")
+	gull.brain.settle(0.0)
+	gull.brain.routine = "nest"
+	gull.brain._set_state(gull.brain.S.ROUTINE)
+	gull.brain._timer = 30.0
+	player.crouching = true
+	await goto(gull.global_position + Vector3(0, 0.5, 4.0))
+	await wait(4.0)
+	check(gull.brain.state == gull.brain.S.ROUTINE, "the gull keeps nesting while you crouch nearby (%s)" % gull.brain.state_name())
+	check(Ar.has_note("herring_gull", nest_need), "watching it nest notes its shelter")
+	player.crouching = false
+
+	print("5. hurt animals must be spotted")
+	var hurt = get_nodes_in_group("creature").filter(func(c): return c.species_id == "puffin")[0]
+	hurt.remove_meta("spotted") if hurt.has_meta("spotted") else null
+	await goto(Vector3(-30, 2.0, 30))
+	await wait(0.6)
+	check(Goals.target(self) == null, "no marker on an unseen hurt animal (%s)" % Goals.current(self))
+	hurt.brain.settle(20.0)
+	await goto(hurt.global_position + Vector3(0, 0.6, 5.0))
+	await wait(1.6)
+	check(hurt.has_meta("spotted"), "seeing it marks it spotted")
+	check(Goals.target(self) == hurt, "then the marker points at it (%s)" % Goals.current(self))
+
+	print("6. populations follow the players")
+	await goto(Vector3(0, 3.0, -560))
+	await wait(1.5)
+	var here: Array = get_nodes_in_group("wildlife").map(func(c): return c.species_id)
+	print("   at Bramble Isle: ", here)
+	check(wild("puffin").is_empty(), "Puffin Isle's animals go when everyone leaves")
+	check(not wild("hedgehog").is_empty() or not wild("mallard").is_empty(), "Bramble Isle's animals appear")
+
+	print("7. completion is discovery")
+	var Pr = root.get_node("Progress")
+	check(not Pr.completed, "not complete yet")
+	Wild.enabled = false
+	check(get_nodes_in_group("wildlife").is_empty(), "disabling clears populations")
+
+	print("FAILURES ", failures)
+	quit(1 if failures > 0 else 0)

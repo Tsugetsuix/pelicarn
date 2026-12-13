@@ -16,7 +16,14 @@ extends Node
 ## The brain is "active" while the creature is wild, not carried and not
 ## aboard the ship. Otherwise it does nothing.
 
-enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST }
+enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE }
+
+## Daily routine of healthy wild animals (and calm hurt ones): what they do
+## when left alone, so a quiet player can watch and learn their needs.
+## routine name -> the care setting it shows (see Wildlife, which notices).
+const ROUTINES := {"forage": "food", "nest": "nook", "bathe": "basin"}
+## Chance, each time it would set off wandering, to do a routine instead.
+const ROUTINE_CHANCE := 0.45
 
 ## Alarm levels: looks up at ALERT_AT ("?"), runs or hides at FLEE_AT ("!").
 const ALERT_AT := 0.35
@@ -46,6 +53,10 @@ var state: int = S.IDLE
 var alert: float = 0.0
 var stamina: float = 8.0
 var calm_timer: float = 0.0
+## The routine being done in state ROUTINE ("forage", "nest", "bathe").
+var routine: String = ""
+## How often it has fled or hidden from a player (goal tips wait for one).
+var scares: int = 0
 
 # Looks, read by creature.gd (and set from the host on clients).
 var anim_name: String = "idle"
@@ -99,7 +110,7 @@ func style() -> String:
 
 ## True while the creature is loose: wild, not carried, not aboard the ship.
 func is_active() -> bool:
-	if creature == null or not creature.is_inside_tree() or not creature.is_in_group("creature"):
+	if creature == null or not creature.is_inside_tree() or not (creature.is_in_group("creature") or creature.is_in_group("wildlife")):
 		return false
 	if int(creature.get("state")) != 0 or creature.get("carrier") != null:
 		return false
@@ -125,7 +136,7 @@ func can_be_caught(_player: Node3D = null) -> bool:
 	match state:
 		S.EAT, S.TIRED, S.CORNERED, S.REST:
 			return true
-		S.IDLE, S.WANDER, S.SEEK_FOOD:
+		S.IDLE, S.WANDER, S.SEEK_FOOD, S.ROUTINE:
 			return alert < ALERT_AT or calm_timer > 0.0
 	return false
 
@@ -149,7 +160,7 @@ func wriggle_on_pickup() -> float:
 			return 0.7
 		S.HIDE:
 			return 0.5
-		S.IDLE, S.WANDER, S.SEEK_FOOD:
+		S.IDLE, S.WANDER, S.SEEK_FOOD, S.ROUTINE:
 			return 0.1 + alert * 0.5
 	return 0.6
 
@@ -214,7 +225,9 @@ func mood() -> String:
 			return "Eating"
 		S.REST:
 			return "Asleep"
-	return "Hurt, skittish"
+		S.ROUTINE:
+			return {"forage": "Foraging", "nest": "Snug in its nook", "bathe": "Bathing"}.get(routine, "Busy")
+	return "Skittish"
 
 
 ## The goal line's catching tip for this creature, right now.
@@ -352,7 +365,7 @@ func noise_of(pl: Node3D) -> float:
 func _think(delta: float) -> void:
 	_timer -= delta
 	# Startled out of anything calm.
-	if alert >= FLEE_AT and state in [S.IDLE, S.WANDER, S.ALERT, S.REST, S.SEEK_FOOD]:
+	if alert >= FLEE_AT and state in [S.IDLE, S.WANDER, S.ALERT, S.REST, S.SEEK_FOOD, S.ROUTINE]:
 		_react()
 	match state:
 		S.IDLE, S.WANDER:
@@ -364,7 +377,7 @@ func _think(delta: float) -> void:
 				_set_state(S.ALERT)
 			elif state == S.IDLE:
 				_speed_now = 0.0
-				if _timer <= 0.0:
+				if _timer <= 0.0 and not (randf() < ROUTINE_CHANCE and _start_routine()):
 					_start_wander()
 			else:
 				if not _has_target or _move_to(_target, float(p.wander_speed), delta) or _timer <= 0.0:
@@ -374,6 +387,17 @@ func _think(delta: float) -> void:
 			_speed_now = 0.0
 			if not _sleepy():
 				_set_state(S.IDLE)
+		S.ROUTINE:
+			_speed_now = 0.0
+			if _look_for_food():
+				routine = ""
+			elif alert >= ALERT_AT and calm_timer <= 0.0:
+				routine = ""
+				_set_state(S.ALERT)
+			elif _timer <= 0.0:
+				routine = ""
+				_set_state(S.IDLE)
+				_timer = randf_range(1.5, 4.0)
 		S.ALERT:
 			_speed_now = 0.0
 			_face(_threat - creature.global_position, delta, true)
@@ -431,6 +455,8 @@ func _think(delta: float) -> void:
 func _react() -> void:
 	var trick := str(p.get("trick", ""))
 	_bubble_t = 1.4
+	scares += 1
+	routine = ""
 	if trick == "blink" and _blink_t < 0.0:
 		_blink_t = 0.0
 		_set_state(S.FLEE)
@@ -446,6 +472,34 @@ func _react() -> void:
 func _sleepy() -> bool:
 	var clock := get_node_or_null("/root/GameClock")
 	return clock != null and alert < ALERT_AT and bool(creature.call("is_sleep_time", float(clock.time_of_day)))
+
+
+## Starts a routine that shows one of its needs (if it has any to show).
+func _start_routine() -> bool:
+	var sid: String = str(creature.get("species_id"))
+	var options: Array = []
+	for need_id in SpeciesDB.need_ids(sid):
+		var setting := str(SpeciesDB.need(sid, need_id).get("setting", ""))
+		for r in ROUTINES:
+			if ROUTINES[r] == setting and r not in options:
+				options.append(r)
+	if options.is_empty():
+		return false
+	routine = options.pick_random()
+	_set_state(S.ROUTINE)
+	_timer = randf_range(6.0, 11.0)
+	return true
+
+
+## The care setting this creature is showing right now ("" if none): food
+## while foraging, nook while nesting, basin while bathing, lamp while
+## asleep at its bedtime. Wildlife turns watching this into field notes.
+func showing_need() -> String:
+	if state == S.ROUTINE:
+		return str(ROUTINES.get(routine, ""))
+	if state == S.REST:
+		return "lamp"
+	return ""
 
 
 func _start_wander() -> void:
@@ -615,7 +669,7 @@ func _wall(pos: Vector3, dir: Vector3) -> bool:
 ## Players, creatures and treats aren't ground.
 func _refresh_exclusions() -> void:
 	_excl.clear()
-	for group in ["player", "creature"]:
+	for group in ["player", "creature", "wildlife"]:
 		for n in get_tree().get_nodes_in_group(group):
 			if n is CollisionObject3D:
 				_excl.append((n as CollisionObject3D).get_rid())
@@ -706,6 +760,14 @@ func _update_looks(delta: float) -> void:
 			want_anim = "sleep"
 		S.HIDE:
 			want_anim = "sleep"
+		S.ROUTINE:
+			match routine:
+				"forage":
+					want_anim = "eat" if _has_anim("eat") else "idle"
+				"nest":
+					want_anim = "hide" if _has_anim("hide") else "sleep"
+				"bathe":
+					want_anim = "swim" if _has_anim("swim") else "idle"
 	# Art-pass clips when the model has them (falls back to the above).
 	if state == S.HIDE and _has_anim("hide"):
 		want_anim = "hide"
@@ -718,7 +780,7 @@ func _update_looks(delta: float) -> void:
 	anim_name = want_anim
 	# The walk cycle matches about 0.9 m/s; faster feet when it hurries.
 	anim_speed = clampf(_speed_now / 0.9, 0.7, 3.0) if want_anim == "walk" else 1.0
-	var hide_want := 1.0 if state == S.HIDE else 0.0
+	var hide_want := 1.0 if state == S.HIDE else (0.5 if state == S.ROUTINE and routine == "nest" else 0.0)
 	hide_amount = move_toward(hide_amount, hide_want, delta * 4.0)
 	var lift_want := 1.6 if str(p.get("trick", "")) == "glide" and state in [S.ALERT, S.FLEE, S.CORNERED] else 0.0
 	lift_y = move_toward(lift_y, lift_want, delta * 1.5)
@@ -773,6 +835,9 @@ func _process(delta: float) -> void:
 		S.EAT:
 			text = "nom"
 			col = Color(0.6, 1.0, 0.5)
+		S.ROUTINE:
+			text = {"forage": "nom", "nest": "...", "bathe": "splish"}.get(routine, "")
+			col = Color(0.75, 0.95, 0.85)
 	if _bubble.is_inside_tree():
 		_bubble.visible = text != ""
 		_bubble.text = text
@@ -794,7 +859,7 @@ func net_state() -> Array:
 	var pos := creature.global_position
 	return [snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01),
 		snappedf(creature.global_rotation.y, 0.01), state, anim_name, snappedf(anim_speed, 0.05),
-		snappedf(hop_y, 0.01), snappedf(lift_y, 0.01), snappedf(hide_amount, 0.05)]
+		snappedf(hop_y, 0.01), snappedf(lift_y, 0.01), snappedf(hide_amount, 0.05), routine]
 
 
 ## Client: the host's latest word on this creature.
@@ -810,6 +875,7 @@ func net_motion(d: Array) -> void:
 	hop_y = float(d[7])
 	lift_y = float(d[8])
 	hide_amount = float(d[9])
+	routine = str(d[10]) if d.size() > 10 else ""
 	if not _net_has or creature.global_position.distance_to(_net_pos) > 4.0:
 		creature.global_position = _net_pos
 	_net_has = true

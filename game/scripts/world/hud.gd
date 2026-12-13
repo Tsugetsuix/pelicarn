@@ -143,10 +143,10 @@ func _process(delta: float) -> void:
 	_goal_panel.visible = show_world and not hide_goal
 	_chip_supplies.text = str(Progress.supplies)
 	_chip_rep.text = "%d  ·  %s" % [Progress.reputation, UpgradesDB.rank_for(Progress.reputation)]
-	_chip_home.text = "%d/%d%s" % [Progress.released_count(), SpeciesDB.all_ids().size(), "  ·  Archive complete!" if Progress.completed else ""]
-	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Helped home: %d of %d" % [
+	_chip_home.text = "%d/%d%s" % [Progress.discovered_count(), SpeciesDB.all_ids().size(), "  ·  Notebook complete!" if Progress.completed else ""]
+	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Discovered: %d of %d    Helped home: %d" % [
 		Progress.supplies, Progress.reputation, UpgradesDB.rank_for(Progress.reputation),
-		Progress.released_count(), SpeciesDB.all_ids().size()]
+		Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()]
 	_layout()
 	_update_controls(tutorial, show_world)
 	_update_dialogue(delta)
@@ -624,31 +624,41 @@ func _toggle_archive() -> void:
 
 
 func _archive_bbcode() -> String:
-	var t := "[b]Pelicarn Archive[/b]   %d of %d species registered, %d helped home" % [Archive.species_seen().size(), SpeciesDB.all_ids().size(), Progress.released_count()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n"
+	var t := "[b]Field notebook[/b]   %d of %d species discovered, %d helped home" % [Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()] + "\n[color=#bbbbbb]Scroll to read more. Tab or Esc to close[/color]\n"
 	t += "[color=#ffd36b]Goal:[/color] %s\n" % Goals.current(get_tree())
 	t += "Seas: "
 	for sea_id in IslandsDB.SEA_ORDER:
 		var sea: Dictionary = UpgradesDB.SEAS[sea_id]
 		var mark := "charted" if sea_id in Progress.charted else ("open" if Progress.can_enter_sea(sea_id) else "locked")
-		t += "%s %d/%d (%s)   " % [sea.name, Progress.released_count(sea_id), Progress.species_in_sea(sea_id).size(), mark]
+		t += "%s %d/%d (%s)   " % [sea.name, Progress.discovered_count(sea_id), Progress.species_in_sea(sea_id).size(), mark]
 	var next := UpgradesDB.next_rank(Progress.reputation)
-	t += "\nHonours: [b]%s[/b]%s\n\n" % [UpgradesDB.rank_for(Progress.reputation), "" if next.is_empty() else "   (next: %s at reputation %d)" % [next[1], next[0]]]
-	var seen := Archive.species_seen()
-	if seen.is_empty():
-		return t + "No species registered yet. Bring a rescued creature to the archivist."
-	for id in seen:
+	t += "\nHonours: [b]%s[/b]%s\n" % [UpgradesDB.rank_for(Progress.reputation), "" if next.is_empty() else "   (next: %s at reputation %d)" % [next[1], next[0]]]
+	t += "[color=#bbbbbb]Get close to wild animals to discover them. Stay quiet and watch them eat, shelter, bathe and sleep to fill their pages.[/color]\n\n"
+	var found: Array = SpeciesDB.all_ids().filter(func(id): return Archive.is_discovered(id))
+	if found.is_empty():
+		return t + "No species discovered yet. Go ashore and look around."
+	for id in found:
 		var sp := SpeciesDB.get_species(id)
-		t += "[b]%s[/b]   [color=#bbbbbb](released: %d)[/color]\n%s\n\n" % [sp.name, Archive.data[id].rescues, sp.intro]
+		var where: Array = IslandsDB.islands_of(id).map(func(i): return _island_label(i))
+		t += "[b]%s[/b]   [color=#bbbbbb]%s · %d/%d needs known · helped home: %d[/color]\n%s\n" % [sp.name,
+			", ".join(where) if not where.is_empty() else "?", Archive.needs_known(id), SpeciesDB.need_ids(id).size(),
+			int(Archive.data[id].get("rescues", 0)), sp.get("intro", "")]
 		for need_id in SpeciesDB.need_ids(id):
 			var n := SpeciesDB.need(id, need_id)
 			if Archive.knows(id, need_id):
 				t += "[color=#9be37a]Known[/color]  %s: %s\n" % [n.label, n.archive]
 			elif Archive.has_note(id, need_id):
-				t += "[color=#f0c060]Field note[/color]  %s: %s [i](not tried yet)[/i]\n" % [n.label, n.clue]
+				t += "[color=#f0c060]Field note[/color]  %s: %s [i](not tried in care yet)[/i]\n" % [n.label, n.clue if str(n.clue) != "" else n.archive]
 			else:
 				t += "[color=#888888]Unknown[/color]  %s: ???\n" % n.label
 		t += "\n"
 	return t
+
+
+func _island_label(island_id: String) -> String:
+	var ship := get_tree().get_first_node_in_group("ship")
+	var a: Node = ship.find_anchor(island_id) if ship else null
+	return a.island_name if a else island_id.capitalize()
 
 
 # --- World map --------------------------------------------------------------

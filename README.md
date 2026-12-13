@@ -22,17 +22,11 @@ A cozy wildlife care game aboard a pelican-shaped airship. Built solo with AI he
 
 WASD move, mouse look, Space jump, Shift sprint, E use / talk / pick up / put down, Tab archive, V switch first/third person, T skip one hour, F9 start a new game (deletes the save), Esc free the mouse (click to capture it again).
 
-## How to play the first rescue
+## How to play
 
-The goal at the top of the screen always tells you what to do next. The game saves by itself every in-game hour and when you close it.
+Each island has its own wild animals living in different areas. Get close to an animal to add it to your field notebook (Tab). The game is complete once you have discovered every species. Stay quiet near animals (crouch with C) to watch them eat, shelter, bathe and sleep, which fills in their needs.
 
-
-1. Find the injured puffin in its basket near the rock pools and pick it up (E).
-2. Walk up Pelicarn's beak and talk to Archivist Wren in the head room.
-3. Put the puffin down inside the fenced enclosure at the back of the deck.
-4. Explore the island for sparkles (one only appears at dusk) and talk to Old Maren the fisher.
-5. Set up the enclosure and feed the puffin every day. Sleep in the hammock to skip the night.
-6. When it's ready to fly, carry it back to where you found it and release it.
+Sometimes one of them is hurt. Spot it, catch it gently (crouch, or toss a treat with F), carry it up Pelicarn's beak to Wren, then put it in an enclosure on deck. Set up the enclosure from your notes, feed it each day and sleep in the hammock. When it's well, set it free anywhere on its home island.
 
 ## Supplies, crew and upgrades
 

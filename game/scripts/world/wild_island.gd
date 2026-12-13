@@ -2,9 +2,9 @@ extends Node3D
 ## An island built from IslandsDB data: land, a guide, a daily supply pile,
 ## a habitat per species with its clues, and the ship's anchor.
 ##
-## Up to MAX_WILD injured creatures wait on the island at a time. New ones
-## turn up when Pelicarn arrives and every morning at 07:00, species you
-## haven't rescued yet first.
+## Up to MAX_WILD injured creatures wait on the island at a time, among the
+## island's healthy wildlife (scripts/world/wildlife.gd). New ones turn up
+## when Pelicarn arrives and every morning at 07:00; which species is luck.
 
 const Clue := preload("res://scenes/world/clue_spot.tscn")
 const Guide := preload("res://scenes/npc/npc.tscn")
@@ -154,29 +154,35 @@ func _species_present(id: String) -> bool:
 	return false
 
 
-## Makes sure a couple of injured creatures are waiting (new species first).
+## Makes sure a couple of injured creatures are waiting somewhere among the
+## island's wildlife. Which species is luck, weighted by rarity (common ones
+## get hurt more often), not "new ones first": you find out by looking.
+const HURT_WEIGHT := {"common": 4.0, "uncommon": 2.5, "rare": 1.2, "legendary": 0.5}
+
+
 func top_up() -> void:
 	# Co-op: only the host spawns creatures; clients are sent them.
 	if not multiplayer.is_server() or not Progress.can_enter_sea(data.sea):
 		return
 	var waiting := wild_here().size()
-	var archive: Node = get_tree().root.get_node("Archive")
-	var fresh := []
-	var seen := []
+	var options := []
 	for id in habitats:
-		if _species_present(id):
-			continue
-		if archive.is_registered(id):
-			seen.append(id)
-		else:
-			fresh.append(id)
-	fresh.shuffle()
-	seen.shuffle()
-	for id in fresh + seen:
-		if waiting >= MAX_WILD:
-			break
-		spawn(id)
-		waiting += 1
+		if not _species_present(id):
+			options.append(id)
+	while waiting < MAX_WILD and not options.is_empty():
+		var total := 0.0
+		for id in options:
+			total += float(HURT_WEIGHT.get(SpeciesDB.get_species(id).get("rarity", "common"), 1.0))
+		var roll := randf() * total
+		var pick: String = options[-1]
+		for id in options:
+			roll -= float(HURT_WEIGHT.get(SpeciesDB.get_species(id).get("rarity", "common"), 1.0))
+			if roll <= 0.0:
+				pick = id
+				break
+		options.erase(pick)
+		if spawn(pick) != null:
+			waiting += 1
 
 
 func spawn(id: String) -> Node3D:
@@ -186,6 +192,15 @@ func spawn(id: String) -> Node3D:
 	var c: Node3D = load(scene_path).instantiate()
 	get_parent().add_child(c)
 	var spot: Vector3 = to_global(habitats[id].spots.pick_random())
+	# Among its own kind, in its zone (see IslandsDB.ZONES), when there's ground.
+	var zone := IslandsDB.zone_of(island_id, id)
+	var wildlife := get_node_or_null("/root/Wildlife")
+	if not zone.is_empty() and wildlife:
+		var swims: bool = CreatureFamilies.params(id).get("style", "") == "swim"
+		var at: Vector2 = zone.at
+		var g: Variant = wildlife.ground_near(global_position + Vector3(at.x, 0, at.y), float(zone.r), global_position.y, swims)
+		if g != null:
+			spot = g
 	c.global_position = spot
 	c.rotation.y = randf() * TAU
 	c.found_position = spot

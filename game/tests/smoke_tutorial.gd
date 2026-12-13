@@ -97,8 +97,8 @@ func run():
 	check(chatter >= 1, "Wren's intro plays as chatter (no blocking dialogue)")
 	check(not Ev.ui_open, "the intro does not block input")
 	var c = creature()
-	check(target_is(c), "marker points at the injured puffin")
-	check(Goals.target(self) == c, "Goals.target gives the creature node")
+	check(Goals.target(self) == null, "no marker on the hurt puffin before anyone has seen it")
+	check(Goals.current(self).begins_with("Something is hurt"), "the goal only says something is hurt (%s)" % Goals.current(self))
 
 	print("1. move and jump")
 	Input.action_press("move_forward")
@@ -108,18 +108,18 @@ func run():
 			break
 	Input.action_release("move_forward")
 	Tut._looked = 1.0  # mouse motion can't be faked headless with a captured mouse
-	check(await reach("jump"), "moving completes the first step")
-	await press("jump")
-	check(await reach("find"), "jumping completes the jump step")
+	check(await reach("find"), "moving completes the first step")
 	await wait(2.5)
 	var cards = hud._tutorial_cards
 	print("   card: ", cards.state(), " vis=", cards._step_card.visible, " a=", cards._step_card.modulate.a, " pos=", cards._step_card.position, " completing=", cards._completing)
-	check(cards.state().step == "An injured puffin", "next step card shows after a step completes")
+	check(cards.state().step == "Something's hurt", "next step card shows after a step completes")
 
 	print("2. find and pick up")
 	c.brain.settle()  # loose creatures are skittish; this test is about the tutorial steps
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
-	check(await reach("pick_up"), "walking up to the puffin completes 'find'")
+	check(await reach("pick_up"), "seeing the hurt puffin up close completes 'find'")
+	check(Ar.is_discovered("puffin"), "seeing it discovers the puffin")
+	check(target_is(c), "now the marker points at the puffin")
 	await press("interact")
 	check(player.carried == c, "picked up")
 	check(await reach("to_wren"), "picking up completes 'pick_up'")
@@ -147,8 +147,7 @@ func run():
 	check(Tut.current_progress() == "0/2", "clue progress starts at 0/2 (got %s)" % Tut.current_progress())
 
 	print("5. clues")
-	var clue_target = Goals.target(self)
-	check(clue_target != null and clue_target.has_method("is_found"), "marker points at a clue spot")
+	check(Goals.target(self) == null, "no marker leads to the clues: watch or search")
 	var clues = scene.get_node("Clues")
 	for n in ["ShelterClue", "BathClue"]:
 		var cl = clues.get_node(n)
@@ -159,16 +158,13 @@ func run():
 	print("6. stations")
 	for pick in [["nook", "burrow"], ["basin", "sea"], ["lamp", "dusk"]]:
 		enc.set_option(pick[0], pick[1])
-	check(await reach("sleep"), "matching the notes completes 'stations'")
-	var tp = Tut.target_point()
-	check(tp != null and tp.distance_to(ship.get_node("Hammock").global_position) < 0.5, "marker points at the hammock")
+	check(await reach("release"), "matching the notes completes 'stations'")
 
 	print("7. sleep and care")
 	var hammock = ship.get_node("Hammock")
 	await goto(hammock.global_position + Vector3(0, 0.3, 1.3), 0.0)
 	await press("interact")
 	await frames(3)
-	check(await reach("care"), "sleeping completes 'sleep' (recovery %d)" % c.recovery)
 	check(c.recovery > 0, "patient recovered overnight")
 	await wait(0.2)
 	check(hud.morning_summary_visible(), "morning summary card after waking")
@@ -179,13 +175,13 @@ func run():
 	Clock.skip_to_hour(7.0)
 	await frames(3)
 	check(c.state == 2, "puffin ready")
-	check(await reach("release"), "ready completes 'care'")
 
 	print("8. release")
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
 	check(player.carried == c, "carrying for release")
-	await goto(c.found_position + Vector3(2, 0.3, 0), 0.0)
+	# Anywhere on its island will do, not just where it was found.
+	await goto(c.found_position + Vector3(12, 0.3, -6), 0.0)
 	await press("interact")
 	await frames(10)
 	check(Ar.data.puffin.rescues == 1, "released")
