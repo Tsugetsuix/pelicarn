@@ -122,6 +122,12 @@ const GliderScript := preload("res://scripts/player/glider.gd")
 @export var step_length_base: float = 1.1
 @export var step_length_per_speed: float = 0.13
 
+## Added by camera_feel.gd (context camera, UI overhaul): extra field of
+## view, extra distance and a shake offset on top of the normal camera.
+var cam_fov_extra: float = 0.0
+var cam_distance_extra: float = 0.0
+var cam_shake_offset: Vector2 = Vector2.ZERO
+
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
@@ -214,6 +220,7 @@ func _ready() -> void:
 	glider = GliderScript.new()
 	glider.setup(self)
 	add_child(glider)
+	CameraFeel.attach(self)
 	net_pos = global_position
 	_setup_net_sync()
 	_was_local = is_multiplayer_authority()
@@ -745,15 +752,18 @@ func _update_camera(delta: float, input: Dictionary) -> void:
 	# Sprint FOV kick.
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	var sprinting: bool = input.get("sprint", false) and flat_speed > walk_speed + 0.5
-	var want_fov := _base_fov + (sprint_fov_kick if sprinting else 0.0)
+	var want_fov := float(_setting("camera_fov", _base_fov)) + (sprint_fov_kick if sprinting else 0.0) + cam_fov_extra
 	camera.fov = lerpf(camera.fov, want_fov, 1.0 - exp(-fov_smoothing * delta))
+	if not first_person:
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, third_person_distance + cam_distance_extra, 1.0 - exp(-4.0 * delta))
 
 	# First-person head bob, only while walking on the ground.
 	var bob_target := 0.0
 	if first_person and is_on_floor() and flat_speed > 0.5:
 		_bob_phase += delta * flat_speed * 2.2
 		bob_target = sin(_bob_phase) * head_bob_amount * clampf(flat_speed / walk_speed, 0.5, 1.4)
-	camera.v_offset = lerpf(camera.v_offset, bob_target, 1.0 - exp(-12.0 * delta))
+	camera.v_offset = lerpf(camera.v_offset, bob_target, 1.0 - exp(-12.0 * delta)) + cam_shake_offset.y
+	camera.h_offset = cam_shake_offset.x
 
 
 func _landing_squash(impact: float) -> void:

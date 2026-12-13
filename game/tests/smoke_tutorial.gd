@@ -92,7 +92,7 @@ func target_is(node) -> bool:
 func run():
 	await wait(1.2)
 	check(Tut.is_active() and Tut.current_step().id == "move", "fresh game starts at the first step")
-	check(hud._tutorial_cards.state().step != "" or not hud._tutorial_cards.visible, "step card shows")
+	check(hud._tutorial_cards.state().step == "Find your feet", "the first step shows its keys as one hint line (%s)" % hud._tutorial_cards.state())
 	await wait(1.0)
 	check(chatter >= 1, "Wren's intro plays as chatter (no blocking dialogue)")
 	check(not Ev.ui_open, "the intro does not block input")
@@ -111,8 +111,9 @@ func run():
 	check(await reach("find"), "moving completes the first step")
 	await wait(2.5)
 	var cards = hud._tutorial_cards
-	print("   card: ", cards.state(), " vis=", cards._step_card.visible, " a=", cards._step_card.modulate.a, " pos=", cards._step_card.position, " completing=", cards._completing)
-	check(cards.state().step == "Something's hurt", "next step card shows after a step completes")
+	print("   hint: ", cards.state(), " goal shows=", hud.objective.goal_visible())
+	check(cards.state().step == "", "a step without keys shows no hint: the objective line says it")
+	check(hud.objective.goal_visible(), "the objective line comes back after a step")
 
 	print("2. find and pick up")
 	c.brain.settle()  # loose creatures are skittish; this test is about the tutorial steps

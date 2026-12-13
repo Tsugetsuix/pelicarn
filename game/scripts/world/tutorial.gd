@@ -30,32 +30,31 @@ signal chatter(speaker: String, line: String)
 signal finished
 
 const INTRO := [
-	["Archivist Wren", "Ahoy, new hand! Welcome to Pelicarn, the flying archive. I'm Wren."],
-	["Archivist Wren", "We fly from island to island to get to know every creature out there, and help the hurt ones."],
+	["Archivist Wren", "Ahoy, new hand! I'm Wren. We fly island to island, getting to know every creature out there."],
 	["Archivist Wren", "Someone heard a hurt animal crying on this island. Have a look round. I'll be aboard."],
 ]
 
 ## The first hour only points the way; it doesn't hand you the answers.
 ## Catching tips and the like come as TIPS after you've had a go yourself.
 const STEPS := [
-	{"id": "move", "title": "Find your feet", "text": "Walk with {move} and look around with the mouse. {jump} jumps, {sprint} runs.",
+	{"id": "move", "title": "Find your feet", "text": "{move} walk    {look} look    {jump} jump    {sprint} run",
 		"done": "_done_move"},
 	{"id": "find", "title": "Something's hurt", "text": "Explore the island. Get close to animals to add them to your notebook, and find the hurt one.",
 		"done": "_done_find", "progress": "_progress_find"},
-	{"id": "pick_up", "title": "Gently does it", "text": "Catch the hurt animal with {interact}.",
+	{"id": "pick_up", "title": "Gently does it", "text": "{interact} catch it gently",
 		"done": "_done_pick_up"},
 	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak to Wren.",
 		"done": "_done_to_wren", "say": ["Archivist Wren", "Got one? Up the beak ramp, I'm in the head room!"]},
-	{"id": "enclosure", "title": "A safe place", "text": "Put it down inside an enclosure on deck.",
+	{"id": "enclosure", "title": "A safe place", "text": "{interact} put it down inside a pen on deck",
 		"done": "_done_enclosure"},
 	{"id": "feed", "title": "Dinner time", "text": "Take food from the pantry crate, choose it yourself, and put it in the feeding bowl.",
 		"done": "_done_feed"},
 	{"id": "clues", "title": "Watch and learn", "text": "What does it need? Sit quietly near wild ones of its kind and watch them eat, shelter, bathe and sleep.",
 		"done": "_done_clues", "progress": "_progress_clues",
 		"say": ["Archivist Wren", "Its friends out there know best. Watch them, and your notebook fills itself."]},
-	{"id": "stations", "title": "Make it feel at home", "text": "Fix what its bubble shows: a nook kit from Nell's store, a bucket from the pump, the lamp dial. {open_archive} shows your notes.",
+	{"id": "stations", "title": "Make it feel at home", "text": "{open_archive} your notebook shows what you have learned",
 		"done": "_done_stations", "progress": "_progress_stations"},
-	{"id": "release", "title": "Going home", "text": "Once it's well, set it free anywhere on its island.",
+	{"id": "release", "title": "Going home", "text": "{interact} set it free anywhere on its island",
 		"done": "_done_release"},
 	{"id": "reward", "title": "Rescue complete!", "text": "Supplies and reputation build the ship. Now: find every creature there is.",
 		"done": "_done_reward", "hold": 9.0,
@@ -63,17 +62,15 @@ const STEPS := [
 ]
 
 const TIPS := [
-	{"id": "sneak", "title": "Too loud!", "text": "Animals hear you coming. Crouch with {crouch} to sneak, or toss a treat with {toss}.",
-		"when": "_tip_sneak"},
-	{"id": "archive", "title": "Your notebook", "text": "{open_archive} opens your field notebook: every species you've found and what you've learned.",
+	{"id": "archive", "title": "Your notebook", "text": "{open_archive} your field notebook",
 		"when": "_tip_archive"},
-	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} waits one hour. Animals do different things at different times.",
+	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} wait an hour: animals do different things at different times",
 		"when": "_tip_wait"},
-	{"id": "night", "title": "Night falls", "text": "Some animals go to sleep, others come out. The hammock skips to morning.",
+	{"id": "night", "title": "Night falls", "text": "Night: some animals sleep, others wake. The hammock skips to morning.",
 		"when": "_tip_night"},
-	{"id": "workbench", "title": "Nell's workbench", "text": "Turn supplies into upgrades: new rooms, tools and seas. Back of the deck.",
+	{"id": "workbench", "title": "Nell's workbench", "text": "Nell's workbench turns supplies into rooms, tools and new seas",
 		"when": "_tip_workbench"},
-	{"id": "helm", "title": "The helm", "text": "{interact} at the helm: fly Pelicarn yourself ({move} throttle and wheel, {jump} / {crouch} climb and sink), or {helm_map} for the map and autopilot.",
+	{"id": "helm", "title": "The helm", "text": "{interact} take the helm    {helm_map} map and autopilot",
 		"when": "_tip_helm"},
 ]
 

@@ -1,7 +1,8 @@
 extends Control
-## Objective marker: a bobbing pin above whatever the current goal is about
-## (Goals.target_point), with the distance in metres. When the target is off
-## screen or behind you, an arrow at the screen edge points the way.
+## Objective marker (quiet since the UI overhaul): a small still brass
+## diamond above whatever the current goal is about (Goals.target_point),
+## fading as you get close; no metres. When the target is off screen or
+## behind you, a small chevron at the screen edge points the way.
 ## Hidden when hints are off (Settings.show_hints), in menus and in flight.
 
 const GoalsScript := preload("res://scripts/world/goals.gd")
@@ -41,7 +42,7 @@ func _wanted() -> bool:
 	if _point == null or not HudStyle.hints_on() or _events_ui_open():
 		return false
 	var cam := get_viewport().get_camera_3d()
-	var player: Node3D = get_tree().get_first_node_in_group("player")
+	var player := _local_player()
 	if cam == null or player == null:
 		return false
 	var ship := get_tree().get_first_node_in_group("ship")
@@ -57,8 +58,14 @@ func _events_ui_open() -> bool:
 	return ev != null and ev.ui_open
 
 
+func _local_player() -> Node3D:
+	var net := get_node_or_null("/root/Net")
+	var p: Node3D = net.local_player() if net else null
+	return p if p else get_tree().get_first_node_in_group("player")
+
+
 func distance() -> float:
-	var player: Node3D = get_tree().get_first_node_in_group("player")
+	var player := _local_player()
 	if _point == null or player == null:
 		return -1.0
 	return player.global_position.distance_to(_point)
@@ -69,8 +76,7 @@ func screen_state() -> Dictionary:
 	var cam := get_viewport().get_camera_3d()
 	if _point == null or cam == null:
 		return {}
-	var bob := sin(Time.get_ticks_msec() / 260.0) * 0.18
-	var world: Vector3 = _point + Vector3.UP * (LIFT + bob)
+	var world: Vector3 = _point + Vector3.UP * LIFT
 	var rect := get_viewport_rect()
 	var behind := cam.is_position_behind(world)
 	var pos := cam.unproject_position(world)
@@ -102,32 +108,22 @@ func _draw() -> void:
 	if st.is_empty():
 		return
 	var a := _alpha
-	var gold := Color(1.0, 0.8, 0.32, a)
-	var dark := Color(0.12, 0.07, 0.03, 0.85 * a)
 	var pos: Vector2 = st.pos
-	var dist := "%d m" % int(round(distance()))
-	var font := HudStyle.heading_font()
+	var brass := Color(1.0, 0.82, 0.4, a)
+	var dark := Color(0.12, 0.07, 0.03, 0.7 * a)
 	if st.on_screen:
-		# A pin: rounded head with a point at the bottom.
-		var head := pos + Vector2(0, -18)
-		draw_colored_polygon(PackedVector2Array([head + Vector2(-11, 6), head + Vector2(11, 6), pos + Vector2(0, 4)]), dark)
-		draw_circle(head, 15, dark)
-		draw_colored_polygon(PackedVector2Array([head + Vector2(-8.5, 5), head + Vector2(8.5, 5), pos]), gold)
-		draw_circle(head, 12.5, gold)
-		draw_circle(head, 5, Color(1, 0.97, 0.88, a))
-		_text(font, pos + Vector2(0, 26), dist, 17, a)
+		# Close by you can see the thing itself: the diamond fades back.
+		a *= clampf((distance() - 5.0) / 15.0, 0.3, 1.0)
+		brass.a = a
+		dark.a = 0.7 * a
+		var d := 7.0
+		draw_colored_polygon(PackedVector2Array([pos + Vector2(0, -d - 2), pos + Vector2(d + 2, 0), pos + Vector2(0, d + 2), pos + Vector2(-d - 2, 0)]), dark)
+		draw_colored_polygon(PackedVector2Array([pos + Vector2(0, -d), pos + Vector2(d, 0), pos + Vector2(0, d), pos + Vector2(-d, 0)]), brass)
+		draw_line(pos + Vector2(0, d + 4), pos + Vector2(0, d + 16), Color(1.0, 0.9, 0.7, 0.55 * a), 1.5, true)
 	else:
 		var dir: Vector2 = st.dir
-		var tip := pos + dir * 20
-		var side := dir.orthogonal() * 15
-		var back := pos - dir * 8
-		draw_colored_polygon(PackedVector2Array([tip + dir * 4, back + side * 1.25 - dir * 3, back - side * 1.25 - dir * 3]), dark)
-		draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), gold)
-		_text(font, pos - dir * 30 + Vector2(0, 6), dist, 17, a)
-
-
-func _text(font: Font, centre: Vector2, text: String, size: int, a: float) -> void:
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var at := centre - Vector2(w * 0.5, 0)
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0.1, 0.06, 0.03, 0.9 * a))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 0.96, 0.86, a))
+		var tip := pos + dir * 12
+		var side := dir.orthogonal() * 9
+		var back := pos - dir * 2
+		draw_colored_polygon(PackedVector2Array([tip + dir * 3, back + side * 1.3 - dir * 2, back - side * 1.3 - dir * 2]), dark)
+		draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), brass)

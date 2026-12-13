@@ -1,0 +1,336 @@
+extends Control
+## The HUD's one message channel (UI overhaul, see "Pelicarn UI overhaul.md").
+##
+## - Toasts: one paper slip at the bottom centre at a time. Equal messages
+##   merge ("x2"), at most MAX_WAITING wait, and stale ones are dropped.
+## - Stamps: new species and field notes stamp into the notebook corner at
+##   the bottom right instead of a sentence.
+## - Subtitles: crew chatter (and nothing else) at the bottom centre.
+## Never takes input. Everything hides while a screen or dialogue is open.
+
+const TOAST_SECONDS := 3.4
+const MAX_WAITING := 2
+const STALE_MSEC := 9000
+const STAMP_SECONDS := 3.2
+const SUB_SECONDS := 4.2
+
+var _toast: PanelContainer
+var _toast_label: Label
+var _toast_text := ""
+var _toast_count := 1
+var _toast_left := 0.0
+var _toast_queue: Array = []  # [text, msec]
+
+var _stamp: PanelContainer
+var _stamp_icon: HudIcon
+var _stamp_title: Label
+var _stamp_name: Label
+var _stamp_queue: Array = []  # {kind, title, name}
+var _stamp_left := 0.0
+var _stamp_species := ""
+
+var _sub: Control
+var _sub_name: Label
+var _sub_text: Label
+var _sub_queue: Array = []  # [speaker, line, msec]
+var _sub_left := 0.0
+
+## The notebook corner icon (bottom right), shows briefly with a stamp.
+var _corner: Control
+var _corner_count: Label
+
+var _tweens := {}
+## Bottom margin kept free for the prompt and dialogue (set by the HUD).
+var bottom_gap := 0.0
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_toast()
+	_build_stamp()
+	_build_sub()
+
+
+# --- Building ------------------------------------------------------------------
+
+func _build_toast() -> void:
+	_toast = HudStyle.chip(7, 9)
+	_toast.visible = false
+	add_child(_toast)
+	_toast_label = HudStyle.ink_label("", 18)
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_child(_toast_label)
+
+
+func _build_stamp() -> void:
+	_corner = Control.new()
+	_corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_corner.visible = false
+	add_child(_corner)
+	var book := HudIcon.make("notebook", 44)
+	book.position = Vector2(0, 0)
+	_corner.add_child(book)
+	_corner_count = HudStyle.bare_label("", 16, true)
+	_corner_count.position = Vector2(-4, 44)
+	_corner_count.custom_minimum_size = Vector2(52, 0)
+	_corner_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_corner.add_child(_corner_count)
+
+	_stamp = HudStyle.chip(8, 10)
+	_stamp.visible = false
+	add_child(_stamp)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_stamp.add_child(row)
+	_stamp_icon = HudIcon.make("seal", 40)
+	_stamp_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stamp_icon.pivot_offset = Vector2(20, 20)
+	row.add_child(_stamp_icon)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -2)
+	row.add_child(col)
+	_stamp_title = HudStyle.ink_label("", 14, true, HudStyle.BRASS_INK)
+	col.add_child(_stamp_title)
+	_stamp_name = HudStyle.ink_label("", 22, true)
+	col.add_child(_stamp_name)
+
+
+func _build_sub() -> void:
+	_sub = VBoxContainer.new()
+	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sub.add_theme_constant_override("separation", 0)
+	_sub.visible = false
+	add_child(_sub)
+	_sub_name = HudStyle.bare_label("", 16, true, HudStyle.GOLD)
+	_sub_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub.add_child(_sub_name)
+	_sub_text = HudStyle.bare_label("", 21, false)
+	_sub_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sub_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub_text.custom_minimum_size = Vector2(760, 0)
+	_sub.add_child(_sub_text)
+
+
+# --- Input from the game -------------------------------------------------------------
+
+## Any Events.notify text. Field notes and new species become stamps.
+func push(text: String) -> void:
+	text = text.strip_edges()
+	if text == "":
+		return
+	var m := _species_match(text)
+	if not m.is_empty():
+		_queue_stamp(m)
+		return
+	# Equal to the one showing: count it instead of showing it again.
+	if _toast.visible and text == _toast_text:
+		_toast_count += 1
+		_toast_label.text = "%s  x%d" % [_toast_text, _toast_count]
+		_toast_left = maxf(_toast_left, 2.0)
+		return
+	for q in _toast_queue:
+		if q[0] == text:
+			return
+	_toast_queue.append([text, Time.get_ticks_msec()])
+	while _toast_queue.size() > MAX_WAITING:
+		_toast_queue.pop_front()
+
+
+## Crew chatter: speaker name and one line, as a subtitle.
+func say(speaker: String, line: String) -> void:
+	_sub_queue.append([speaker, line, Time.get_ticks_msec()])
+	while _sub_queue.size() > 3:
+		_sub_queue.pop_front()
+
+
+## "New species discovered: Common eider! (1 of 56 ...)" -> stamp data.
+func _species_match(text: String) -> Dictionary:
+	var re := RegEx.create_from_string("^New species discovered: (.+?)! \\((\\d+) of (\\d+)")
+	var r := re.search(text)
+	if r:
+		return {"kind": "species", "title": "NEW SPECIES  ·  %s of %s" % [r.get_string(2), r.get_string(3)], "name": r.get_string(1)}
+	re = RegEx.create_from_string("^Field note, (.+?) \\((.+?)\\):")
+	r = re.search(text)
+	if r:
+		return {"kind": "note", "title": "FIELD NOTE", "name": r.get_string(1).capitalize(), "what": r.get_string(2)}
+	if text.begins_with("New archive entry"):
+		return {"kind": "note", "title": "NOTEBOOK", "name": text.trim_prefix("New archive entry:").strip_edges().trim_suffix("."), "what": ""}
+	return {}
+
+
+func _queue_stamp(m: Dictionary) -> void:
+	# Field notes about the same animal merge into one stamp ("shelter, bathing").
+	if m.kind == "note" and m.what != "":
+		if _stamp.visible and _stamp_species == m.name and _stamp_title.text.begins_with("FIELD NOTE"):
+			_stamp_title.text += ", " + str(m.what).to_upper()
+			_stamp_left = maxf(_stamp_left, 2.2)
+			_pulse(_stamp_icon)
+			return
+		for q in _stamp_queue:
+			if q.kind == "note" and q.name == m.name:
+				q.title += ", " + str(m.what).to_upper()
+				return
+		m.title = "FIELD NOTE  ·  " + str(m.what).to_upper()
+	_stamp_queue.append(m)
+	while _stamp_queue.size() > 4:
+		_stamp_queue.pop_front()
+
+
+# --- Every frame ---------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var vp := get_viewport_rect().size
+	var busy := _ui_open()
+	var hide_all := not is_visible_in_tree()
+
+	# Subtitles (bottom centre).
+	if not busy:
+		_sub_left -= delta
+		if _sub_left <= 0.0:
+			if _sub_queue.is_empty():
+				_fade(_sub, false)
+			else:
+				var next: Array = _sub_queue.pop_front()
+				while not _sub_queue.is_empty() and Time.get_ticks_msec() - int(next[2]) > 20000:
+					next = _sub_queue.pop_front()
+				_sub_name.text = str(next[0]).to_upper()
+				_sub_text.text = next[1]
+				_sub_left = SUB_SECONDS + str(next[1]).length() * 0.035
+				_sub.reset_size()
+				_fade(_sub, true)
+	else:
+		_sub.visible = false
+	_sub.size.x = 760
+	_sub.position = Vector2((vp.x - 760) * 0.5, vp.y - _sub.size.y - 54 - bottom_gap)
+
+	# Toast (bottom centre, above the subtitle).
+	if not busy and not hide_all:
+		if _toast.visible:
+			_toast_left -= delta
+			if _toast_left <= 0.0 and not _toast.has_meta("fading"):
+				_fade(_toast, false)
+		elif not _toast_queue.is_empty():
+			var next: Array = _toast_queue.pop_front()
+			while Time.get_ticks_msec() - int(next[1]) > STALE_MSEC and not _toast_queue.is_empty():
+				next = _toast_queue.pop_front()
+			if Time.get_ticks_msec() - int(next[1]) <= STALE_MSEC:
+				_show_toast(next[0])
+	var tw_font := HudStyle.body_font().get_string_size(_toast_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 6
+	_toast_label.custom_minimum_size.x = minf(tw_font, 600.0)
+	_toast.reset_size()
+	var sub_top := _sub.position.y if _sub.visible else vp.y - 54 - bottom_gap
+	_toast.position = Vector2((vp.x - _toast.size.x) * 0.5, sub_top - _toast.size.y - 14)
+
+	# Stamps (bottom right, beside the notebook corner).
+	_corner.position = Vector2(vp.x - 74, vp.y - 108)
+	if not busy:
+		if _stamp.visible and not _stamp.has_meta("fading"):
+			_stamp_left -= delta
+			if _stamp_left <= 0.0:
+				_fade(_stamp, false, Vector2(30, 0))
+				_fade(_corner, false)
+		elif not _stamp.visible and not _stamp_queue.is_empty():
+			_show_stamp(_stamp_queue.pop_front())
+	else:
+		_stamp.visible = false
+		_corner.visible = false
+	if not _stamp.has_meta("moving"):
+		_stamp.position = Vector2(vp.x - _stamp.size.x - 92, vp.y - _stamp.size.y - 62)
+
+
+func _show_toast(text: String) -> void:
+	_toast_text = text
+	_toast_count = 1
+	_toast_label.text = text
+	_toast_left = clampf(TOAST_SECONDS + text.length() * 0.025, TOAST_SECONDS, 6.0)
+	_toast.reset_size()
+	_fade(_toast, true, Vector2(0, 10))
+
+
+func _show_stamp(m: Dictionary) -> void:
+	_stamp_title.text = m.title
+	_stamp_name.text = m.name
+	_stamp_species = m.name
+	_stamp_icon.set_kind("seal" if m.kind == "species" else "quill")
+	_stamp_left = STAMP_SECONDS + (0.8 if m.kind == "species" else 0.0)
+	_stamp.reset_size()
+	var vp := get_viewport_rect().size
+	var progress := get_node_or_null("/root/Progress")
+	_corner_count.text = "%d/%d" % [progress.discovered_count(), SpeciesDB.all_ids().size()] if progress else ""
+	_fade(_corner, true)
+	# Slap down: from slightly big and to the left, with a little rotation.
+	_stamp.set_meta("moving", true)
+	_stamp.visible = true
+	_stamp.modulate.a = 0.0
+	_stamp.pivot_offset = _stamp.size * 0.5
+	_stamp.scale = Vector2.ONE * 1.25
+	_stamp.rotation = -0.06
+	_stamp.position = Vector2(vp.x - _stamp.size.x - 92, vp.y - _stamp.size.y - 62)
+	var t := _new_tween(_stamp).set_parallel()
+	t.tween_property(_stamp, "modulate:a", 1.0, 0.12)
+	t.tween_property(_stamp, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(_stamp, "rotation", 0.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.chain().tween_callback(func() -> void: _stamp.remove_meta("moving"))
+	_pulse(_stamp_icon, 0.12)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and m.kind == "species" and audio.has_method("play_stinger"):
+		audio.play_stinger("discovery")
+	else:
+		_play("tick")
+
+
+func _pulse(c: Control, delay := 0.0) -> void:
+	var t := c.create_tween()
+	t.tween_interval(delay)
+	t.tween_property(c, "scale", Vector2.ONE * 1.3, 0.1).set_trans(Tween.TRANS_QUAD)
+	t.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Fades a piece in or out (with a small slide).
+func _fade(c: Control, show: bool, _by := Vector2(0, 8)) -> void:
+	if show:
+		c.remove_meta("fading")
+		if c.visible and c.modulate.a > 0.99:
+			return
+		c.visible = true
+		var t := _new_tween(c)
+		c.modulate.a = 0.0
+		t.tween_property(c, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+	else:
+		if not c.visible or c.has_meta("fading"):
+			return
+		c.set_meta("fading", true)
+		var t := _new_tween(c)
+		t.tween_property(c, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		t.tween_callback(func() -> void:
+			c.visible = false
+			c.remove_meta("fading"))
+
+
+func _new_tween(c: Control) -> Tween:
+	var old: Tween = _tweens.get(c)
+	if old and old.is_valid():
+		old.kill()
+	var t := c.create_tween()
+	_tweens[c] = t
+	return t
+
+
+func _ui_open() -> bool:
+	var ev := get_node_or_null("/root/Events")
+	return ev != null and ev.ui_open
+
+
+func _play(sound: String) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_ui"):
+		audio.play_ui(sound)
+
+
+## For tests: what the feed shows right now.
+func state() -> Dictionary:
+	return {"toast": _toast_label.text if _toast.visible else "", "waiting": _toast_queue.size(),
+		"stamp": _stamp_name.text if _stamp.visible else "", "stamps_waiting": _stamp_queue.size(),
+		"say": _sub_text.text if _sub.visible else ""}

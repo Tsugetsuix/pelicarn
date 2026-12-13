@@ -78,6 +78,31 @@ func _draw() -> void:
 			draw_circle(c + Vector2(0, -r * 0.15), r * 0.6, outline)
 			draw_circle(c + Vector2(0, -r * 0.15), r * 0.53, col)
 			draw_rect(Rect2(c + Vector2(-r * 0.25, r * 0.4), Vector2(r * 0.5, r * 0.4)), Color(0.7, 0.6, 0.5))
+		"notebook":
+			# A closed field notebook with a band and a ribbon.
+			var book := Rect2(c - Vector2(r * 0.68, r * 0.86), Vector2(r * 1.36, r * 1.72))
+			draw_rect(book.grow(1.5), outline)
+			draw_rect(book, Color(0.42, 0.26, 0.16) * tint)
+			draw_rect(Rect2(book.position + Vector2(book.size.x * 0.12, 0), Vector2(book.size.x * 0.88, book.size.y * 0.08)), Color(0.95, 0.9, 0.78) * tint)
+			draw_line(Vector2(book.end.x - r * 0.3, book.position.y), Vector2(book.end.x - r * 0.3, book.end.y), Color(0.85, 0.62, 0.25) * tint, maxf(2.0, s * 0.08))
+			draw_colored_polygon(PackedVector2Array([Vector2(c.x - r * 0.2, book.end.y - 1), Vector2(c.x, book.end.y - 1),
+				Vector2(c.x - r * 0.1, book.end.y + r * 0.22)]), Color(0.78, 0.3, 0.24) * tint)
+		"seal":
+			# A brass stamp ring with a star (new species).
+			draw_circle(c, r * 0.95, outline)
+			draw_circle(c, r * 0.88, Color(0.8, 0.58, 0.22) * tint)
+			draw_arc(c, r * 0.68, 0, TAU, 32, Color(0.98, 0.9, 0.7) * tint, maxf(1.5, s * 0.06), true)
+			var pts := PackedVector2Array()
+			for i in 10:
+				var a := -PI / 2 + TAU * i / 10.0
+				pts.append(c + Vector2.from_angle(a) * (r * 0.48 if i % 2 == 0 else r * 0.2))
+			draw_colored_polygon(pts, Color(0.98, 0.9, 0.7) * tint)
+		"quill":
+			var col := Color(0.25, 0.55, 0.48) * tint
+			var pts := PackedVector2Array([c + Vector2(-r * 0.75, r * 0.85), c + Vector2(-r * 0.1, -r * 0.1),
+				c + Vector2(r * 0.75, -r * 0.9), c + Vector2(r * 0.25, r * 0.15)])
+			draw_colored_polygon(pts, col)
+			draw_line(c + Vector2(-r * 0.85, r * 0.95), c + Vector2(r * 0.5, -r * 0.55), outline, 1.5, true)
 		"next":
 			var col := HudStyle.GOLD * tint
 			var pts := PackedVector2Array([c + Vector2(-r * 0.6, -r * 0.35), c + Vector2(r * 0.6, -r * 0.35), c + Vector2(0, r * 0.45)])
