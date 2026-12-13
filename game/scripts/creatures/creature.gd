@@ -175,6 +175,9 @@ func interact(player: Node3D) -> void:
 	super.interact(player)
 	if pinch and carrier == player:
 		Events.notify("You scoop up the %s. It pinches your thumb. Ow! Fair enough." % species_short_name())
+		var audio := get_node_or_null("/root/Audio")
+		if audio:
+			audio.play_sfx("pinch_ow", global_position)
 
 
 ## True while it runs around free (wild, on the ground, not aboard).

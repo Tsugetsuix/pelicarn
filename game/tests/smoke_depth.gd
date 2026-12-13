@@ -54,8 +54,15 @@ func run():
 	var gull = scene.get_node("WildIslands/gullrock")
 	var eider = gull.spawn("eider")
 	await frames(2)
+	# Loose creatures wander; calm this one so the test looks at tools, not catching.
+	if eider.get("brain"):
+		eider.brain.settle()
+	# Healthy wild animals nearby could take the focus; this test is about tools.
+	for a in get_nodes_in_group("wildlife"):
+		a.queue_free()
+	await frames(2)
 	await goto(eider.global_position + Vector3(0, 0.3, 1.4), 0.0)
-	print("   prompt: ", player._prompt)
+	print("   prompt: ", player._prompt, " focus: ", player.get("_focused"))
 	check(player._prompt.contains("carry crate"), "prompt names the missing tool")
 	await press("interact")
 	check(player.carried == null, "can't pick it up without the crate")
