@@ -16,6 +16,7 @@ extends StaticBody3D
 
 const CareItemScript := preload("res://scripts/care/care_item.gd")
 const Enclosure := preload("res://scripts/ship/enclosure.gd")
+const CareArtScript := preload("res://scripts/art/care_art.gd")
 
 @export var kind: String = "pump"
 ## For a pantry: the pen whose patient the hints talk about (optional).
@@ -240,6 +241,18 @@ func _build() -> void:
 	shape.shape = box
 	shape.position = Vector3(0, box.size.y * 0.5, 0)
 	add_child(shape)
+	# Art: the model from assets/care/<kind>.glb replaces the placeholder meshes.
+	var art := CareArtScript.model(kind)
+	if art:
+		for c in get_children():
+			if c is MeshInstance3D:
+				c.free()
+		art.name = "Visual"
+		# Pump and rack are placed with their -Z side to the rail: turn the
+		# model so the spout and brooms face the deck.
+		if kind in ["pump", "broom_rack"]:
+			art.rotation.y = PI
+		add_child(art)
 	var label := Label3D.new()
 	label.text = NAMES.get(kind, "")
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

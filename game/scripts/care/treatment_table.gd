@@ -315,8 +315,23 @@ func _build() -> void:
 			for z in [-0.72, 0.72]:
 				_mesh(_box(Vector3(0.07, 0.8, 0.07)), Vector3(x, 0.4, z), wood)
 		top = Vector3(0, 0.9, 0)
-	var pad := _mesh(_box(Vector3(0.8, 0.05, 1.1)), Vector3(0, top.y - 0.04, 0), cushion)
-	pad.name = "Towel"
+	# Art: assets/care/treatment_table.glb / towel.glb replace the placeholders.
+	var art_kit = load("res://scripts/art/care_art.gd")
+	var table_art: Node3D = art_kit.model("treatment_table") if fallback else null
+	if table_art:
+		for c in get_children():
+			if c is MeshInstance3D:
+				c.free()
+		table_art.name = "Visual"
+		add_child(table_art)
+	var towel_art: Node3D = art_kit.model("towel")
+	if towel_art:
+		towel_art.name = "Towel"
+		towel_art.position = Vector3(0, top.y - 0.065, 0)
+		add_child(towel_art)
+	else:
+		var pad := _mesh(_box(Vector3(0.8, 0.05, 1.1)), Vector3(0, top.y - 0.04, 0), cushion)
+		pad.name = "Towel"
 	var label := Label3D.new()
 	label.text = "Treatment table"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

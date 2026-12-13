@@ -27,6 +27,13 @@ func _ready() -> void:
 		m.material_override = mat
 		m.position = spots[i]
 		_blobs.add_child(m)
+	# Art: assets/care/droppings.glb replaces the three blobs when it exists.
+	var art: Node3D = load("res://scripts/art/care_art.gd").model("droppings")
+	if art:
+		for c in _blobs.get_children():
+			c.free()
+		art.rotation.y = float(index) * 1.7
+		_blobs.add_child(art)
 	_blobs.visible = dirty
 
 

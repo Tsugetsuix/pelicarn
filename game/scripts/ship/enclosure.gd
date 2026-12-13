@@ -397,6 +397,17 @@ func _build_care_bits() -> void:
 		needle.material_override = dark
 		needle.position = Vector3(0, 0.08, 0)
 		_dial.add_child(needle)
+		# Art: assets/care/lamp_dial.glb (its front is -Z, so turn it to face
+		# the pen); its Needle node becomes the part that turns.
+		var dial_art: Node3D = load("res://scripts/art/care_art.gd").model("lamp_dial")
+		if dial_art and dial_art.has_node("Needle"):
+			face.visible = false
+			needle.visible = false
+			dial_art.name = "DialModel"
+			dial_art.position = Vector3(0, 0, 0.17)
+			dial_art.rotation.y = PI
+			holder.add_child(dial_art)
+			_dial = dial_art.get_node("Needle")
 	var bowl := get_node_or_null("FeedingBowl") as Node3D
 	if bowl:
 		_food_heap = MeshInstance3D.new()
@@ -409,6 +420,17 @@ func _build_care_bits() -> void:
 		_food_heap.position = Vector3(0, 0.17, 0)
 		_food_heap.visible = false
 		bowl.add_child(_food_heap)
+		# Art: the food heaps from assets/care/food_bowl.glb (bowl part hidden).
+		var food_art: Node3D = load("res://scripts/art/care_art.gd").model("food_bowl")
+		if food_art:
+			_food_heap.mesh = null
+			food_art.name = "FoodModel"
+			food_art.scale = Vector3.ONE * 1.8
+			food_art.position = Vector3(0, -0.05, 0)
+			var bowl_part := food_art.get_node_or_null("Bowl") as Node3D
+			if bowl_part:
+				bowl_part.visible = false
+			_food_heap.add_child(food_art)
 	for i in MESS_SPOTS.size():
 		var m := MessScript.new()
 		m.name = "Mess%d" % i
@@ -421,6 +443,9 @@ func _build_care_bits() -> void:
 func _update_care_bits() -> void:
 	if _food_heap:
 		(_food_heap.material_override as StandardMaterial3D).albedo_color = CareItem.FOOD_COLORS.get(str(settings.food), Color(0.8, 0.6, 0.3))
+		var food_art := _food_heap.get_node_or_null("FoodModel") as Node3D
+		if food_art:
+			load("res://scripts/art/care_art.gd").show_food(food_art, str(settings.food), CareItem.FOOD_COLORS.get(str(settings.food), Color(0.8, 0.6, 0.3)))
 	var mask := int(settings.get("mess", 0))
 	for i in MESS_SPOTS.size():
 		var m := get_node_or_null("Mess%d" % i) as Node3D

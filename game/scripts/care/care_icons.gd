@@ -9,7 +9,9 @@ extends RefCounted
 ## Icons: "food" (empty bowl), "yuck" (bowl with a cross), "nook" (little
 ## house), "cold" (snowflake: wrong light), "water" (drop), "mess" (stink
 ## lines), "heart", "sparkle", "sleep" (z).
-## Art request: replace with hand-drawn icons later (same names).
+## Hand-drawn icons: game/assets/ui/care_icons/<name>.png (drawn by
+## tools/art/care/icons.py) are used when they exist, scaled to SIZE so the
+## bubble keeps its size; the code-drawn ones below are the fallback.
 
 const SIZE := 96
 const BUBBLE := Color(1.0, 0.97, 0.9)
@@ -27,6 +29,16 @@ static var _cache: Dictionary = {}
 static func texture(icon: String) -> Texture2D:
 	if _cache.has(icon):
 		return _cache[icon]
+	var art := "res://assets/ui/care_icons/%s.png" % icon
+	if ResourceLoader.exists(art):
+		var src := (load(art) as Texture2D).get_image()
+		if src:
+			src.decompress()
+			src.resize(SIZE, SIZE, Image.INTERPOLATE_LANCZOS)
+			src.generate_mipmaps()
+			var art_tex := ImageTexture.create_from_image(src)
+			_cache[icon] = art_tex
+			return art_tex
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	var col: Color = COLORS.get(icon, EDGE)
 	for y in SIZE:

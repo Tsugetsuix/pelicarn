@@ -36,6 +36,8 @@ const NOOK_COLORS := {
 	"boiler_nook": Color(0.75, 0.55, 0.25), "cloud_canopy": Color(0.9, 0.93, 1.0),
 }
 
+const CareArtScript := preload("res://scripts/art/care_art.gd")
+
 static var _next_id: int = 1
 
 @export var kind: String = "food"
@@ -182,7 +184,28 @@ func _build() -> void:
 	shape.shape = box
 	shape.position = Vector3(0, box.size.y * 0.5, 0)
 	add_child(shape)
+	_swap_in_model()
 	_update_look()
+
+
+## Art: replace the placeholder meshes with the model from assets/care/ if
+## there is one (same size and origin, so the collision box still fits).
+func _swap_in_model() -> void:
+	var file: String = {"food": "food_bowl", "bucket": "bucket", "nook": "nook_kit_" + value, "broom": "broom"}.get(kind, "")
+	var art := CareArtScript.model(file) if file != "" else null
+	if art == null:
+		return
+	for c in _visual.get_children():
+		c.free()
+	art.name = "Model"
+	_visual.add_child(art)
+	_fill = art.get_node_or_null("Fill") as MeshInstance3D
+	if _fill:
+		var water := StandardMaterial3D.new()
+		water.roughness = 0.15
+		_fill.material_override = water
+	if kind == "food":
+		CareArtScript.show_food(art, value, FOOD_COLORS.get(value, Color(0.8, 0.6, 0.3)))
 
 
 func _update_look() -> void:
