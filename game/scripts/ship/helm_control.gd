@@ -1,0 +1,354 @@
+extends Node
+## The pilot's side of flying Pelicarn (node "HelmControl" on the ship, made
+## by pelicarn_ship.gd). Runs on every machine for that machine's own player:
+## when the host says our player is at the helm (Flight.pilot_peer), this
+## reads the controls, shows the helm HUD and a chase camera, and freezes our
+## player at the wheel (through Events.ui_open, so no player.gd changes).
+##
+## Controls (all existing actions except helm_map):
+##   move_forward / move_back   throttle telegraph one step up / down (stays set)
+##   move_left / move_right     turn the wheel
+##   jump / crouch              climb / sink
+##   helm_map (M)               the world map: let the autopilot fly
+##   interact (E)               dock when close to an anchor, else leave the helm
+##   Esc                        leave the helm
+##   mouse                      look around the ship a little
+##
+## Also: anyone who falls overboard far from land is fished back onto the deck.
+
+const FlightScript := preload("res://scripts/ship/ship_flight.gd")
+const CAM_DISTANCE := 92.0
+const CAM_PITCH := 0.32
+const SEND_INTERVAL := 0.05
+## Where the pilot stands (ship space), just behind the wheel.
+const PILOT_SPOT := Vector3(5.0, 8.35, -1.6)
+
+var piloting: bool = false
+var camera: Camera3D
+var _throttle: int = 0
+var _turn: float = 0.0
+var _lift: float = 0.0
+var _orbit := Vector2.ZERO  # x = yaw offset, y = pitch offset
+var _orbit_idle: float = 0.0
+var _send_timer: float = 0.0
+var _overboard: float = 0.0
+## Seconds left to ignore "we're the pilot" after letting go (until the host agrees).
+var _letting_go: float = 0.0
+var _hud: CanvasLayer
+var _panel: PanelContainer
+var _top: Label
+var _mid: Label
+var _dock: Label
+var _hint: RichTextLabel
+
+@onready var ship: Node3D = get_parent()
+
+
+func _flight() -> Node:
+	return ship.get_node_or_null("Flight")
+
+
+func _net() -> Node:
+	return get_node_or_null("/root/Net")
+
+
+func _local_player() -> Node3D:
+	var net := _net()
+	return net.local_player() if net else get_tree().get_first_node_in_group("player") as Node3D
+
+
+func _local_peer() -> int:
+	var net := _net()
+	return net.local_peer_id() if net else 1
+
+
+func _ready() -> void:
+	_build_hud()
+
+
+# --- Entering and leaving -------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var flight := _flight()
+	if flight == null:
+		return
+	var want: bool = flight.pilot_peer != 0 and flight.pilot_peer == _local_peer() and _local_player() != null
+	if _letting_go > 0.0:
+		_letting_go = 0.0 if not want else _letting_go - delta
+		want = false
+	if want != piloting:
+		if want:
+			_enter()
+		else:
+			_exit()
+	_check_overboard(delta)
+	if not piloting:
+		return
+	if not _hud_busy():
+		Events.ui_open = true  # our player stands still at the wheel
+	_update_camera(delta)
+	_update_hud()
+
+
+func _enter() -> void:
+	piloting = true
+	var flight := _flight()
+	_throttle = int(flight.throttle)
+	_turn = 0.0
+	_lift = 0.0
+	_orbit = Vector2.ZERO
+	var p := _local_player()
+	if p:
+		p.global_position = ship.to_global(PILOT_SPOT)
+		p.velocity = Vector3.ZERO
+		var vis := p.get_node_or_null("Visual") as Node3D
+		if vis:
+			vis.global_rotation = Vector3(0, ship.global_rotation.y, 0)
+	if camera == null:
+		camera = Camera3D.new()
+		camera.name = "HelmCamera"
+		camera.far = 4000.0
+		camera.fov = 62.0
+		add_child(camera)
+	camera.global_transform = _camera_target()
+	camera.make_current()
+	_panel.visible = true
+	Events.ui_open = true
+	Events.notify("You take the wheel. %s/%s throttle, %s/%s steer, %s climb, %s sink." % [HudStyle.key_name("move_forward"),
+		HudStyle.key_name("move_back"), HudStyle.key_name("move_left"), HudStyle.key_name("move_right"),
+		HudStyle.key_name("jump"), HudStyle.key_name("crouch")])
+
+
+func _exit() -> void:
+	piloting = false
+	_panel.visible = false
+	if camera:
+		camera.current = false
+	var p := _local_player()
+	if p and p.get("camera") is Camera3D:
+		(p.camera as Camera3D).make_current()
+	if not _hud_busy():
+		Events.ui_open = false
+
+
+## Ask to leave the helm (the host decides; we let go here at once).
+func leave() -> void:
+	_action("leave")
+	_letting_go = 2.0
+	_exit()
+
+
+func _action(what: String) -> void:
+	var flight := _flight()
+	if multiplayer.is_server():
+		flight.helm_action(_local_peer(), what)
+	else:
+		_net().request_helm(what)
+
+
+# --- Controls ------------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not piloting or _hud_busy():
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var rel: Vector2 = (event as InputEventMouseMotion).relative
+		_orbit.x = clampf(_orbit.x - rel.x * 0.004, -1.2, 1.2)
+		_orbit.y = clampf(_orbit.y + rel.y * 0.003, -0.25, 0.6)
+		_orbit_idle = 0.0
+	elif event.is_action_pressed("interact"):
+		var flight := _flight()
+		if flight.dock_candidate() != null:
+			_action("dock")
+		else:
+			leave()
+	elif event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("pause"):
+		leave()
+	elif InputMap.has_action("helm_map") and event.is_action_pressed("helm_map"):
+		Events.request_map()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _set_throttle(v: int) -> void:
+	_throttle = clampi(v, -1, 3)
+	_send(true)
+
+
+func _physics_process(delta: float) -> void:
+	if not piloting:
+		return
+	if _hud_busy():
+		_turn = 0.0
+		_lift = 0.0
+	else:
+		if Input.is_action_just_pressed("move_forward"):
+			_set_throttle(_throttle + 1)
+		elif Input.is_action_just_pressed("move_back"):
+			_set_throttle(_throttle - 1)
+		_turn = Input.get_axis("move_left", "move_right")
+		var up := 1.0 if Input.is_action_pressed("jump") else 0.0
+		var down := 1.0 if InputMap.has_action("crouch") and Input.is_action_pressed("crouch") else 0.0
+		_lift = up - down
+	_send_timer -= delta
+	_send(_send_timer <= 0.0)
+
+
+func _send(now: bool) -> void:
+	var flight := _flight()
+	if flight == null:
+		return
+	if multiplayer.is_server():
+		flight.set_input(_local_peer(), _throttle, _turn, _lift)
+	elif now:
+		_send_timer = SEND_INTERVAL
+		_net().send_helm_input(_throttle, _turn, _lift)
+
+
+## Test helper: steer as if keys were held (throttle step, wheel, lift).
+func test_controls(throttle_step: int, wheel: float, climb: float) -> void:
+	_throttle = clampi(throttle_step, -1, 3)
+	_turn = wheel
+	_lift = climb
+	_send(true)
+
+
+func _hud_busy() -> bool:
+	var hud := get_tree().current_scene.get_node_or_null("HUD") if get_tree().current_scene else null
+	if hud == null:
+		return false
+	for key in ["_map_panel", "_dialogue_panel", "_options_panel", "_workshop_panel", "_archive_panel"]:
+		var c: Variant = hud.get(key)
+		if c is Control and (c as Control).visible:
+			return true
+	var menus := get_node_or_null("/root/Menus")
+	return menus != null and menus.has_method("is_open") and menus.is_open()
+
+
+# --- Chase camera ------------------------------------------------------------------
+
+func _camera_target() -> Transform3D:
+	var yaw := ship.global_rotation.y + _orbit.x
+	var pitch := CAM_PITCH + _orbit.y
+	var look := ship.global_position + Vector3(0, 16, 0)
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	var pos := look + dir * CAM_DISTANCE
+	pos.y = maxf(pos.y, 3.0)
+	return Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos)
+
+
+func _update_camera(delta: float) -> void:
+	_orbit_idle += delta
+	if _orbit_idle > 2.5:
+		_orbit = _orbit.lerp(Vector2.ZERO, 1.0 - exp(-1.2 * delta))
+	var want := _camera_target()
+	var k := 1.0 - exp(-4.0 * delta)
+	var pos := camera.global_position.lerp(want.origin, k)
+	var look := ship.global_position + Vector3(0, 16, 0)
+	camera.global_transform = Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos)
+
+
+# --- Helm HUD ------------------------------------------------------------------------
+
+func _build_hud() -> void:
+	_hud = CanvasLayer.new()
+	_hud.name = "HelmHUD"
+	_hud.layer = 4
+	add_child(_hud)
+	_panel = HudStyle.panel(HudStyle.PANEL_BG, 16, 2, 12)
+	_panel.name = "HelmPanel"
+	_panel.anchor_left = 0.5
+	_panel.anchor_right = 0.5
+	_panel.anchor_top = 1.0
+	_panel.anchor_bottom = 1.0
+	_panel.offset_left = -430
+	_panel.offset_right = 430
+	_panel.offset_top = -24
+	_panel.offset_bottom = -24
+	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_panel.visible = false
+	_hud.add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	_panel.add_child(box)
+	_top = HudStyle.label("", 24, true, HudStyle.GOLD)
+	_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_top)
+	_mid = HudStyle.label("", 19)
+	_mid.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_mid)
+	_dock = HudStyle.label("", 21, true, HudStyle.GREEN)
+	_dock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_dock)
+	_hint = HudStyle.rich(16, 820)
+	box.add_child(_hint)
+
+
+const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+
+static func compass(deg: float) -> String:
+	return COMPASS[int(round(fposmod(deg, 360.0) / 45.0)) % 8]
+
+
+func _update_hud() -> void:
+	var flight := _flight()
+	var bars := ""
+	for i in range(1, 4):
+		bars += "■" if _throttle >= i else "□"
+	var tname: String = FlightScript.THROTTLE_NAMES.get(_throttle, "")
+	var hdg: float = flight.heading()
+	_top.text = "%s  %s     Altitude %d m     Heading %03d° %s     %d m/s" % [tname, bars if _throttle >= 0 else "◄",
+		int(ship.global_position.y), int(hdg), compass(hdg), int(absf(float(flight.speed)))]
+	var near: Node3D = flight.nearest_anchor()
+	var where := ""
+	if near:
+		var to := near.global_position - ship.global_position
+		var bearing := fposmod(rad_to_deg(atan2(to.x, -to.z)), 360.0)
+		where = "%s: %d m %s" % [near.island_name, int(Vector2(to.x, to.z).length()), compass(bearing)]
+		if not near.is_reachable():
+			where += " (locked)"
+	if flight.in_stream:
+		where += "     Riding a wind stream!"
+	if not flight.free_flight and ship.current_anchor:
+		where = "Anchored at %s. Throttle or climb to cast off." % ship.current_anchor.island_name
+	_mid.text = where
+	var cand: Node3D = flight.dock_candidate()
+	if flight.docking:
+		_dock.text = "Docking at %s..." % flight.docking.island_name
+	elif cand:
+		_dock.text = "%s: Dock at %s" % [HudStyle.key_name("interact"), cand.island_name]
+	else:
+		_dock.text = ""
+	_dock.visible = _dock.text != ""
+	var leave_key := "{interact} / Esc leave" if cand == null else "Esc leave"
+	var map_key := "  {helm_map} map (autopilot)" if InputMap.has_action("helm_map") else ""
+	_hint.text = "[center]" + HudStyle.keyify("{move_forward}{move_back} throttle  {move_left}{move_right} wheel  {jump} climb  {crouch} sink" + map_key + "  " + leave_key) + "[/center]"
+
+
+# --- Overboard ----------------------------------------------------------------------
+
+## Our own player fell into the open sea far from any island: the crew fishes
+## them out with a net (funny, never a fail state).
+func _check_overboard(delta: float) -> void:
+	var p := _local_player()
+	if p == null or not bool(p.get("is_swimming")):
+		_overboard = 0.0
+		return
+	# Far from every island (centres are 80 m in front of their anchors).
+	var far := true
+	for a in get_tree().get_nodes_in_group("anchor"):
+		var c: Vector3 = (a as Node3D).global_transform * Vector3(0, 0, -80)
+		if Vector2(c.x - p.global_position.x, c.z - p.global_position.z).length() < 220.0:
+			far = false
+			break
+	if not far:
+		_overboard = 0.0
+		return
+	_overboard += delta
+	if _overboard > 2.5:
+		_overboard = 0.0
+		p.global_position = ship.to_global(Vector3(-2, 8.6, 6))
+		p.velocity = Vector3.ZERO
+		Events.notify("Splash! The crew fishes you out with a big net and plonks you back on deck.")

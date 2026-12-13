@@ -4,7 +4,8 @@ extends StaticBody3D
 ## kind "food", "nook", "basin", "lamp": care stations; they pass the job to
 ##   the enclosure they belong to (set `enclosure`).
 ## kind "sleep": a place to sleep until morning.
-## kind "helm": opens the world map to fly somewhere.
+## kind "helm": take the wheel and fly Pelicarn by hand (scripts/ship/ship_flight.gd);
+##   the world map (autopilot) opens from there.
 
 @export var kind: String = "food"
 @export var enclosure: Node3D
@@ -116,10 +117,18 @@ func get_prompt() -> String:
 	if kind == "sleep":
 		return "E: Sleep until morning"
 	if kind == "helm":
-		return "E: Take the helm (world map)"
+		var flight := _ship_flight()
+		if flight and flight.is_piloted():
+			return "%s is at the helm" % flight.pilot_name() if flight.pilot_name() != "You" else ""
+		return "E: Take the helm"
 	if kind == "workbench":
 		return "E: Plan ship upgrades"
 	return _care_prompt() if enclosure else ""
+
+
+func _ship_flight() -> Node:
+	var ship := get_tree().get_first_node_in_group("ship")
+	return ship.get_node_or_null("Flight") if ship else null
 
 
 func can_interact(player: Node3D) -> bool:
@@ -132,7 +141,11 @@ func interact(player: Node3D) -> void:
 	# A little press so it feels like you touched it (looks only).
 	InteractFX.press(self)
 	if kind == "helm":
-		Events.request_map()
+		var flight := _ship_flight()
+		if flight:
+			flight.take_helm(player)
+		else:
+			Events.request_map()
 	elif kind == "workbench":
 		Events.request_workshop()
 	elif kind == "sleep":

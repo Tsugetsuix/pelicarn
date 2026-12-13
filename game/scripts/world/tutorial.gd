@@ -73,7 +73,7 @@ const TIPS := [
 		"when": "_tip_night"},
 	{"id": "workbench", "title": "Nell's workbench", "text": "Turn supplies into upgrades: new rooms, tools and seas. Back of the deck.",
 		"when": "_tip_workbench"},
-	{"id": "helm", "title": "The helm", "text": "Take the helm to open the world map and fly to other islands. You can go any time.",
+	{"id": "helm", "title": "The helm", "text": "{interact} at the helm: fly Pelicarn yourself ({move} throttle and wheel, {jump} / {crouch} climb and sink), or {helm_map} for the map and autopilot.",
 		"when": "_tip_helm"},
 ]
 

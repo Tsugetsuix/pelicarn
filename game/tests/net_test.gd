@@ -228,6 +228,7 @@ func run_host():
 		check(p != null and ship.is_aboard(p), "client %s is on the deck after the voyage (host view)" % r[0])
 		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
 			"client %s at the same spot on both machines (off by %.2f m)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0])
+	await host_helm_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -353,6 +354,7 @@ func run_client():
 	var saves = root.get_node("SaveGame")
 	saves.save()
 	check(not saves.has_save(), "a client never writes a save")
+	await client_helm_check()
 	# Name, look, chat and an emote.
 	var social = root.get_node("Social")
 	social.set_my_name("Crewmate%d" % index)
@@ -372,6 +374,81 @@ func run_client():
 	await seconds(1.0)
 	sync.send("done")
 	await seconds(0.5)
+
+## Flying by hand: client 1 takes the helm and flies the host's ship.
+func host_helm_check():
+	var flight = ship.get_node("Flight")
+	var before: Vector3 = ship.global_position
+	sync.send("landed_checked")
+	if not await wait_for(func(): return sync.count("flew") > 0, 40.0):
+		check(false, "client pilot never flew")
+	var pilot: int = sync.received("flew")[0][0]
+	check(flight.free_flight and ship.current_anchor == null, "a client at the helm casts the host's ship off")
+	check(ship.global_position.distance_to(before) > 10.0, "the client's controls move the host's ship (%.1f m)" % ship.global_position.distance_to(before))
+	check(flight.pilot_peer == pilot or sync.count("left_helm") > 0, "the client is the pilot on the host")
+	check(ship.get_node("Helm").get_prompt().contains("at the helm"), "others see who is at the helm: " + ship.get_node("Helm").get_prompt())
+	await wait_for(func(): return sync.count("left_helm") > 0, 20.0)
+	await wait_for(func(): return flight.pilot_peer == 0, 5.0)
+	check(flight.pilot_peer == 0, "the client let go of the helm")
+	# Salvage: a crate floats by; client 1 reels it in at the winch.
+	var sky = scene.get_node("Sky")
+	if await wait_for(func(): return sync.count("want_crate") > 0, 20.0):
+		var supplies_before: int = root.get_node("Progress").supplies
+		sky._spawn_crate(ship.to_global(Vector3(15, 12, 5)))
+		await seconds(0.5)
+		sync.send("crate_ready")
+		var got := await wait_for(func(): return root.get_node("Progress").supplies > supplies_before, 15.0)
+		check(got, "a client's winch reels salvage in on the host (+%d supplies)" % (root.get_node("Progress").supplies - supplies_before))
+	# Put her back on her anchor for the rest of the test.
+	var a: Node3D = flight.nearest_anchor(true)
+	ship.place_at(a)
+	await seconds(0.6)
+	sync.send("helm_done")
+
+
+func client_helm_check():
+	var flight = ship.get_node("Flight")
+	var helm = ship.get_node("HelmControl")
+	await wait_for(func(): return sync.count("landed_checked") > 0, 30.0)
+	if index == 1:
+		await face_and_press(ship.get_node("Helm"))
+		var on := await wait_for(func(): return helm.piloting, 5.0)
+		check(on, "E at the helm makes us the pilot (decided by the host)")
+		check(on and helm.camera.current, "our chase camera is on")
+		var start: Vector3 = ship.global_position
+		helm.test_controls(3, 0.3, 1.0)
+		var moved := await wait_for(func(): return ship.global_position.distance_to(start) > 15.0, 12.0)
+		check(moved, "our helm moves the ship (host-simulated, %.1f m)" % ship.global_position.distance_to(start))
+		check(flight.free_flight, "free flight reached us")
+		check(on_deck(player), "we stay at the wheel while flying")
+		sync.send("flew", ship.global_position)
+		helm.test_controls(0, 0.0, 0.0)
+		await seconds(0.5)
+		await press("ui_release_mouse")
+		var off := await wait_for(func(): return not helm.piloting and flight.pilot_peer == 0, 5.0)
+		check(off and player.camera.current, "leaving the helm gives our camera back")
+		sync.send("left_helm")
+		var sky = scene.get_node("Sky")
+		check(sky.crates().size() > 0, "we see the host's salvage crates (%d)" % sky.crates().size())
+		sync.send("want_crate")
+		await wait_for(func(): return sync.count("crate_ready") > 0, 20.0)
+		var prog = root.get_node("Progress")
+		var before: int = prog.supplies
+		await face_and_press(ship.get_node("Winch"))
+		var got := await wait_for(func(): return prog.supplies > before, 10.0)
+		check(got, "our winch press reels the crate in (supplies synced: %d -> %d)" % [before, prog.supplies])
+	else:
+		var stayed := true
+		var end := Time.get_ticks_msec() + 30000
+		while sync.count("left_helm") == 0 and Time.get_ticks_msec() < end:
+			await seconds(0.1)
+			if not on_deck(player):
+				stayed = false
+		check(stayed, "we stay on the deck while a crewmate flies")
+		check(not helm.piloting, "only one pilot at a time")
+	await wait_for(func(): return sync.count("helm_done") > 0, 30.0)
+	await seconds(0.5)
+
 
 ## On the ship's deck: inside the Aboard box sideways, feet near the deck.
 ## (Measured in ship space, so it doesn't matter when the ship last moved.)

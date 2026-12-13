@@ -216,9 +216,17 @@ func save() -> void:
 	}
 	var ship := get_tree().get_first_node_in_group("ship")
 	var location := ""
-	if ship and ship.current_anchor:
-		data.ship_anchor = ship.current_anchor.island_id
-		location = str(ship.current_anchor.get("island_name"))
+	# Flying free (by hand): save her at the nearest island she can reach,
+	# and anyone aboard on the same spot of her deck.
+	var anchor: Node3D = null
+	if ship:
+		anchor = ship.save_anchor() if ship.has_method("save_anchor") else ship.current_anchor
+	if anchor:
+		data.ship_anchor = anchor.island_id
+		location = str(anchor.get("island_name"))
+		if anchor != ship.current_anchor and ship.is_aboard(_host_player()):
+			var local: Vector3 = ship.global_transform.affine_inverse() * _host_player().global_position
+			data.player = _vec(anchor.global_transform * local)
 	data.meta = {
 		"play_time": play_time,
 		"saved_at": int(Time.get_unix_time_from_system()),

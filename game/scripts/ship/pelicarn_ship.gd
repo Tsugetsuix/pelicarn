@@ -31,6 +31,14 @@ const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
 const NpcScene := preload("res://scenes/npc/npc.tscn")
 const CrewScript := preload("res://scripts/npc/crew.gd")
 const CareShip := preload("res://scripts/care/care_ship.gd")
+const FlightScript := preload("res://scripts/ship/ship_flight.gd")
+const HelmControlScript := preload("res://scripts/ship/helm_control.gd")
+const WinchScript := preload("res://scripts/ship/winch.gd")
+const SkyScript := preload("res://scripts/world/sky.gd")
+
+## Flying by hand (design 2.1): the host's simulation and this machine's helm.
+var flight: Node
+var helm_control: Node
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
@@ -39,6 +47,7 @@ func _ready() -> void:
 	add_to_group("ship")
 	_build_extra_rooms()
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
+	_build_flight()
 	Progress.changed.connect(_apply_upgrades)
 	_apply_upgrades()
 	await get_tree().process_frame
@@ -82,6 +91,48 @@ func _apply_upgrades() -> void:
 	var base_z: float = _aboard_box.get_meta("base_z")
 	box.size = base_size + Vector3(0, 0, AFT_LENGTH) if aft else base_size
 	_aboard_box.position.z = base_z + AFT_LENGTH / 2.0 if aft else base_z
+
+
+# --- Flying by hand (design 2.1) --------------------------------------------------
+# Flight (host simulation), HelmControl (this machine's pilot view), the
+# salvage Winch at the starboard rail, and the Sky (barriers, wind streams,
+# salvage) under the world root. See CLAUDE.md "Flying the ship".
+
+func _build_flight() -> void:
+	if not has_node("Flight"):
+		flight = FlightScript.new()
+		flight.name = "Flight"
+		add_child(flight)
+	flight = get_node("Flight")
+	if not has_node("HelmControl"):
+		helm_control = HelmControlScript.new()
+		helm_control.name = "HelmControl"
+		add_child(helm_control)
+	helm_control = get_node("HelmControl")
+	if not has_node("Winch"):
+		var w: StaticBody3D = WinchScript.new()
+		w.name = "Winch"
+		w.position = Vector3(7.0, 8.0, 5.0)
+		w.rotation.y = -PI / 2.0
+		add_child(w)
+	var world := get_parent()
+	if world and not world.has_node("Sky"):
+		var sky: Node3D = SkyScript.new()
+		sky.name = "Sky"
+		world.add_child.call_deferred(sky)
+
+
+## True while Pelicarn is off her anchor and flown by hand (or hovering).
+func is_flying_free() -> bool:
+	return flight != null and bool(flight.free_flight)
+
+
+## Where to say the ship is when saving: her anchor, or while flying free the
+## nearest island she can reach (the save puts her there).
+func save_anchor() -> Node3D:
+	if current_anchor:
+		return current_anchor
+	return flight.nearest_anchor(true) if flight else _nearest_anchor()
 
 
 # --- Rooms added in code (milestone 5) -----------------------------------------
@@ -234,12 +285,14 @@ func _nearest_anchor() -> Node3D:
 
 ## Places the ship at an anchor straight away (used when loading a save).
 func place_at(anchor: Node3D) -> void:
+	if flight and flight.free_flight:
+		flight.on_autopilot()
 	current_anchor = anchor
 	global_transform = anchor.global_transform
 
 
 func travel_to(anchor: Node3D) -> void:
-	if traveling or anchor == null or anchor == current_anchor:
+	if traveling or anchor == null or (anchor == current_anchor and not is_flying_free()):
 		return
 	# Co-op: only the host flies the ship; a client at the helm asks the host.
 	if not multiplayer.is_server():
@@ -248,6 +301,9 @@ func travel_to(anchor: Node3D) -> void:
 	if not anchor.is_reachable():
 		Events.notify(anchor.locked_reason())
 		return
+	var was_free := is_flying_free()
+	if flight:
+		flight.on_autopilot()  # the autopilot takes the wheel
 	traveling = true
 	voyage_started.emit(anchor)
 	var riders := _start_local_riders()
@@ -257,11 +313,19 @@ func travel_to(anchor: Node3D) -> void:
 	var start := global_position
 	var target := anchor.global_position
 	var up := start + Vector3.UP * cruise_height
+	if was_free:
+		# Already in the air (flown by hand): climb only if below cruise height.
+		up = Vector3(start.x, maxf(start.y, target.y + cruise_height), start.z)
 	var over := target + Vector3.UP * cruise_height
 	var flight_time := maxf(6.0, up.distance_to(over) / cruise_speed)
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(self, "global_position", up, 5.0)
+	if was_free:
+		# Level out and turn to the anchor's heading while climbing.
+		tween.tween_property(self, "quaternion", anchor.global_basis.get_rotation_quaternion(), 5.0)
+		tween.parallel().tween_property(self, "global_position", up, 5.0)
+	else:
+		tween.tween_property(self, "global_position", up, 5.0)
 	tween.tween_property(self, "global_position", over, flight_time)
 	tween.tween_property(self, "global_position", target, 5.0)
 	await tween.finished

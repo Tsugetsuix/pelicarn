@@ -487,6 +487,9 @@ func _register_default_sections() -> void:
 		func(v: Variant) -> void: CareItemScript.net_apply(self, v as Array))
 	register_section("treatment", func() -> Variant: return TreatmentTableScript.net_list(self),
 		func(v: Variant) -> void: TreatmentTableScript.net_apply(self, v as Dictionary))
+	# Flying by hand: who is at the helm, throttle, free flight; and the sky's salvage.
+	register_section("flight", _get_flight, _set_flight)
+	register_section("salvage", _get_salvage, _set_salvage)
 
 
 ## Host: sends changed sections (or all, when force) to everyone or one peer.
@@ -549,6 +552,37 @@ func _set_ship_state(v: Variant) -> void:
 		return
 	if str(d.anchor) != "":
 		ship.current_anchor = ship.find_anchor(str(d.anchor))
+
+
+func _flight() -> Node:
+	var ship := _ship()
+	return ship.get_node_or_null("Flight") if ship else null
+
+
+func _sky() -> Node:
+	return _world.get_node_or_null("Sky") if _world and is_instance_valid(_world) else null
+
+
+func _get_salvage() -> Array:
+	var sky := _sky()
+	return sky.net_list() if sky else []
+
+
+func _set_salvage(v: Variant) -> void:
+	var sky := _sky()
+	if sky:
+		sky.net_apply(v as Array)
+
+
+func _get_flight() -> Dictionary:
+	var f := _flight()
+	return f.net_state() if f else {}
+
+
+func _set_flight(v: Variant) -> void:
+	var f := _flight()
+	if f:
+		f.net_apply(v as Dictionary)
 
 
 # --- Creatures (and anything else carried) -----------------------------------------------
@@ -803,6 +837,33 @@ func _request_travel(island_id: String) -> void:
 	if not is_host() or ship == null or player == null or not ship.is_aboard(player):
 		return
 	ship.travel_to(ship.find_anchor(island_id))
+
+
+## Client pilot: our helm controls (throttle step, wheel, climb), ~20 a second.
+func send_helm_input(throttle: int, turn: float, lift: float) -> void:
+	_helm_input.rpc_id(1, throttle, turn, lift)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _helm_input(throttle: int, turn: float, lift: float) -> void:
+	var f := _flight() if is_host() else null
+	if f:
+		f.set_input(multiplayer.get_remote_sender_id(), throttle, turn, lift)
+
+
+## Client pilot: "leave" the helm or "dock" at the nearest anchor.
+func request_helm(action: String) -> void:
+	_request_helm.rpc_id(1, action)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_helm(action: String) -> void:
+	var f := _flight() if is_host() else null
+	if f == null or not action in ["leave", "dock"]:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	run_for_peer(sender, func() -> void: f.helm_action(sender, action))
+	push_now()
 
 
 ## Client: ask the host to build an upgrade.
