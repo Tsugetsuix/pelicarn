@@ -173,6 +173,10 @@ func run_host():
 			check(get_nodes_in_group("care_item").is_empty(), "the food was used up on the host")
 		else:
 			check(false, "client never put food in the bowl")
+		if await wait_for(func(): return sync.count("treated") > 0, 40.0):
+			check(puffin().treatments == 1 and absf(puffin().treat_bonus - 0.2) < 0.01, "client's treatment result applied on the host")
+		else:
+			check(false, "client never treated the puffin")
 	# Sleeping: one player in a hammock while others are aboard skips nothing.
 	var hammock = null
 	for st in get_nodes_in_group("interactable"):
@@ -450,6 +454,29 @@ func carry_food():
 	var in_bowl := await wait_for(func(): return pen.settings.food == "berries" and player.carried == null, 5.0)
 	check(in_bowl, "our food went into the bowl: the host changed the pen's food")
 	sync.send("food", str(scene.get_path_to(pen)))
+	await treat_puffin()
+
+
+## The treatment table: our mini-game opens here, our result goes to the host.
+func treat_puffin():
+	var c = puffin()
+	var table = ship.get_node("TreatTableHead")
+	await face_and_press(c)
+	var got := await wait_for(func(): return player.carried == c, 5.0)
+	check(got, "picked the puffin up again")
+	await face_and_press(table)
+	var opened := await wait_for(func(): return table.open_ui() != null, 5.0)
+	check(opened and table.user_peer == net.local_peer_id(), "treatment mini-game opened here, for us")
+	if opened:
+		table.open_ui().simulate(0.8)
+	var done := await wait_for(func(): return c.treatments == 1 and not c.in_treatment, 5.0)
+	check(done and absf(c.treat_bonus - 0.2) < 0.01, "our result reached the host (bonus %.2f)" % c.treat_bonus)
+	await wait_for(func(): return player.carried == c, 5.0)
+	place(player, deck(Vector3(-2.0, 8.3, 0.0)), ship.global_rotation.y + PI / 2)
+	await seconds(0.5)
+	await press("interact")
+	await wait_for(func(): return player.carried == null, 5.0)
+	sync.send("treated")
 
 
 func face_and_press(target: Node3D):
