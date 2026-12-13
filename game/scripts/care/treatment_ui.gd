@@ -43,6 +43,9 @@ var _flash_t: float = 0.0
 var _mouse_before: int = Input.MOUSE_MODE_CAPTURED
 ## The clock starts with your first move, not while you read the rules.
 var _started: bool = false
+var _wait_t: float = 0.0
+## Seconds of reading time before the clock starts anyway (20 + 15 s game < 60 s table timeout).
+const AUTO_START := 20.0
 # bandage
 var _step: int = 0
 var _last_wrap_t: float = -1.0
@@ -125,6 +128,12 @@ func _process(delta: float) -> void:
 	if _done:
 		return
 	_flash_t = maxf(0.0, _flash_t - delta)
+	if not _started:
+		# Waits for your first move, but not for ever: the table gives up on a
+		# session after TreatmentTable.TIMEOUT, so the clock starts by itself.
+		_wait_t += delta
+		if _wait_t > AUTO_START:
+			_started = true
 	if not _started:
 		if game == "thorns" and (_hold_override == 1 or (_hold_override < 0 and Input.is_action_pressed("interact"))):
 			_started = true

@@ -1058,10 +1058,20 @@ func _body_query(feet: Vector3, grow: float) -> PhysicsShapeQueryParameters3D:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = Transform3D(global_basis * cs.transform.basis, feet + global_basis * cs.transform.origin)
-	query.exclude = [get_rid()]
+	query.exclude = _not_me_or_crew()
 	query.collide_with_areas = false
 	query.collision_mask = collision_mask
 	return query
+
+
+## This body and every other player: un-stick checks ignore crewmates (a
+## friend's copy lags a little and may brush into us; that isn't being stuck).
+func _not_me_or_crew() -> Array[RID]:
+	var out: Array[RID] = [get_rid()]
+	for p in get_tree().get_nodes_in_group("player"):
+		if p != self and p is CollisionObject3D:
+			out.append((p as CollisionObject3D).get_rid())
+	return out
 
 
 ## True when point p is inside a hollow collider. CSG boxes (the beak ramp)
@@ -1069,12 +1079,12 @@ func _body_query(feet: Vector3, grow: float) -> PhysicsShapeQueryParameters3D:
 ## inside one is not seen by shape queries, yet can't move (playtest round 2,
 ## B1 c). Tell-tale: a surface just above p is seen from above but not from p.
 func _inside_skin(space: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
-	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.55, p, collision_mask, [get_rid()])
+	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.55, p, collision_mask, _not_me_or_crew())
 	down.hit_back_faces = false
 	var from_above := space.intersect_ray(down)
 	if from_above.is_empty():
 		return false
-	var up := PhysicsRayQueryParameters3D.create(p, p + Vector3.UP * 0.55, collision_mask, [get_rid()])
+	var up := PhysicsRayQueryParameters3D.create(p, p + Vector3.UP * 0.55, collision_mask, _not_me_or_crew())
 	up.hit_back_faces = false
 	var from_below := space.intersect_ray(up)
 	return from_below.is_empty() or (from_below.position as Vector3).y > (from_above.position as Vector3).y + 0.01
