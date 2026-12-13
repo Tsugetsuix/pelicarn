@@ -207,6 +207,21 @@ func run():
 	check(player.global_position.y < beach_y + 0.5, "doesn't walk up a 0.6 m ledge")
 	low.queue_free(); tall.queue_free()
 
+	print("11. crouching shows: the body gets shorter, feet stay on the ground")
+	await place(Vector3(-20, 1.7, 0))
+	var vis: Node3D = player.get_node("Visual")
+	var stand_h: float = vis.scale.y
+	Input.action_press("crouch")
+	await physics(30)
+	print("   visual scale %.2f -> %.2f, visual y %.3f" % [stand_h, vis.scale.y, vis.position.y])
+	check(player.crouching and vis.scale.y < 0.85, "holding crouch squashes the body visibly")
+	check(absf(vis.position.y) < 0.01, "feet stay on the ground while crouching")
+	var cp: Node3D = player.get_node("Visual/CarryPoint")
+	check(absf(cp.global_basis.get_scale().y - 1.0) < 0.02, "carried things keep their shape")
+	Input.action_release("crouch")
+	await physics(30)
+	check(absf(vis.scale.y - 1.0) < 0.02, "standing up again")
+
 	print("FAILURES ", failures)
 	quit()
 

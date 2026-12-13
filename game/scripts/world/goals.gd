@@ -87,7 +87,9 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 					return [2, "Put the %s in a free enclosure (treat it at the table first to heal faster)." % name, _nearest(free, c.global_position)]
 				return [2, "Put the %s down inside a free enclosure on deck." % name, _nearest(free, c.global_position)]
 			return [2, "Pick up the %s and put it in a free enclosure on deck." % name, c]
-		if on_this_island and c.has_method("missing_tool") and c.missing_tool() != "":
+		# Too big to carry yet: say so first, wherever it is (never send the
+		# crew flying to an animal they can't bring home).
+		if (on_this_island or c.has_meta("spotted")) and c.has_method("missing_tool") and c.missing_tool() != "":
 			var tool: Dictionary = UpgradesDB.upgrade(c.missing_tool())
 			return [5, "The %s is too big for a basket. Build the %s at Nell's workbench (%d supplies)." % [name, tool.name.to_lower(), tool.supplies],
 				_ship_node(ship, "Workbench")]
@@ -128,6 +130,11 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 		return [4, "The %s is due a check-up: carry it to the treatment table, then back." % name, _treat_table(c.get_tree())]
 	if not archive.unknown_needs(id).is_empty():
 		return [5, "Not sure what %ss need? Watch wild ones on %s, or look for signs." % [name, island_name], null]
+	# Daytime: it heals overnight, so the day is yours to explore.
+	var clock := c.get_tree().root.get_node_or_null("GameClock")
+	var hour: float = float(clock.get("time_of_day")) if clock else 20.0
+	if hour >= 6.0 and hour < 18.0:
+		return [8, "The %s is resting (%d%%). The day is yours: explore, and sleep in the hammock tonight." % [name, int(c.recovery)], null]
 	return [7, "The %s is resting (%d%%). Sleep in the hammock to pass the night." % [name, int(c.recovery)],
 		_ship_node(ship, "Hammock")]
 
@@ -225,8 +232,19 @@ static func _nearest_clue(c: Node) -> Node3D:
 		if n.has_method("is_found") and n.has_method("is_active") and n.get("species_id") == c.species_id \
 				and n.is_inside_tree() and n.is_active() and not n.is_found():
 			spots.append(n)
-	var player: Node3D = c.get_tree().get_first_node_in_group("player")
+	var player := _me(c.get_tree())
 	return _nearest(spots, player.global_position if player else c.found_position)
+
+
+## The player on this machine (co-op: not the host's player on a client).
+## Autoload names can't be used here (tests compile this file), so Net is looked up.
+static func _me(tree: SceneTree) -> Node3D:
+	var net := tree.root.get_node_or_null("Net")
+	if net and net.has_method("local_player"):
+		var p: Node3D = net.local_player()
+		if p:
+			return p
+	return tree.get_first_node_in_group("player") as Node3D
 
 
 static func _open_job_point(tree: SceneTree) -> Node3D:
@@ -234,7 +252,7 @@ static func _open_job_point(tree: SceneTree) -> Node3D:
 	for n in tree.get_nodes_in_group("interactable"):
 		if n.get("crew_id") == "nell" and n.has_method("_is_open") and n._is_open():
 			points.append(n)
-	var player: Node3D = tree.get_first_node_in_group("player")
+	var player := _me(tree)
 	return _nearest(points, player.global_position) if player else null
 
 

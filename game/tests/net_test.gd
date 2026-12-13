@@ -246,6 +246,10 @@ func run_host():
 		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
 			"client %s at the same spot on both machines (off by %.2f m)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0])
 	await host_helm_check()
+	# A released patient stays in the world as wildlife, so every crewmate sees it go home.
+	var freed = root.get_node("Wildlife").add_released("puffin", "res://scenes/props/injured_puffin.tscn", player.global_position + Vector3(2, 0, 2))
+	check(freed != null and freed.is_in_group("wildlife"), "a released puffin rejoins the wildlife")
+	sync.send("freed", player.global_position + Vector3(2, 0, 2))
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -284,6 +288,13 @@ func run_client():
 	check(ship.is_aboard(player), "spawned on the ship's deck")
 	var host_player = net.player_for_peer(1)
 	check(host_player != null and host_player.name == "Player" and not host_player.is_multiplayer_authority(), "the scene's Player is the host's copy here")
+	# Sounds (footsteps, splashes, music context) follow our own player, not the host's copy.
+	var audio = root.get_node_or_null("Audio")
+	if audio:
+		var hooked := await wait_for(func(): return audio.get("_player") == player, 3.0)
+		check(hooked, "sounds follow this machine's player")
+	var goals = load("res://scripts/world/goals.gd")
+	check(goals._me(self) == player, "objective helpers use this machine's player")
 
 	# The host's movement and clock reach us.
 	await wait_for(func(): return sync.count("host_at") > 0 and sync.count("clock") > 0, 30.0)
@@ -388,6 +399,11 @@ func run_client():
 	check(player.get_node_or_null("EmoteBubble") != null, "our emote bubble shows over our head")
 	var model = player.get_node_or_null("Visual/Model")
 	check(model == null or not model.has_method("current_emote") or model.current_emote() == "wave", "our character waves (%s)" % (model.current_emote() if model and model.has_method("current_emote") else "no model"))
+	await wait_for(func(): return sync.count("freed") > 0, 30.0)
+	if sync.count("freed") > 0:
+		var at: Vector3 = sync.received("freed")[0][1]
+		var seen := await wait_for(func(): return get_nodes_in_group("wildlife").any(func(w): return w.species_id == "puffin" and (w as Node3D).global_position.distance_to(at) < 6.0), 10.0)
+		check(seen, "we see the released puffin heading home")
 	await seconds(1.0)
 	sync.send("done")
 	await seconds(0.5)

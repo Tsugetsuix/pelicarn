@@ -387,7 +387,10 @@ func _on_peer_connected(peer_id: int) -> void:
 	var spot := DECK_SPAWN + Vector3(slot - 1, 0, 0)
 	var global_spot: Vector3 = ship.to_global(spot) if ship else Vector3(0, 10, 0)
 	_spawner.spawn({"id": peer_id, "pos": (_world as Node3D).to_local(global_spot)})
-	Events.notify("%s came aboard." % player_label(peer_id))
+	# Their name arrives with their profile a moment after they connect.
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		if slots.has(peer_id):
+			Events.notify("%s came aboard." % player_label(peer_id)))
 	player_joined.emit(peer_id)
 
 
@@ -873,8 +876,10 @@ func request_build(id: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_build(id: String) -> void:
-	if is_host():
-		run_for_peer(multiplayer.get_remote_sender_id(), func() -> void: Progress.build(id))
+	var sender := multiplayer.get_remote_sender_id()
+	# Only a player who is in the game can build (Progress.build checks the cost).
+	if is_host() and player_for_peer(sender) != null:
+		run_for_peer(sender, func() -> void: Progress.build(id))
 		push_now()
 
 
@@ -885,9 +890,11 @@ func request_set_option(enclosure: Node, setting: String, value: String) -> void
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_set_option(path: String, setting: String, value: String) -> void:
+	var sender := multiplayer.get_remote_sender_id()
 	var e := _world.get_node_or_null(NodePath(path)) if is_host() else null
-	if e and e.is_in_group("enclosure"):
-		run_for_peer(multiplayer.get_remote_sender_id(), func() -> void: e.set_option(setting, value))
+	# set_option itself refuses values that aren't in OPTIONS.
+	if e and e.is_in_group("enclosure") and player_for_peer(sender) != null:
+		run_for_peer(sender, func() -> void: e.set_option(setting, value))
 		push_now()
 
 

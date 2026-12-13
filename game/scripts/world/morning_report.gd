@@ -26,8 +26,12 @@ static func lines(tree: SceneTree) -> Array:
 		var name: String = c.species_short_name()
 		if c.state == 0:
 			if not c.registered and c.carrier == null and spotted < 2:
+				var island_id := GoalsScript._island_of(c, ship)
+				var anchor: Node = ship.find_anchor(island_id) if ship else null
+				if anchor and anchor.has_method("is_reachable") and not anchor.is_reachable():
+					continue  # no news from seas the ship can't reach yet
 				spotted += 1
-				var island := GoalsScript._island_name(GoalsScript._island_of(c, ship), ship)
+				var island := GoalsScript._island_name(island_id, ship)
 				# Seen it already: name it. Otherwise only a vague report.
 				if c.has_meta("spotted"):
 					out.append(["patient", "The hurt %s is still out on %s." % [name, island]])

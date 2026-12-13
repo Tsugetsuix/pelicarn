@@ -28,7 +28,7 @@ const UPGRADES := [
 	# Tools for the rescue team, by the size of the creature.
 	{"id": "binoculars", "name": "Binoculars", "supplies": 3, "reputation": 1, "kind": "tool",
 		"text": "Spot injured creatures from far away: a marker floats above each one on the island you're on."},
-	{"id": "carry_crate", "name": "Carry crate", "supplies": 3, "reputation": 2, "kind": "tool",
+	{"id": "carry_crate", "name": "Carry crate", "supplies": 3, "reputation": 1, "kind": "tool",
 		"text": "A padded crate for medium-sized creatures like gulls, ducks and fox cubs."},
 	{"id": "rescue_cart", "name": "Rescue cart", "supplies": 6, "reputation": 6, "kind": "tool",
 		"text": "A cart with a stretcher for large creatures like seal pups, turtles and eagles."},
