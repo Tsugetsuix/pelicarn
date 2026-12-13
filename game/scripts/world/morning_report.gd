@@ -28,7 +28,11 @@ static func lines(tree: SceneTree) -> Array:
 			if not c.registered and c.carrier == null and spotted < 2:
 				spotted += 1
 				var island := GoalsScript._island_name(GoalsScript._island_of(c, ship), ship)
-				out.append(["patient", "Lookout: an injured %s on %s." % [name, island]])
+				# Seen it already: name it. Otherwise only a vague report.
+				if c.has_meta("spotted"):
+					out.append(["patient", "The hurt %s is still out on %s." % [name, island]])
+				else:
+					out.append(["patient", "Word from %s: an animal there seems to be hurt." % island])
 		elif c.state == 2:
 			out.append(["home", "The %s is ready to go home!" % name])
 		elif c.get("days_unfed") and int(c.days_unfed) > 0:
@@ -51,8 +55,8 @@ static func rumour(tree: SceneTree, ship: Node, archive: Node) -> String:
 	if ship and archive and day % 3 != 0:
 		var options: Array = []
 		for a in ship.anchors():
-			for id in IslandsDB.species_of_island(a.island_id):
-				if not archive.is_registered(id):
+			for id in IslandsDB.pool_of(a.island_id):
+				if not archive.is_discovered(id):
 					options.append([id, a])
 		if not options.is_empty():
 			var pick: Array = options[(day * 7) % options.size()]

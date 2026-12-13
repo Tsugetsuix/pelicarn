@@ -125,6 +125,10 @@ func run_host():
 	# Loose creatures: the host's puffin walks; clients see it move.
 	var pf = puffin()
 	check(pf != null and pf.is_loose(), "the puffin is loose on the host")
+	# The tutorial puffin lives up on the grassy slope; bring it near the ship.
+	pf.global_position = Vector3(-16.5, 1.5, 22.0)
+	pf.found_position = pf.global_position
+	await seconds(1.0)
 	sync.send("walk_start")
 	await seconds(0.3)
 	pf.brain.force_wander(pf.global_position + Vector3(2.0, 0.0, 0.0))
@@ -278,6 +282,10 @@ func run_client():
 	check(pf != null and pf.global_position.distance_to(p0) > 1.0, "the host's puffin walks here too (%.1f m)" % (pf.global_position.distance_to(p0) if pf else -1.0))
 	check(pf != null and pf.global_position.distance_to(host_pf) < 0.3, "and stands where the host has it (off by %.2f m)" % (pf.global_position.distance_to(host_pf) if pf else -1.0))
 	check(pf != null and pf.is_loose() and not pf.get_node("Basket").visible, "it's loose here (no basket)")
+	var wild_here: int = get_nodes_in_group("wildlife").size()
+	check(wild_here >= 10, "the island's wild animals show up here too (%d)" % wild_here)
+	check(get_nodes_in_group("wildlife").all(func(w): return w.has_meta("net_id") and not w.is_in_group("creature")), "they come from the host's list")
+	check(root.get_node("Archive").discovered_count() > 0, "discoveries reach clients (%d)" % root.get_node("Archive").discovered_count())
 	sync.send("saw_walk")
 	await wait_for(func(): return sync.count("checked_moved") > 0, 30.0)
 

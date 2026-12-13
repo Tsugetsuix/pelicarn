@@ -598,6 +598,7 @@ func _get_creatures() -> Array:
 			"carrier": carrier_peer, "where": where,
 			"pos": _vec(xf_pos) if where != "carried" else [], "yaw": snappedf(yaw, 0.001),
 			"wriggle": snappedf(float(c.get("wriggle")), 0.1),
+			"spotted": c.has_meta("spotted"),
 		})
 	return out
 
@@ -635,6 +636,8 @@ func _set_creatures(v: Variant) -> void:
 		c.found_position = _unvec(rec.found)
 		c.enclosure = _world.get_node_or_null(NodePath(str(rec.enclosure))) if str(rec.enclosure) != "" else null
 		c.wriggle = float(rec.get("wriggle", 0.0))
+		if bool(rec.get("spotted", false)):
+			c.set_meta("spotted", true)
 		var carrier_peer := int(rec.carrier)
 		if str(rec.where) == "loose":
 			_release_from_carrier(c)
@@ -673,7 +676,7 @@ func _remove_creature(c: Node) -> void:
 ## often; a lost packet is replaced by the next one).
 func _send_creature_motion() -> void:
 	var out: Array = []
-	for c in get_tree().get_nodes_in_group("creature"):
+	for c in get_tree().get_nodes_in_group("creature") + get_tree().get_nodes_in_group("wildlife"):
 		if c.has_method("is_loose") and c.is_loose():
 			var rec: Array = [_net_id(c)]
 			rec.append_array(c.brain.net_state())
@@ -685,7 +688,7 @@ func _send_creature_motion() -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _creature_motion(list: Array) -> void:
 	var by_id: Dictionary = {}
-	for c in get_tree().get_nodes_in_group("creature"):
+	for c in get_tree().get_nodes_in_group("creature") + get_tree().get_nodes_in_group("wildlife"):
 		if c.has_meta("net_id"):
 			by_id[int(c.get_meta("net_id"))] = c
 	for r in list:

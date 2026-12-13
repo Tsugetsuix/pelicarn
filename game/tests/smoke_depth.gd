@@ -118,15 +118,15 @@ func run():
 		Pr.reputation = 20; Pr.supplies = 100
 		Pr.build(id)
 	var all: Array = DB.all_ids()
+	# Completion is discovering every species (not helping each one home).
 	for id in all:
-		Ar.register(id)
 		if id != "puffin":
-			Ar.data[id].rescues = 1
+			Ar.discover(id)
 	Pr.check_milestones()
 	check(Pr.charted.size() == 4 and "hearthwater" not in Pr.charted, "four seas charted, home sea waits for the puffin")
 	check(not Pr.completed, "not complete with one species left")
-	Ar.add_rescue("puffin")
-	Pr.on_release("puffin")
+	Ar.discover("puffin")
+	Pr.check_milestones()
 	await frames(2)
 	check(Pr.completed and ended[0], "ending reached")
 	check(Pr.charted.size() == 5, "all seas charted")

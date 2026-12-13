@@ -51,8 +51,7 @@ static func _best(tree: SceneTree) -> Array:
 			best = g
 	if best[1] != "":
 		return best
-	return [100, "No patients. The lookout reports new ones at 07:00.",
-		_ship_node(ship, "Hammock")]
+	return [100, "Explore! Find animals you haven't met yet.", null]
 
 
 ## Returns [priority, text, target]; lower priority numbers are more urgent.
@@ -67,10 +66,10 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 	if c.state == Creature.State.READY:
 		if c.carrier != null:
 			if on_this_island:
-				return [1, "Release the %s where you found it on %s." % [name, island_name], c.found_position]
+				return [1, "Set the %s free anywhere on %s (step off the ship first)." % [name, island_name], null]
 			return [1, "The %s is ready to go home. Fly to %s from the helm." % [name, island_name], helm]
 		if on_this_island:
-			return [1, "The %s is ready! Carry it back to where you found it and release it." % name, c]
+			return [1, "The %s is ready! Carry it off the ship and set it free on its island." % name, c]
 		return [1, "The %s is ready to go home. Fly to %s from the helm." % [name, island_name], helm]
 
 	if c.state == Creature.State.WILD:
@@ -90,20 +89,26 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			var tool: Dictionary = UpgradesDB.upgrade(c.missing_tool())
 			return [5, "The %s is too big for a basket. Build the %s at Nell's workbench (%d supplies)." % [name, tool.name.to_lower(), tool.supplies],
 				_ship_node(ship, "Workbench")]
+		# You have to find hurt animals yourself: until someone has seen it up
+		# close, the goal only says something is hurt somewhere, and the
+		# marker shows nothing.
+		var spotted: bool = c.has_meta("spotted")
 		if on_this_island:
-			# Close by: how to catch this one (it's loose and nervous).
-			var catch_tip := _catch_hint(c, tree_players(c))
-			if catch_tip != "":
-				return [4, catch_tip, c]
-			if island in ["redrock", "frostbell"]:
-				return [4, "Find the %s on %s: follow the tracks or ask the guide." % [name, island_name], c]
-			if island == "shell_cay":
-				return [4, "Find the %s on Shell Cay: read the signs or ask Lio." % name, c]
-			return [4, "Find the injured %s and catch it." % name, c]
+			if not spotted:
+				return [4, "Something is hurt somewhere on %s. Look and listen." % island_name, null]
+			# Tips on catching only once it has run off from you.
+			var brain: Node = c.get_node_or_null("Brain")
+			if brain and int(brain.get("scares")) > 0:
+				var catch_tip := _catch_hint(c, tree_players(c))
+				if catch_tip != "":
+					return [4, catch_tip, c]
+			return [4, "Catch the hurt %s and bring it aboard." % name, c]
 		var anchor: Node = ship.find_anchor(island) if ship else null
+		if not spotted:
+			return [99, "", null]
 		if anchor and not anchor.is_reachable():
-			return [9, "An injured %s is on %s. %s" % [name, island_name, anchor.locked_reason()], _ship_node(ship, "Workbench")]
-		return [6, "An injured %s is on %s. Fly there from the helm." % [name, island_name], helm]
+			return [9, "A hurt %s is on %s. %s" % [name, island_name, anchor.locked_reason()], _ship_node(ship, "Workbench")]
+		return [6, "A hurt %s is on %s. Fly there from the helm." % [name, island_name], helm]
 
 	# In care.
 	var pen: Node = c.enclosure
@@ -118,8 +123,7 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			return [3, "Set up the %s's enclosure to match your notes." % name,
 				_station(pen, "food_type" if setting == "food" else setting)]
 	if not archive.unknown_needs(id).is_empty():
-		var clue: Node = _nearest_clue(c) if on_this_island else null
-		return [5, "Learn what %ss need: find sparkles on %s (some only at night)." % [name, island_name], clue]
+		return [5, "Not sure what %ss need? Watch wild ones on %s, or look for signs." % [name, island_name], null]
 	return [7, "The %s is resting (%d%%). Sleep in the hammock to pass the night." % [name, int(c.recovery)],
 		_ship_node(ship, "Hammock")]
 
@@ -166,15 +170,15 @@ static func _progress_goals(progress: Node, tree: SceneTree, ship: Node) -> Arra
 			goals.append([8, "Dr. Ada has a job for you in the sick bay (aft deck).", _npc(tree, "ada")])
 		"juno":
 			goals.append([8, "Juno has a job for you in the map room (aft deck).", _npc(tree, "juno")])
-	# The long goal: help every species home once.
+	# The long goal: discover every species.
 	var total := SpeciesDB.all_ids().size()
-	var done: int = progress.released_count()
+	var done: int = progress.discovered_count()
 	if progress.completed:
-		goals.append([9, "The archive is complete! Keep helping whoever turns up.", null])
+		goals.append([9, "Your notebook is complete! Keep exploring and helping whoever needs it.", null])
 	elif done < total:
-		goals.append([9, "%d of %d species helped home. Fly somewhere new from the helm." % [done, total], _ship_node(ship, "Helm")])
+		goals.append([9, "%d of %d species discovered. Explore, or fly somewhere new." % [done, total], null])
 	else:
-		goals.append([9, "Every species helped home! Build the last sea upgrades to finish the archive.", _ship_node(ship, "Workbench")])
+		goals.append([9, "Every species discovered! Build the last sea upgrades to finish the notebook.", _ship_node(ship, "Workbench")])
 	return goals
 
 

@@ -31,57 +31,49 @@ signal finished
 
 const INTRO := [
 	["Archivist Wren", "Ahoy, new hand! Welcome to Pelicarn, the flying archive. I'm Wren."],
-	["Archivist Wren", "We fly from island to island, patch up injured wild creatures and send them home."],
-	["Archivist Wren", "And every creature we help teaches us something for the archive."],
-	["Archivist Wren", "The lookout spotted a hurt puffin on this beach. Let's go and find it!"],
+	["Archivist Wren", "We fly from island to island to get to know every creature out there, and help the hurt ones."],
+	["Archivist Wren", "Someone heard a hurt animal crying on this island. Have a look round. I'll be aboard."],
 ]
 
+## The first hour only points the way; it doesn't hand you the answers.
+## Catching tips and the like come as TIPS after you've had a go yourself.
 const STEPS := [
-	{"id": "move", "title": "Find your feet", "text": "Walk with {move} and look around with the mouse.",
+	{"id": "move", "title": "Find your feet", "text": "Walk with {move} and look around with the mouse. {jump} jumps, {sprint} runs.",
 		"done": "_done_move"},
-	{"id": "jump", "title": "Hop to it", "text": "Jump with {jump}. Hold {sprint} to run.",
-		"done": "_done_jump"},
-	{"id": "find", "title": "An injured puffin", "text": "Follow the marker to the injured puffin. It's skittish!",
-		"done": "_done_find", "say": ["Archivist Wren", "Can you hear it? Over by the rocks, along the beach!"]},
-	{"id": "pick_up", "title": "Gently does it", "text": "Hold {crouch} to sneak up slowly, then press {interact} to scoop it up.",
+	{"id": "find", "title": "Something's hurt", "text": "Explore the island. Get close to animals to add them to your notebook, and find the hurt one.",
+		"done": "_done_find", "progress": "_progress_find"},
+	{"id": "pick_up", "title": "Gently does it", "text": "Catch the hurt animal with {interact}.",
 		"done": "_done_pick_up"},
-	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak to Wren. Press {interact} to talk.",
-		"done": "_done_to_wren", "say": ["Archivist Wren", "Up the beak ramp, I'm in the head room. Mind the steps!"]},
-	{"id": "enclosure", "title": "A safe place", "text": "Put the basket down inside an enclosure on deck with {interact}.",
-		"done": "_done_enclosure", "say": ["Archivist Wren", "The enclosures are behind the mast. Any free one will do."]},
-	{"id": "feed", "title": "Dinner time", "text": "Pick a food at the food crate, then use the feeding bowl.",
-		"done": "_done_feed", "say": ["Archivist Wren", "Hungry patients heal slowly. Not sure what it eats? Tab opens the archive."]},
-	{"id": "clues", "title": "Be a detective", "text": "Look for sparkles on the island and press {interact} to take field notes.",
+	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak to Wren.",
+		"done": "_done_to_wren", "say": ["Archivist Wren", "Got one? Up the beak ramp, I'm in the head room!"]},
+	{"id": "enclosure", "title": "A safe place", "text": "Put it down inside an enclosure on deck.",
+		"done": "_done_enclosure"},
+	{"id": "feed", "title": "Dinner time", "text": "Feed it at the bowl. Choose the food yourself at the crate.",
+		"done": "_done_feed"},
+	{"id": "clues", "title": "Watch and learn", "text": "What does it need? Sit quietly near wild ones of its kind and watch them eat, shelter, bathe and sleep.",
 		"done": "_done_clues", "progress": "_progress_clues",
-		"say": ["Archivist Wren", "We don't know everything puffins need yet. The island will tell us, if we look."]},
-	{"id": "stations", "title": "Make it feel at home", "text": "Set the nook, basin and lamp to match your notes. {open_archive} shows them.",
+		"say": ["Archivist Wren", "Its friends out there know best. Watch them, and your notebook fills itself."]},
+	{"id": "stations", "title": "Make it feel at home", "text": "Set the nook, basin and lamp to match your notes.",
 		"done": "_done_stations", "progress": "_progress_stations"},
-	{"id": "sleep", "title": "Rest and recover", "text": "Patients heal overnight. Sleep in the hammock on deck.",
-		"done": "_done_sleep", "target": "_target_hammock", "say": ["Nell", "Long day? The hammock by the helm is the comfiest spot on the ship."]},
-	{"id": "care", "title": "Every day counts", "text": "Feed it each day and watch its mood. When it's ready, it'll say so.",
-		"done": "_done_care", "progress": "_progress_care",
-		"say": ["Archivist Wren", "Good morning! Look how much perkier it is. A few more days of care."]},
-	{"id": "release", "title": "Going home", "text": "Carry it back to the beach where you found it and press {interact}.",
-		"done": "_done_release", "say": ["Archivist Wren", "It's ready! Take it home, back where you found it."]},
-	{"id": "reward", "title": "Rescue complete!", "text": "You earned supplies and reputation. Spend them at Nell's workbench.",
+	{"id": "release", "title": "Going home", "text": "Once it's well, set it free anywhere on its island.",
+		"done": "_done_release"},
+	{"id": "reward", "title": "Rescue complete!", "text": "Supplies and reputation build the ship. Now: find every creature there is.",
 		"done": "_done_reward", "hold": 9.0,
-		"say": ["Archivist Wren", "Our first entry together! I think you're going to fit right in."]},
+		"say": ["Archivist Wren", "Our first patient home! Now, how many creatures are out there, I wonder?"]},
 ]
 
 const TIPS := [
-	{"id": "archive", "title": "Your archive", "text": "Press {open_archive} any time to read what you've learned.",
+	{"id": "sneak", "title": "Too loud!", "text": "Animals hear you coming. Crouch with {crouch} to sneak, or toss a treat with {toss}.",
+		"when": "_tip_sneak"},
+	{"id": "archive", "title": "Your notebook", "text": "{open_archive} opens your field notebook: every species you've found and what you've learned.",
 		"when": "_tip_archive"},
-	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} waits one hour. Some clues only show at certain times.",
+	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} waits one hour. Animals do different things at different times.",
 		"when": "_tip_wait"},
-	{"id": "night", "title": "Night falls", "text": "Creatures sleep and some clues come out. The hammock skips to morning.",
+	{"id": "night", "title": "Night falls", "text": "Some animals go to sleep, others come out. The hammock skips to morning.",
 		"when": "_tip_night"},
 	{"id": "workbench", "title": "Nell's workbench", "text": "Turn supplies into upgrades: new rooms, tools and seas. Back of the deck.",
 		"when": "_tip_workbench"},
-	{"id": "gather", "title": "Gathering", "text": "Driftwood, honey and salvage can be collected once a day for supplies.",
-		"when": "_tip_gather"},
-	{"id": "crew", "title": "Crew jobs", "text": "Your crewmates have daily jobs. Talk to them: jobs pay supplies.",
-		"when": "_tip_crew"},
-	{"id": "helm", "title": "The helm", "text": "Take the helm to open the world map and fly to other islands.",
+	{"id": "helm", "title": "The helm", "text": "Take the helm to open the world map and fly to other islands. You can go any time.",
 		"when": "_tip_helm"},
 ]
 
@@ -393,10 +385,14 @@ func _done_jump() -> bool:
 
 
 func _done_find() -> bool:
-	var p := _player()
-	if p and _any(func(c): return c.state == 0 and not c.registered and c.global_position.distance_to(p.global_position) < 5.0):
+	if _any(func(c): return c.state == 0 and not c.registered and c.has_meta("spotted")):
 		return true
 	return _done_pick_up()
+
+
+func _progress_find() -> String:
+	var archive := get_node_or_null("/root/Archive")
+	return "%d found" % archive.discovered_count() if archive else ""
 
 
 func _done_pick_up() -> bool:
@@ -500,6 +496,10 @@ func _target_hammock() -> Node3D:
 
 func _past(step_id: String) -> bool:
 	return step_id in done_ids or not is_active()
+
+
+func _tip_sneak() -> bool:
+	return _any(func(c): return c.brain != null and int(c.brain.scares) > 0 and c.state == 0 and c.carrier == null)
 
 
 func _tip_archive() -> bool:

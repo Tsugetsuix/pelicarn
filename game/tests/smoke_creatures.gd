@@ -16,6 +16,8 @@ func check(ok: bool, what: String) -> void:
 func _initialize():
 	var saves = root.get_node("SaveGame")
 	saves.save_path = "user://creatures_test_%d.json" % OS.get_process_id()
+	# This test needs the island to itself (no wild populations).
+	root.get_node("Wildlife").enabled = false
 	scene = load("res://scenes/world/test_island.tscn").instantiate()
 	root.add_child(scene)
 	current_scene = scene
@@ -120,6 +122,9 @@ func run():
 
 	print("2. a wild puffin wanders, but stays home")
 	var c = creature("puffin")
+	# The tutorial puffin lives up on the grassy slope now; this test runs on the beach.
+	c.global_position = Vector3(-16.5, 1.5, 22.0)
+	c.found_position = c.global_position
 	check(c != null and c.is_loose(), "the puffin is loose (no basket)")
 	check(not c.get_node("Basket").visible, "its basket is hidden while it runs free")
 	await place(ship.to_global(Vector3(-3.5, 8.3, 2.0)))
