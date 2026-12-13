@@ -219,38 +219,6 @@ def deck_clutter(root):
     collider((5.4, -55.4, 8.0), (7.3, -54.2, 8.8))
 
 
-def head_detail(root):
-    """Eyelashes, cheek tufts, nostrils; brows and blush live in ship.py."""
-    for sx in (-1, 1):
-        ex = sx * 6.75
-        c = Vector((ex + sx * 0.3, 16.6, 13.1))
-        for k, ang in enumerate((96, 118, 140)):
-            a = math.radians(ang)
-            # ring point (in the YZ plane); lashes curl outwards and back
-            radial = Vector((0, math.cos(a), math.sin(a)))
-            b = c + radial * 1.98
-            ln = 0.55 + 0.1 * k
-            mid = b + radial * (ln * 0.55) + Vector((sx * 0.2, 0, 0))
-            tip = b + radial * ln + Vector((sx * 0.3, -0.35, -0.12))
-            sweep("Lash", M("lash"), [b, mid, tip], lambda i: (0.1, 0.07, 0.02)[i], root, verts=5)
-        # cheek tufts swept back
-        for k, (dy, dz, ln) in enumerate(((0.0, 0.0, 1.3), (-0.6, 0.55, 1.1), (-0.5, -0.55, 0.95))):
-            base = Vector((sx * 6.65, 11.2 + dy, 9.4 + dz))
-            tip = base + Vector((sx * 0.55, -ln, 0.15 + 0.1 * k))
-            cylinder_between("Tuft", M("feather2"), base, tip, 0.34 - 0.04 * k, root, verts=8, r2=0.02)
-    # nostrils on top of the upper beak, near its root
-    ang = math.radians(17)
-    p0 = Vector((0, 19.3, 15.65))
-    d = Vector((0, math.cos(ang), math.sin(ang)))
-    up = Vector((0, -math.sin(ang), math.cos(ang)))
-    for sx in (-1, 1):
-        c = p0 + d * 3.6 + Vector((sx * 1.25, 0, 0)) + up * 0.86
-        o = sphere("Nostril", M("beakdark"), tuple(c), (0.16, 0.75, 0.12), root, segs=10, rings=6)
-        o.rotation_euler = (ang, 0, sx * math.radians(6))
-        o2 = sphere("NostrilHole", M("lash"), tuple(c + up * 0.07), (0.07, 0.5, 0.06), root, segs=8, rings=4)
-        o2.rotation_euler = (ang, 0, sx * math.radians(6))
-
-
 def envelope_net(ep):
     """Diamond rope net over the top of the gas envelope, a belt rope along each
     side, and darker stitched seams. Parented to the Envelope pivot so it

@@ -213,6 +213,13 @@ def pan(mono, p=0.0):
     return np.stack([mono * math.cos(ang), mono * math.sin(ang)], axis=1)
 
 
+def balance(st, p=0.0):
+    """Equal-power balance for a stereo signal, p in [-1, 1]; at the centre
+    each side gets the same 0.707 gain that pan() gives a mono signal."""
+    ang = (p + 1) * math.pi / 4
+    return st * np.array([math.cos(ang), math.sin(ang)])
+
+
 def to_stereo(x):
     return x if x.ndim == 2 else np.stack([x, x], axis=1) * math.sqrt(0.5)
 

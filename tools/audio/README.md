@@ -25,12 +25,20 @@ loop-seam jump; `!!` marks a problem). Then open Godot (or run
 - `instruments.py`: rendered instruments: nylon guitar and harp (modal
   plucked strings, a tuning-exact Karplus-Strong), kalimba, marimba, bells
   and glass, warm and airy pads, bowed strings, wooden flute and tin
-  whistle, concertina reed, FM electric piano, upright bass, soft percussion.
+  whistle, concertina reed, soft felt piano, FM electric piano, upright
+  bass, soft percussion. Since the sound pass (2026-12-13) every acoustic
+  voice has its noise part (breath, bow, hammer, pick, mallet), pitch that
+  drifts and scoops, brightness that follows velocity, and pads, strings and
+  both pianos render in stereo.
 - `sequencer.py`: keys, modes and chord tokens; a seeded melody composer
   (motif, answer, contrast, cadence; chord tones on strong beats); fingerpick,
   arpeggio, pad, bass and counter-line parts; humanised timing and velocity;
-  mixing with a reverb send; loops rendered with their tails folded to the
-  start so they repeat without a seam.
+  section dynamics (intros/breaks softer, B sections lift) and phrase swells;
+  per-part EQ (`Song.part_eq`: only the bass owns the low end, pads give way
+  round 300 Hz, leads get presence); mixing with a reverb send; a gentle
+  mix-bus leveller (`Song.glue`) and a master tone curve; loops rendered with
+  their tails folded to the start so they repeat without a seam. Parts' `on`
+  lists name sections by label ("A2", "break") or index.
 - `music.py`: the tracks (form, chords, parts). Chord tokens: `1`..`7` are
   scale degrees; `.7` `.9` add notes, `.s2` `.s4` suspend, `.m`/`.M` force
   minor/major, `.b` flattens the root. Two chords in one bar: `"5.s4 5"`.
@@ -56,3 +64,17 @@ Ambient, UI; the `Settings` autoload sets their volumes.
 | `stinger_discovery/rankup/rescue` | new archive entry / new rank or sea charted / rescue complete |
 | ambient by island theme | shore, harbour, woodland, marsh, reef, badlands, peaks, sky; plus `night` and `ship_interior` layers; `open_sea` while flying |
 | creature calls | 9 families x 4 (songbird, seabird, duck, owl, squeak, grunt, reptile, insect, magic); `Audio.call_family(id)` maps species |
+
+## Mix notes (sound pass, 2026-12-13)
+
+- Measured before the pass: music was about 8 dB darker at 8 kHz than a
+  typical acoustic mix and boxy round 500 Hz; loops were 75-100 s and
+  ambient loops 40-56 s. Now day/night/aboard pieces are 2-2.7 min with a
+  quiet "break" section, ambient loops about 1.5 min (`STRETCH` in
+  ambient.py), footsteps have 8 heel-toe variations.
+- In the game the music breathes: day, night and aboard pieces play through
+  once, fade, and leave 35-90 s of ambience before coming back
+  (`REST_CONTEXTS`, `REST_SECONDS` in audio.gd). `play_sfx` never repeats the
+  same variation twice in a row.
+- To compare by ear: `tools/audio` has no player; render a track and open the
+  .ogg, or use the before/after reels made for the pass.
