@@ -15,6 +15,8 @@ extends CanvasLayer
 ##   Menus.open_slots("new" or "load")
 ##   Menus.confirm(text, yes_text, on_yes)
 
+const CrewLook := preload("res://scripts/art/crew_look.gd")
+
 signal screens_changed
 
 const TITLE_SCENE := "res://scenes/ui/title_screen.tscn"
@@ -1162,6 +1164,27 @@ func _profile_editor() -> Control:
 	model.create_tween().set_loops().tween_property(model, "rotation:y", TAU, 9.0).from(0.0)
 	Social.apply_look_to(model, Settings.look)
 
+	# Headgear: one of the four crew looks.
+	var hat_row := HBoxContainer.new()
+	hat_row.add_theme_constant_override("separation", 6)
+	var hl := _label("Hat")
+	hl.custom_minimum_size = Vector2(96, 0)
+	hat_row.add_child(hl)
+	var hat_buttons: Array = []
+	for i in Social.HATS:
+		var hb := Button.new()
+		hb.text = CrewLook.look_name(i)
+		hb.toggle_mode = true
+		hb.button_pressed = int(Settings.look.get("hat", 0)) == i
+		hb.add_theme_font_size_override("font_size", 16)
+		hat_buttons.append(hb)
+		hb.pressed.connect(func() -> void:
+			Social.set_my_look("hat", i)
+			Social.apply_look_to(model, Settings.look)
+			for j in hat_buttons.size():
+				hat_buttons[j].set_pressed_no_signal(j == i))
+		hat_row.add_child(hb)
+	col.add_child(hat_row)
 	for part in Social.LOOK_PARTS:
 		var info: Array = Social.LOOK_PARTS[part]
 		var palette: Array = info[1]

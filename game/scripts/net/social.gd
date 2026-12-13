@@ -11,6 +11,8 @@ extends Node
 ##   `join_after_load(address, port)` wait until the world scene is up, then
 ##   call Net (the world must exist before players spawn).
 
+const CrewLook := preload("res://scripts/art/crew_look.gd")
+
 signal profiles_changed
 ## A chat line arrived: who (peer id), shown name, their colour and the text.
 signal chat_received(peer_id: int, name: String, color: Color, text: String)
@@ -26,15 +28,16 @@ const CHAT_WINDOW := 6.0
 const EMOTE_COOLDOWN := 0.8
 
 ## Wheel order. id -> [label, bubble text, colour].
+## id -> [label, bubble text, colour, body animation (character_anim EMOTES)].
 const EMOTES := {
-	"wave": ["Wave", "Hello!", Color(1.0, 0.85, 0.45)],
-	"cheer": ["Cheer", "Hooray!", Color(1.0, 0.7, 0.3)],
-	"here": ["Over here", "Over here!", Color(0.55, 0.85, 1.0)],
-	"help": ["Need a hand", "Need a hand!", Color(1.0, 0.55, 0.5)],
-	"thanks": ["Thanks", "Thanks!", Color(0.6, 0.95, 0.6)],
-	"heart": ["Aww", "Aww, so cute!", Color(1.0, 0.6, 0.75)],
-	"laugh": ["Laugh", "Ha ha!", Color(1.0, 0.9, 0.6)],
-	"sleepy": ["Sleepy", "Zzz...", Color(0.75, 0.75, 1.0)],
+	"wave": ["Wave", "Hello!", Color(1.0, 0.85, 0.45), "wave"],
+	"cheer": ["Cheer", "Hooray!", Color(1.0, 0.7, 0.3), "cheer"],
+	"here": ["Over here", "Over here!", Color(0.55, 0.85, 1.0), "point"],
+	"help": ["Need a hand", "Need a hand!", Color(1.0, 0.55, 0.5), "shrug"],
+	"thanks": ["Thanks", "Thanks!", Color(0.6, 0.95, 0.6), "wave"],
+	"laugh": ["Laugh", "Ha ha!", Color(1.0, 0.9, 0.6), "clap"],
+	"dance": ["Dance", "La la la!", Color(0.85, 0.65, 1.0), "dance"],
+	"sleepy": ["Sit down", "Zzz...", Color(0.75, 0.75, 1.0), "sit"],
 }
 
 ## Parts of the player model that can be recoloured: material name -> label
@@ -53,6 +56,9 @@ const LOOK_PARTS := {
 	"hair": ["Hair", [Color(0.4784, 0.2667, 0.149), Color(0.15, 0.1, 0.08), Color(0.85, 0.65, 0.3),
 		Color(0.7, 0.3, 0.15), Color(0.85, 0.85, 0.82), Color(0.35, 0.3, 0.6)]],
 }
+
+## Headgear choices ("hat" in a look): the four crew looks, see CrewLook.
+const HATS := 4
 
 const DEFAULT_NAMES := ["Deckhand", "Wanderer", "Skylark", "Puffin Pal", "Tinker", "Keeper", "Drifter", "Sparrow"]
 
@@ -203,6 +209,8 @@ func _submit_profile(p: Dictionary) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	var look := {}
 	var raw: Dictionary = p.get("look", {}) if typeof(p.get("look")) == TYPE_DICTIONARY else {}
+	if raw.has("hat"):
+		look["hat"] = clampi(int(raw.hat), 0, HATS - 1)
 	for part in LOOK_PARTS:
 		if raw.has(part):
 			look[part] = clampi(int(raw[part]), 0, (LOOK_PARTS[part][1] as Array).size() - 1)
@@ -250,24 +258,20 @@ func apply_looks() -> void:
 		apply_look_to(p, prof.get("look", {}))
 
 
-## Applies a look to any node holding the player model (also the menu preview).
+## Applies a look to a player (or the bare player model in the menu preview).
+## The model's own character_anim.gd does it when present (hat = one of the
+## four crew looks, other parts recolour); otherwise CrewLook directly.
 static func apply_look_to(root: Node, look: Dictionary) -> void:
-	for m in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := m as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for i in mi.mesh.get_surface_count():
-			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
-			if base == null or not LOOK_PARTS.has(base.resource_name):
-				continue
-			var idx := int(look.get(base.resource_name, 0))
-			if idx <= 0:
-				mi.set_surface_override_material(i, null)
-				continue
-			var palette: Array = LOOK_PARTS[base.resource_name][1]
-			var mat := base.duplicate() as StandardMaterial3D
-			mat.albedo_color = palette[clampi(idx, 0, palette.size() - 1)]
-			mi.set_surface_override_material(i, mat)
+	var palettes := {}
+	for part in LOOK_PARTS:
+		palettes[part] = LOOK_PARTS[part][1]
+	var model: Node = root.get_node_or_null("Visual/Model")
+	if model == null:
+		model = root
+	if model.has_method("apply_look"):
+		model.apply_look(look, palettes)
+	elif CrewLook.has_looks(model):
+		CrewLook.apply_profile(model, look, palettes)
 
 
 # --- Chat -------------------------------------------------------------------------------
@@ -367,6 +371,10 @@ func _emote(sender: int, emote: String) -> void:
 		player = get_tree().get_first_node_in_group("player") as Node3D
 	if player:
 		show_bubble(player, EMOTES[emote][1], EMOTES[emote][2])
+		# The body acts it out (every machine runs this, so no extra sync).
+		var model := player.get_node_or_null("Visual/Model")
+		if model and model.has_method("play_emote"):
+			model.play_emote(EMOTES[emote][3])
 		var audio := get_node_or_null("/root/Audio")
 		if audio:
 			audio.play_sfx("ui_confirm", player.global_position + Vector3.UP * 2.0, -4.0)
