@@ -26,6 +26,13 @@ const SFX_2D_VOICES := 8
 const UI_VOICES := 4
 const MUSIC_DB := 0.0
 const DUCK_DB := -12.0
+## Contexts whose music breathes: a piece plays through once, fades out over
+## REST_FADE seconds, then only the ambience plays for a while (REST_SECONDS,
+## random in that range) before the music comes back. Keeps long sessions on
+## one island from wearing the tune out. Title and voyage music play on.
+const REST_CONTEXTS := ["day", "night", "aboard"]
+const REST_SECONDS := Vector2(35.0, 90.0)
+const REST_FADE := 5.0
 const TITLE_SCENE := "res://scenes/ui/title_screen.tscn"
 
 ## Island theme -> ambient loop and footstep surface.
@@ -83,6 +90,7 @@ var _pool_ui: Array = []
 var _next_3d := 0
 var _next_2d := 0
 var _next_ui := 0
+var _last_variant := {}     # sfx name -> index of the variation played last
 var _last_played := {}      # key -> time (s), so the same sound doesn't machine-gun
 
 var _music: Array = []      # two players, for crossfades
@@ -93,6 +101,10 @@ var _music_track := ""
 var _music_context := ""
 var _manual_context := ""
 var _moment_until := 0.0
+var _track_started := 0.0  # when the current looping piece started
+var _track_len := 0.0      # its length (s); 0 = don't rest
+var _rest_until := 0.0     # > 0 while the music is resting
+var _music_fade := CROSSFADE
 var _stinger: AudioStreamPlayer
 var _duck := 0.0            # 0 = none, 1 = fully ducked
 var _duck_until := 0.0
@@ -249,7 +261,12 @@ func play_sfx(sound_name: String, position: Variant = null, volume_db: float = 0
 	var paths := _sfx_paths(sound_name)
 	if paths.is_empty() or not _rate_ok("sfx:" + sound_name, 0.045):
 		return
-	var stream := _load(paths[randi() % paths.size()])
+	# a random variation, never the same one twice in a row
+	var idx := randi() % paths.size()
+	if paths.size() > 1 and idx == int(_last_variant.get(sound_name, -1)):
+		idx = (idx + 1 + randi() % (paths.size() - 1)) % paths.size()
+	_last_variant[sound_name] = idx
+	var stream := _load(paths[idx])
 	if stream == null:
 		return
 	var pitch := randf_range(0.94, 1.06)
@@ -344,6 +361,31 @@ func _play_music(track: String, loop := true) -> void:
 	_music_gain[_music_active] = 0.0
 	_music_target[_music_active] = 1.0
 	m.play()
+	_music_fade = CROSSFADE
+	_rest_until = 0.0
+	_track_started = _now()
+	_track_len = stream.get_length() if loop else 0.0
+
+
+## True while the music is taking a breather between pieces.
+func is_music_resting() -> bool:
+	return _rest_until > 0.0
+
+
+func _music_rest_tick(now: float) -> void:
+	if _manual_context != "" or now < _moment_until:
+		return
+	if _rest_until > 0.0:
+		if now >= _rest_until:
+			_rest_until = 0.0
+			_music_track = ""
+			_apply_music_context(_music_context)
+		return
+	if _music_track != "" and _music_context in REST_CONTEXTS and _track_len > 30.0 \
+			and now - _track_started >= _track_len - REST_FADE:
+		_music_fade = REST_FADE
+		_music_target[_music_active] = 0.0
+		_rest_until = now + REST_FADE + randf_range(REST_SECONDS.x, REST_SECONDS.y)
 
 
 ## Plays a one-off piece (e.g. "release") in place of the music, then returns.
@@ -825,7 +867,7 @@ func _process(delta: float) -> void:
 	_duck = move_toward(_duck, 1.0 if ducking else 0.0, delta * (4.0 if ducking else 0.7))
 	var step := delta / CROSSFADE
 	for i in 2:
-		_music_gain[i] = move_toward(_music_gain[i], _music_target[i], step)
+		_music_gain[i] = move_toward(_music_gain[i], _music_target[i], delta / _music_fade)
 		var m: AudioStreamPlayer = _music[i]
 		if _music_gain[i] <= 0.001:
 			if m.playing and _music_target[i] == 0.0:
@@ -898,6 +940,7 @@ func _process(delta: float) -> void:
 			_was_traveling = trav
 			_engine_target = 1.0 if trav else 0.0
 		_refresh()
+		_music_rest_tick(now)
 	if get_tree().paused:
 		return
 	_fallback_movement(delta)

@@ -95,6 +95,14 @@ func run() -> void:
 	Au.set_music_context("auto")
 	await frames(40)
 	check(Au.current_music_track().begins_with("day_") or Au.current_music_track() in ["night", "aboard"], "auto music context -> " + Au.current_music_track())
+	# music rests between pieces: pretend the piece started long ago
+	var resting_track: String = Au.current_music_track()
+	Au.set("_track_started", Au.call("_now") - float(Au.get("_track_len")))
+	Au.call("_music_rest_tick", Au.call("_now"))
+	check(Au.is_music_resting() and Au.current_music_track() == resting_track, "music rests after one play-through")
+	Au.set("_rest_until", Au.call("_now") - 1.0)
+	Au.call("_music_rest_tick", Au.call("_now"))
+	check(not Au.is_music_resting() and Au.current_music_track() == resting_track, "music comes back after the rest")
 	for st in ["discovery", "rankup", "rescue", "missing"]:
 		Au.play_stinger(st)
 		await frames(1)
