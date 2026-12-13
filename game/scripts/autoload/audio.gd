@@ -569,6 +569,13 @@ func _connect_autoloads() -> void:
 	if clock:
 		_safe_connect(clock, "day_started", _on_day_started)
 		_safe_connect(clock, "hour_changed", _refresh)
+	var net := get_node_or_null("/root/Net")
+	if net:
+		_safe_connect(net, "local_player_changed", _on_local_player_changed)
+	_scan_scene()
+
+
+func _on_local_player_changed(_p: Node3D) -> void:
 	_scan_scene()
 
 
@@ -580,7 +587,9 @@ func _safe_connect(obj: Object, sig: String, callable: Callable) -> void:
 func _scan_scene() -> void:
 	if not is_inside_tree():
 		return
-	var p := get_tree().get_first_node_in_group("player")
+	# Co-op: hook the player this machine controls. On a client the first
+	# node in group "player" is the host's puppet, not us.
+	var p := _local_player()
 	if p != _player and p is Node3D:
 		_hook_player(p)
 	var s := get_tree().get_first_node_in_group("ship")
@@ -626,7 +635,29 @@ func _hover() -> void:
 		play_ui("hover")
 
 
+func _local_player() -> Node3D:
+	var net := get_node_or_null("/root/Net")
+	if net and net.has_method("local_player"):
+		var lp: Node3D = net.local_player()
+		if lp:
+			return lp
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+const _PLAYER_SIGNALS := ["footstep", "jumped", "landed", "entered_water", "left_water",
+	"swim_stroke", "glider_opened", "glider_closed", "line_ride_started", "line_ride_finished",
+	"picked_up", "put_down", "interacted"]
+
+
 func _hook_player(p: Node3D) -> void:
+	# Let go of the old one first, so its sounds don't keep playing as ours.
+	if is_instance_valid(_player) and _player != p:
+		for sig: String in _PLAYER_SIGNALS:
+			if not _player.has_signal(sig):
+				continue
+			for c: Dictionary in _player.get_signal_connection_list(sig):
+				if (c.callable as Callable).get_object() == self:
+					_player.disconnect(sig, c.callable)
 	_player = p
 	_safe_connect(p, "footstep", _on_footstep)
 	_safe_connect(p, "jumped", _on_jumped)

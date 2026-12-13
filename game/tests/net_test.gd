@@ -283,6 +283,13 @@ func run_client():
 	check(ship.is_aboard(player), "spawned on the ship's deck")
 	var host_player = net.player_for_peer(1)
 	check(host_player != null and host_player.name == "Player" and not host_player.is_multiplayer_authority(), "the scene's Player is the host's copy here")
+	# Sounds (footsteps, splashes, music context) follow our own player, not the host's copy.
+	var audio = root.get_node_or_null("Audio")
+	if audio:
+		var hooked := await wait_for(func(): return audio.get("_player") == player, 3.0)
+		check(hooked, "sounds follow this machine's player")
+	var goals = load("res://scripts/world/goals.gd")
+	check(goals._me(self) == player, "objective helpers use this machine's player")
 
 	# The host's movement and clock reach us.
 	await wait_for(func(): return sync.count("host_at") > 0 and sync.count("clock") > 0, 30.0)

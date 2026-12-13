@@ -873,8 +873,10 @@ func request_build(id: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_build(id: String) -> void:
-	if is_host():
-		run_for_peer(multiplayer.get_remote_sender_id(), func() -> void: Progress.build(id))
+	var sender := multiplayer.get_remote_sender_id()
+	# Only a player who is in the game can build (Progress.build checks the cost).
+	if is_host() and player_for_peer(sender) != null:
+		run_for_peer(sender, func() -> void: Progress.build(id))
 		push_now()
 
 
@@ -885,9 +887,11 @@ func request_set_option(enclosure: Node, setting: String, value: String) -> void
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_set_option(path: String, setting: String, value: String) -> void:
+	var sender := multiplayer.get_remote_sender_id()
 	var e := _world.get_node_or_null(NodePath(path)) if is_host() else null
-	if e and e.is_in_group("enclosure"):
-		run_for_peer(multiplayer.get_remote_sender_id(), func() -> void: e.set_option(setting, value))
+	# set_option itself refuses values that aren't in OPTIONS.
+	if e and e.is_in_group("enclosure") and player_for_peer(sender) != null:
+		run_for_peer(sender, func() -> void: e.set_option(setting, value))
 		push_now()
 
 

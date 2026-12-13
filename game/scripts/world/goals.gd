@@ -225,8 +225,19 @@ static func _nearest_clue(c: Node) -> Node3D:
 		if n.has_method("is_found") and n.has_method("is_active") and n.get("species_id") == c.species_id \
 				and n.is_inside_tree() and n.is_active() and not n.is_found():
 			spots.append(n)
-	var player: Node3D = c.get_tree().get_first_node_in_group("player")
+	var player := _me(c.get_tree())
 	return _nearest(spots, player.global_position if player else c.found_position)
+
+
+## The player on this machine (co-op: not the host's player on a client).
+## Autoload names can't be used here (tests compile this file), so Net is looked up.
+static func _me(tree: SceneTree) -> Node3D:
+	var net := tree.root.get_node_or_null("Net")
+	if net and net.has_method("local_player"):
+		var p: Node3D = net.local_player()
+		if p:
+			return p
+	return tree.get_first_node_in_group("player") as Node3D
 
 
 static func _open_job_point(tree: SceneTree) -> Node3D:
@@ -234,7 +245,7 @@ static func _open_job_point(tree: SceneTree) -> Node3D:
 	for n in tree.get_nodes_in_group("interactable"):
 		if n.get("crew_id") == "nell" and n.has_method("_is_open") and n._is_open():
 			points.append(n)
-	var player: Node3D = tree.get_first_node_in_group("player")
+	var player := _me(tree)
 	return _nearest(points, player.global_position) if player else null
 
 
