@@ -340,7 +340,7 @@ func _build() -> void:
 func _instructions() -> String:
 	match game:
 		"bandage":
-			return "Press the move keys in the order the arrow turns (up, right, down, left...), or circle the mouse round the %s." % creature_name
+			return "Press the keys in the order they light up, round and round (up, right, down, left...), or circle the mouse round the %s." % creature_name
 		"thorns":
 			return "Hold E (or the mouse button) to pull. Keep the needle in the green: too hard and it flinches."
 		"medicine":
@@ -365,7 +365,11 @@ func _draw_board() -> void:
 				var at := c + Vector2(cos(ang), sin(ang)) * 112.0
 				var next := i == _step % STEPS.size()
 				_board.draw_circle(at, 26.0, green if next else Color(0.3, 0.22, 0.15))
-				_board.draw_string(font, at + Vector2(-9, 10), ARROWS[i], HORIZONTAL_ALIGNMENT_CENTER, -1, 30,
+				# The bound key (W, D, S, A by default), or an arrow if it has no short name.
+				var key := HudStyle.key_name(STEPS[i])
+				if key.length() > 2:
+					key = ARROWS[i]
+				_board.draw_string(font, at + Vector2(-26, 10), key, HORIZONTAL_ALIGNMENT_CENTER, 52, 28,
 					Color(0.1, 0.08, 0.05) if next else cream)
 		"thorns":
 			var x0 := 70.0

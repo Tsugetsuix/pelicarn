@@ -84,7 +84,7 @@ func _ready() -> void:
 	_words.pixel_size = 0.004
 	_words.modulate = Color(1.0, 0.96, 0.86)
 	_words.outline_modulate = Color(0.25, 0.16, 0.08)
-	_words.position = Vector3(0, -0.3, 0)
+	_words.position = Vector3(0, 0.34, 0)
 	_words.visibility_range_end = 18.0
 	_bubble.add_child(_words)
 	creature.add_child.call_deferred(_bubble)

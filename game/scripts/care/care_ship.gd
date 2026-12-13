@@ -14,8 +14,8 @@ const CareSourceScript := preload("res://scripts/care/care_source.gd")
 const TableScript := preload("res://scripts/care/treatment_table.gd")
 
 const PLACES := {
-	"Pump": ["pump", Vector3(6.7, 8, 22.5), -PI / 2.0],
-	"BroomRack": ["broom_rack", Vector3(-7.3, 8, 22.5), PI / 2.0],
+	"Pump": ["pump", Vector3(5.7, 8, 22.5), -PI / 2.0],
+	"BroomRack": ["broom_rack", Vector3(-6.2, 8, 22.5), PI / 2.0],
 	"NookStore": ["nook_store", Vector3(-1.6, 8, 40.6), PI],
 }
 
