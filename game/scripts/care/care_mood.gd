@@ -8,6 +8,7 @@ extends Node
 ##   wrong lamp    - shivers, huddled                           (snowflake bubble)
 ##   wrong basin   - scratches at the basin                     (drop bubble)
 ##   messy pen     - turns its nose up                          (stink bubble)
+##   check-up due  - licks its bandage (treatment table)         (cross bubble)
 ##   a need met    - happy hop, hearts                          (heart bubble)
 ##
 ## It only reads state (creature, enclosure settings, clock), so it runs the
@@ -30,6 +31,7 @@ const ISSUES := {
 	"basin": ["water", "scratch scratch"],
 	"mess": ["mess", "stinky"],
 	"sleep": ["sleep", ""],
+	"checkup": ["medic", "check-up?"],
 }
 ## Seconds each issue shows before the next one (when there are several).
 const CYCLE_TIME := 4.0
@@ -169,6 +171,8 @@ func _issues() -> Array:
 			out.append(setting)
 	if pen.has_method("mess_count") and int(pen.call("mess_count")) > 0:
 		out.append("mess")
+	if creature.has_method("treatment_due") and str(creature.call("treatment_due")) == "mid":
+		out.append("checkup")
 	return out
 
 
@@ -291,6 +295,10 @@ func _behave(delta: float) -> void:
 			want_yaw = _yaw_to(_station(pen, "basin"))
 			var scratching := fmod(_t, 2.0) < 1.3
 			rot.x = (0.2 + sin(_t * 26.0) * 0.1) if scratching else 0.0
+		"checkup":
+			want_yaw = _yaw
+			rot.x = 0.25 + sin(_t * 8.0) * 0.08  # fussing at its bandage
+			rot.y = 0.0
 		"mess":
 			want_yaw = _yaw
 			rot.x = -0.15 + sin(_t * 2.0) * 0.03  # nose in the air

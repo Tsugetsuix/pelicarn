@@ -84,6 +84,8 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			return [99, "", null]
 		if c.registered:
 			if c.carrier:
+				if c.get("treatments") == 0:
+					return [2, "Put the %s in a free enclosure (treat it at the table first to heal faster)." % name, _nearest(free, c.global_position)]
 				return [2, "Put the %s down inside a free enclosure on deck." % name, _nearest(free, c.global_position)]
 			return [2, "Pick up the %s and put it in a free enclosure on deck." % name, c]
 		if on_this_island and c.has_method("missing_tool") and c.missing_tool() != "":
@@ -110,13 +112,15 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 	if c.carrier != null:
 		return [2, "Put the %s back in its enclosure." % name, pen]
 	if not c.fed_today:
-		return [2, "Feed the %s: pick food at the crate, then use the bowl." % name, _station(pen, "food_type")]
+		return [2, "Feed the %s: take food from the pantry crate and put it in the bowl." % name, _station(pen, "food_type")]
 	var met: Array = c.needs_met()
 	for need_id in SpeciesDB.need_ids(id):
 		if (archive.has_note(id, need_id) or archive.knows(id, need_id)) and need_id not in met:
 			var setting: String = SpeciesDB.need(id, need_id).setting
-			return [3, "Set up the %s's enclosure to match your notes." % name,
+			return [3, "Set up the %s's enclosure to match your notes (watch its bubble)." % name,
 				_station(pen, "food_type" if setting == "food" else setting)]
+	if c.has_method("treatment_due") and c.treatment_due() == "mid":
+		return [4, "The %s is due a check-up: carry it to the treatment table, then back." % name, _treat_table(c.get_tree())]
 	if not archive.unknown_needs(id).is_empty():
 		var clue: Node = _nearest_clue(c) if on_this_island else null
 		return [5, "Learn what %ss need: find sparkles on %s (some only at night)." % [name, island_name], clue]
@@ -179,6 +183,14 @@ static func _progress_goals(progress: Node, tree: SceneTree, ship: Node) -> Arra
 
 
 # --- Target helpers -------------------------------------------------------------
+
+## The treatment table in use: the sick bay's, or the one near Wren.
+static func _treat_table(tree: SceneTree) -> Node3D:
+	for t in tree.get_nodes_in_group("treatment_table"):
+		if t.is_in_group("interactable"):
+			return t as Node3D
+	return null
+
 
 static func _ship_node(ship: Node, path: String) -> Node3D:
 	return ship.get_node_or_null(path) as Node3D if ship else null

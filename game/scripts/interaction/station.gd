@@ -93,8 +93,8 @@ func _care_prompt() -> String:
 					return "E: Put %s in the bowl (it's full today)" % held.describe()
 				return "E: Put %s in the bowl" % held.describe()
 			if p and not p.fed_today:
-				return "Bowl is empty: bring food from the pantry crate  (E: look)"
-			return "E: Look at the bowl (now: %s)" % labels[enclosure.settings.food]
+				return "Bowl is empty: bring food from the pantry crate"
+			return "Feeding bowl (%s)" % labels[enclosure.settings.food]
 		"food_type":
 			return "E: Put the food back" if held else "E: Take food from the pantry crate"
 		"nook":
@@ -165,7 +165,12 @@ func _care_interact(player: Node3D) -> void:
 			if held:
 				enclosure.put_food(held)
 			else:
-				Events.request_options(enclosure, "view:food")
+				var p: Node3D = enclosure.patient()
+				if p and not p.fed_today:
+					Events.notify("The bowl is empty. Take food from the pantry crate beside the pen and put it in here.")
+				else:
+					Events.notify("In the bowl: %s." % enclosure.LABELS.get(enclosure.settings.food, enclosure.settings.food))
+				InteractFX.press(self)
 		"food_type":
 			if held:
 				held.consume()

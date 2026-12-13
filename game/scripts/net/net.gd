@@ -45,6 +45,8 @@ const DEFAULT_PORT := 24565
 const MAX_PLAYERS := 4
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 const TreatScript := preload("res://scripts/creatures/treat.gd")
+const CareItemScript := preload("res://scripts/care/care_item.gd")
+const TreatmentTableScript := preload("res://scripts/care/treatment_table.gd")
 ## How often loose creatures' movement is sent (seconds).
 const MOTION_INTERVAL := 0.1
 ## Where new players appear, in ship coordinates (x grows with the slot).
@@ -480,6 +482,11 @@ func _register_default_sections() -> void:
 	register_section("creatures", _get_creatures, _set_creatures)
 	register_section("treats", func() -> Variant: return TreatScript.net_list(get_tree()),
 		func(v: Variant) -> void: TreatScript.net_apply(get_tree(), _world, v as Array))
+	# Hands-on care: food, buckets, nook kits and brooms; treatment tables.
+	register_section("care_items", func() -> Variant: return CareItemScript.net_list(self),
+		func(v: Variant) -> void: CareItemScript.net_apply(self, v as Array))
+	register_section("treatment", func() -> Variant: return TreatmentTableScript.net_list(self),
+		func(v: Variant) -> void: TreatmentTableScript.net_apply(self, v as Dictionary))
 
 
 ## Host: sends changed sections (or all, when force) to everyone or one peer.
@@ -598,6 +605,8 @@ func _get_creatures() -> Array:
 			"carrier": carrier_peer, "where": where,
 			"pos": _vec(xf_pos) if where != "carried" else [], "yaw": snappedf(yaw, 0.001),
 			"wriggle": snappedf(float(c.get("wriggle")), 0.1),
+			"treatments": int(c.get("treatments")), "treat_bonus": snappedf(float(c.get("treat_bonus")), 0.001),
+			"in_treatment": bool(c.get("in_treatment")),
 		})
 	return out
 
@@ -635,6 +644,9 @@ func _set_creatures(v: Variant) -> void:
 		c.found_position = _unvec(rec.found)
 		c.enclosure = _world.get_node_or_null(NodePath(str(rec.enclosure))) if str(rec.enclosure) != "" else null
 		c.wriggle = float(rec.get("wriggle", 0.0))
+		c.treatments = int(rec.get("treatments", 0))
+		c.treat_bonus = float(rec.get("treat_bonus", 0.0))
+		c.in_treatment = bool(rec.get("in_treatment", false))
 		var carrier_peer := int(rec.carrier)
 		if str(rec.where) == "loose":
 			_release_from_carrier(c)
@@ -812,6 +824,43 @@ func _request_set_option(path: String, setting: String, value: String) -> void:
 	var e := _world.get_node_or_null(NodePath(path)) if is_host() else null
 	if e and e.is_in_group("enclosure"):
 		run_for_peer(multiplayer.get_remote_sender_id(), func() -> void: e.set_option(setting, value))
+		push_now()
+
+
+## Client: we picked `value` in a picker that hands things out (pantry crate,
+## water pump, nook store; see care_source.gd). The host gives our player it.
+func request_pick(node: Node, setting: String, value: String) -> void:
+	_request_pick.rpc_id(1, str(_world.get_path_to(node)), setting, value)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_pick(path: String, setting: String, value: String) -> void:
+	if not is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	var player := player_for_peer(sender)
+	var n := _world.get_node_or_null(NodePath(path)) as Node3D
+	if player == null or n == null or not n.has_method("pick_for"):
+		return
+	if player.global_position.distance_to(n.global_position) > 4.0 + REACH_SLACK:
+		return
+	run_for_peer(sender, func() -> void: n.pick_for(player, setting, value))
+	push_now()
+
+
+## Client: our treatment mini-game at `table` finished with `score` (0..1).
+func request_treatment_result(table: Node, score: float) -> void:
+	_request_treatment_result.rpc_id(1, str(_world.get_path_to(table)), score)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_treatment_result(path: String, score: float) -> void:
+	if not is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	var t := _world.get_node_or_null(NodePath(path))
+	if t and t.has_method("finish_for"):
+		run_for_peer(sender, func() -> void: t.finish_for(sender, score))
 		push_now()
 
 
