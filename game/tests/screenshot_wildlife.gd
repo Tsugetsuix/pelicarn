@@ -53,7 +53,7 @@ func go():
 	shot("wl_puffin_colony")
 	player.crouching = false
 	# 3. Gullrock's zones.
-	look(Vector3(-330 + 10, 3, 330 + 20), Vector3(-330 + 24, 1.5, 330 - 14), -8.0)
+	look(Vector3(-330, 8, 330 + 30), Vector3(-330, 3, 330), -8.0)
 	await create_timer(3.0).timeout
 	var b := centre("kittiwake")
 	look(b + Vector3(-3.0, 1.0, 8.0), b, -10.0)

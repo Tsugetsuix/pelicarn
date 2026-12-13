@@ -123,6 +123,33 @@ func run():
 	check(wild("puffin").is_empty(), "Puffin Isle's animals go when everyone leaves")
 	check(not wild("hedgehog").is_empty() or not wild("mallard").is_empty(), "Bramble Isle's animals appear")
 
+	print("6b. generated islands: groups live in their named areas")
+	var gull_isle = scene.get_node("WildIslands/gullrock")
+	var areas: Dictionary = gull_isle.get_meta("areas", {})
+	check(areas.has("Bird Cliffs") and areas.has("Seal Cove"), "Gullrock has its named areas (%s)" % [areas.keys()])
+	await goto(gull_isle.global_position + Vector3(0, 6.0, 30))
+	await wait(1.5)
+	var placed := 0
+	var off := []
+	for c in get_nodes_in_group("wildlife"):
+		var zone: Dictionary = IDB.zone_of("gullrock", c.species_id)
+		var ar: Dictionary = areas.get(str(zone.get("area", "")), {})
+		if ar.is_empty():
+			continue
+		var d: float = Vector2(c.found_position.x - ar.global.x, c.found_position.z - ar.global.z).length()
+		if d <= float(ar.radius) * 1.6:
+			placed += 1
+		else:
+			off.append("%s %.0f m" % [c.species_id, d])
+	check(placed >= 8 and off.is_empty(), "every Gullrock group's home is inside its area (%d placed, off: %s)" % [placed, off])
+	var clue_ok := true
+	for cl in gull_isle.get_children():
+		if cl.get("species_id") != null and cl.get("need_id") != null:
+			var ar2: Dictionary = areas.get(str(IDB.zone_of("gullrock", cl.species_id).get("area", "")), {})
+			if not ar2.is_empty() and Vector2(cl.global_position.x - ar2.global.x, cl.global_position.z - ar2.global.z).length() > float(ar2.radius) * 1.6:
+				clue_ok = false
+	check(clue_ok, "habitat clues sit in their species' area")
+
 	print("7. completion is discovery")
 	var Pr = root.get_node("Progress")
 	check(not Pr.completed, "not complete yet")

@@ -113,17 +113,29 @@ func _update_populations(world: Node) -> void:
 			near = minf(near, (pl as Node3D).global_position.distance_to(centre))
 		var have := _pops.has(island_id)
 		if not have and near < SPAWN_RANGE:
-			_pops[island_id] = spawn_population(world, island_id, centre)
+			_pops[island_id] = spawn_population(world, island_id, centre, _island_node(island_id))
 		elif have and near > DESPAWN_RANGE:
 			clear_population(island_id)
 	for island_id in _pops.keys():
 		_pops[island_id] = (_pops[island_id] as Array).filter(func(c): return is_instance_valid(c))
 
 
-## Spawns the island's animals now. Returns them.
-func spawn_population(world: Node, island_id: String, centre: Vector3) -> Array:
+## The island node that owns an anchor (generated islands make their own
+## anchor; hand-made ones keep theirs under "Anchors"), or null.
+func _island_node(island_id: String) -> Node:
+	for a in get_tree().get_nodes_in_group("anchor"):
+		if str(a.get("island_id")) == island_id and a.get_parent() and str(a.get_parent().get("island_id")) == island_id:
+			return a.get_parent()
+	return null
+
+
+## Spawns the island's animals now. Returns them. On islands with generated
+## terrain, groups live in their zone's named area (IslandTerrain areas).
+func spawn_population(world: Node, island_id: String, centre: Vector3, island: Node = null) -> Array:
 	var out: Array = []
 	var day: int = GameClock.day
+	var terrain: Node = IslandTerrain.terrain_of(island) if island else null
+	var areas: Dictionary = terrain.get_areas() if terrain else {}
 	for zone in IslandsDB.ZONES.get(island_id, []):
 		for species_id in zone.species:
 			var sp := SpeciesDB.get_species(species_id)
@@ -141,6 +153,23 @@ func spawn_population(world: Node, island_id: String, centre: Vector3) -> Array:
 			var r := float(zone.r)
 			var home := centre + Vector3(at.x + rng.randf_range(-r, r) * 0.5, 0.0, at.y + rng.randf_range(-r, r) * 0.5)
 			var swims: bool = CreatureFamilies.params(species_id).get("style", "") == "swim"
+			var area := str(zone.get("area", ""))
+			if areas.has(area):
+				var home_l: Vector3 = terrain.random_point(area, rng)
+				var spread := RandomNumberGenerator.new()
+				spread.randomize()
+				for i in count:
+					var spot: Vector3 = terrain.to_global(home_l)
+					# Members gather near the group's home, inside the area.
+					for k in 6:
+						var p: Vector3 = terrain.random_point(area, spread)
+						if p.distance_to(home_l) < 7.0 + i * 1.5:
+							spot = terrain.to_global(p)
+							break
+					var c2 := _make(world, species_id, scene_path, spot, island_id)
+					c2.found_position = terrain.to_global(home_l)
+					out.append(c2)
+				continue
 			for i in count:
 				var spot: Variant = ground_near(home, 4.0 + i, centre.y, swims)
 				if spot == null:

@@ -19,7 +19,7 @@ Last updated: 2026-12-12
 - **Platform.** Windows PC on Steam first. Solo developer working with AI.
 - **Tone.** Cozy. Creatures can die from neglect, with little or no effect on progression.
 - **Look.** Stylized 3D in the spirit of co-op "friendslop" games like RV There Yet?; references in `references/`.
-- **Players.** Online co-op for at least 4 players at launch (one host plus up to 3 friends, sharing the host's save), and fully playable alone (decided 2026-12-12; was "single player first, co-op-ready"). The networking foundation is in: see the "Co-op" section of `CLAUDE.md`.
+- **Players.** Online co-op for at least 4 players at launch (one host plus up to 3 friends, sharing the host's save), and fully playable alone (decided 2026-12-12; was "single player first, co-op-ready"). The networking foundation is in: see the "Co-op" section of `CLAUDE.md`. Plan to sale: "Pelicarn road to sale.md".
 - **Camera.** Third person by default, with a first-person toggle.
 - **Art direction.** Bright, chunky stylized 3D with warm steampunk materials. The ship is an airship with a pelican head as its front, the beak big enough to hold a room.
 - **Creatures.** Real animals for familiar species, invented creatures for rare and legendary ones.
@@ -120,3 +120,7 @@ Answers:
 1. Progression: a mix of all of them (ship rooms and enclosures, crew, tools, reputation, regions), unlocked in steps.
 2. Story: open-ended. The game counts as finished once every creature has been found and every zone unlocked.
 3. Building: yes. Godot 4.8 (stable, win64) is in `godot/`. A GitHub repository may be created.
+
+## Road to sale (2026-12-12)
+
+Romke asked for the game to become something a 15 to 25 year old would pay for. The prioritised design plan is in "Pelicarn road to sale.md": solid world first, then hands-on rescue and care, then the airship as the star, then sale readiness. No new species, islands or seas until those are in.

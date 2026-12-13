@@ -2,8 +2,8 @@
 
 - Romke is the solo developer, has no coding or Godot experience, and relies fully on AI. Explain what to click in the Godot editor in plain steps; avoid jargon.
 - Engine: Godot 4.8 stable, GDScript, Forward Plus renderer. Project lives in `game/`. The editor binary is in `godot/` and is not committed.
-- Read `Pelicarn plan status.md`, `Pelicarn first playable.md` and `Pelicarn milestone 2.md` before building. Keep plan files updated when decisions change; never delete Romke's files.
-- Single player first, but co-op-ready: keep input reading in one function per actor, keep one authority for shared state (e.g. the `GameClock` autoload), and avoid logic that assumes exactly one player where it is cheap to avoid.
+- Read `Pelicarn plan status.md`, `Pelicarn road to sale.md` (current priorities), `Pelicarn first playable.md` and `Pelicarn milestone 2.md` before building. Keep plan files updated when decisions change; never delete Romke's files.
+- Co-op for at least 4 players at launch (decided 2026-12-12), still playable alone; see the Co-op section of `Pelicarn road to sale.md`. Build every new system host-authoritative and never assume exactly one player: keep input reading in one function per actor, keep one authority for shared state (e.g. the `GameClock` autoload), and avoid logic that assumes exactly one player where it is cheap to avoid.
 - Placeholder art uses CSG primitives and simple materials. Real art comes later (bright, chunky stylized 3D with warm steampunk materials).
 - Validate changes headless before handing over: `godot --headless --path game --import`, then `godot --headless --path game --script res://tests/smoke_full_rescue.gd` (plays a full rescue and prints what happens; extend it when adding features).
 - Separate from Romke's graveyard incremental game; don't mix them.
@@ -110,7 +110,7 @@ Pelicarn launches with online co-op: one host plus up to 3 friends, all crew on 
 
 ## Open exploration (wildlife and field notebook, 2026-12-13; see `Pelicarn open exploration.md`)
 
-- Islands are zones with wild populations: `IslandsDB.ZONES` (per island: named zones, local `at` Vector2 from the island centre = anchor - (0,0,80), radius `r`, `species`); helpers `pool_of`, `zone_of`, `islands_of`. Every species must be in some zone (`tests/smoke_wildlife.gd` checks).
+- Islands are zones with wild populations: `IslandsDB.ZONES` (per island: named zones; on generated islands `area` names the terrain area from `IslandTerrain.AREAS`, and wildlife, patients and clues use `terrain.random_point(area, rng)`; local `at` Vector2 from the island centre = anchor - (0,0,80), radius `r`, `species`); helpers `pool_of`, `zone_of`, `islands_of`. Every species must be in some zone (`tests/smoke_wildlife.gd` checks).
 - Autoload `Wildlife` (`scripts/world/wildlife.gd`, after Social): host spawns healthy animals near players (`SPAWN_RANGE` 190 m, gone past 300 m; counts by rarity in `COUNT`/`PRESENT`/`SIZE_CAP`, rolled per day), and watches for every player: seeing an animal (18 m, line of sight, 1 s) calls `Archive.discover`; watching it show a need (11 m, 3 s, brain `showing_need()`) calls `Archive.add_note`; seeing a hurt one sets meta `spotted`. `Wildlife.enabled = false` for tests that need an island to themselves. Co-op: Net section `wildlife`; their motion goes with `_creature_motion`.
 - Healthy animals are `Creature`s with `wild_healthy = true` (set before adding to the tree): group `wildlife` (NOT `creature`, so care/goals/saves never see them), not interactable, no label or bandage. The brain has state `ROUTINE` (`routine` forage/nest/bathe -> food/nook/basin; REST at bedtime -> lamp) and counts `scares`.
 - Completion is discovery: `Progress.discovered_count`, sea charts and the ending use `Archive.is_discovered` (seen, registered or released). Releasing works anywhere within `Creature.RELEASE_RADIUS` (60 m) of where it was found.
