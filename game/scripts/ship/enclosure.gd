@@ -42,7 +42,7 @@ const LABELS := {
 ## Size of the area on the floor, centred on this node.
 @export var size: Vector2 = Vector2(10, 10)
 
-var settings := {"food": "fish", "nook": "none", "basin": "empty", "lamp": "bright"}
+var settings := {"food": "fish", "nook": "none", "basin": "empty", "lamp": "bright", "mess": 0, "swept": false}
 
 @onready var burrow_visual: Node3D = $Burrow
 @onready var leaves_visual: Node3D = $Leaves
@@ -50,8 +50,21 @@ var settings := {"food": "fish", "nook": "none", "basin": "empty", "lamp": "brig
 @onready var lamp: OmniLight3D = $LampPost/Light
 
 
+const MessScript := preload("res://scripts/care/care_mess.gd")
+## Where droppings can appear (pen-local x, z); `settings.mess` is a bitmask.
+const MESS_SPOTS := [Vector2(-1.3, -1.4), Vector2(1.6, 0.7), Vector2(-0.6, 2.1), Vector2(2.0, -1.9)]
+## The hour each morning when a patient's pen gets a little messy.
+const MESS_HOUR := 5
+
+var _dial: Node3D = null
+var _food_heap: MeshInstance3D = null
+var _dial_index: int = -1
+
+
 func _ready() -> void:
 	add_to_group("enclosure")
+	_build_care_bits()
+	GameClock.hour_changed.connect(_on_hour)
 	_update_visuals()
 
 
@@ -92,6 +105,10 @@ func is_dimmed() -> bool:
 
 func _process(_delta: float) -> void:
 	lamp.light_energy = 0.25 if is_dimmed() else 2.0
+	# Food shows in the bowl once today's meal is in (every machine).
+	if _food_heap:
+		var p := patient()
+		_food_heap.visible = p != null and bool(p.get("fed_today"))
 
 
 ## Re-applies the visuals after settings were changed from outside (loading).
@@ -111,25 +128,23 @@ func _update_visuals() -> void:
 	water_visual.visible = settings.basin != "empty"
 	var mat := water_visual.material_override as StandardMaterial3D
 	if mat:
-		match settings.basin:
-			"dust_bath": mat.albedo_color = Color("d59950")
-			"snow_bank": mat.albedo_color = Color("e1f7ff")
-			"mud_wallow": mat.albedo_color = Color("6b4a2e")
-			"mist_spray": mat.albedo_color = Color("d4eef7")
-			"shallow_dish", "fresh": mat.albedo_color = Color("87d9ef")
-			_: mat.albedo_color = Color("19619b")
+		mat.albedo_color = CareItem.fill_color(str(settings.basin))
 	water_visual.scale = Vector3(0.65, 1, 0.65) if settings.basin == "shallow_dish" else Vector3.ONE
+	_update_care_bits()
 
 
-## Sets one setting directly (used by the option picker).
-func set_option(setting: String, value: String) -> void:
+## Sets one setting directly. The single place a care setting changes: the
+## hands-on actions (bowl, bucket, nook kit, lamp dial) all end up here.
+func set_option(setting: String, value: String, quiet: bool = false) -> void:
 	if value not in OPTIONS.get(setting, []):
 		return
 	if not multiplayer.is_server():
 		get_node("/root/Net").request_set_option(self, setting, value)  # co-op: the host decides
 		return
 	settings[setting] = value
-	if setting == "food":
+	if quiet:
+		pass
+	elif setting == "food":
 		Events.notify("The bowl will get %s." % LABELS[value])
 	else:
 		Events.notify({"nook": "The nook is now: %s.", "basin": "The basin now holds: %s.", "lamp": "The lamp is now: %s."}[setting] % LABELS[value])
@@ -200,3 +215,225 @@ func _float_at(station_kind: String, text: String) -> void:
 	if at != self:
 		InteractFX.press(at)
 	InteractFX.float_text(at, text, 3.0 if station_kind == "lamp" else 1.7)
+
+
+# --- Hands-on care (see CLAUDE.md "Hands-on care") ----------------------------
+# Every action runs on the host (stations call these from interact()) and ends
+# in set_option(), so the settings stay the one record of the pen.
+
+## Host: `item` (food) goes into the bowl. Returns true if it was used.
+func put_food(item: CareItem) -> bool:
+	var p := patient()
+	var bowl := _station_node("food")
+	if p and p.fed_today and p.ate_right_food:
+		Events.notify("The %s is full and happy. Save the food for tomorrow." % p.species_short_name())
+		InteractFX.float_text(bowl, "Full!", 1.2)
+		return false
+	var food := item.value
+	item.consume()
+	set_option("food", food, true)
+	InteractFX.press(bowl)
+	InteractFX.float_text(bowl, "In the bowl: " + str(LABELS.get(food, food)), 1.4)
+	if p:
+		if not p.feed(food):
+			Events.notify("The %s already had a nibble today. It sniffs the new food and turns away." % p.species_short_name())
+	else:
+		Events.notify("%s is in the bowl, ready for a patient." % str(LABELS.get(food, food)).capitalize())
+	return true
+
+
+## Host: pour a full bucket into the basin, or scoop the basin out with an
+## empty one (so a wrong fill is easy to undo).
+func pour(bucket: CareItem) -> void:
+	var basin := _station_node("basin")
+	if bucket.value == "":
+		if settings.basin == "empty":
+			Events.notify("The bucket is empty. Fill it at the water pump.")
+			return
+		bucket.set_value(str(settings.basin))
+		set_option("basin", "empty", true)
+		InteractFX.float_text(basin, "Scooped out", 1.2)
+		Events.notify("You scoop the basin out into the bucket.")
+		return
+	var fill := bucket.value
+	bucket.set_value("")
+	set_option("basin", fill)
+	InteractFX.float_text(basin, "Splash!", 1.0)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_sfx"):
+		audio.play_sfx("splash_in", basin.global_position)
+
+
+## Host: set a nook kit down at the nook spot (replaces the old nook).
+func place_nook(item: CareItem) -> void:
+	var nook := item.value
+	item.consume()
+	set_option("nook", nook)
+	InteractFX.press(_station_node("nook"))
+
+
+## Host: sweep droppings spot `index`. Returns true if there was mess there.
+func sweep(index: int) -> bool:
+	var mask := int(settings.get("mess", 0))
+	if mask & (1 << index) == 0:
+		return false
+	settings.mess = mask & ~(1 << index)
+	if int(settings.mess) == 0:
+		settings.swept = true
+		Events.notify("Spotless! A clean pen helps a patient heal a little faster.")
+	_update_visuals()
+	return true
+
+
+## True when the pen was swept clean since its last mess (daily care bonus).
+func is_clean() -> bool:
+	return int(settings.get("mess", 0)) == 0 and bool(settings.get("swept", false))
+
+
+func mess_count() -> int:
+	var n := 0
+	var mask := int(settings.get("mess", 0))
+	for i in MESS_SPOTS.size():
+		if mask & (1 << i):
+			n += 1
+	return n
+
+
+## Host: a patient makes a little mess each morning (1-2 spots).
+func add_mess() -> void:
+	var p := patient()
+	if p == null:
+		return
+	var mask := int(settings.get("mess", 0))
+	var adds := 1 + (randi() % 2)
+	for i in adds:
+		mask |= 1 << (randi() % MESS_SPOTS.size())
+	settings.mess = mask
+	settings.swept = false
+	_update_visuals()
+
+
+func _on_hour(hour: int) -> void:
+	if hour == MESS_HOUR and multiplayer.is_server():
+		add_mess()
+
+
+# --- Readout: the old picker, read-only ---------------------------------------
+
+const HOW_TO := {
+	"food": "To change it: take food from the pantry crate beside the pen and put it in the bowl.",
+	"nook": "To change it: take a nook kit from Nell's store (workshop) and set it down at the nook spot.",
+	"basin": "To change it: fill a bucket at the water pump and pour it in. An empty bucket scoops it out.",
+	"lamp": "To change it: turn the dial on the lamp post (press E on it).",
+}
+
+
+## For the HUD picker. "view:<setting>" is the read-only readout.
+func picker_spec(setting: String) -> Dictionary:
+	var read_only := setting.begins_with("view:")
+	var s := setting.trim_prefix("view:")
+	var hint := "Not sure? Press Tab to read the archive and your field notes."
+	var p := patient()
+	if p:
+		var need_id := SpeciesDB.need_for_setting(p.species_id, s)
+		if need_id != "" and Archive.knows(p.species_id, need_id):
+			hint = "The archive says: " + SpeciesDB.need(p.species_id, need_id).archive
+		elif need_id != "" and Archive.has_note(p.species_id, need_id):
+			hint = "Your field note: " + SpeciesDB.need(p.species_id, need_id).clue
+	var titles := {"food": "Food: what goes in the bowl?", "nook": "Nook: where does it rest?",
+		"basin": "Basin: what goes in it?", "lamp": "Lamp: when is the space dim?"}
+	return {"title": titles.get(s, s), "options": OPTIONS.get(s, []), "labels": LABELS, "current": settings.get(s, ""),
+		"hint": hint, "read_only": read_only,
+		"footer": (HOW_TO.get(s, "") + " Esc to close.") if read_only else "Click an option. Esc to close."}
+
+
+func picker_choose(setting: String, value: String) -> void:
+	if not setting.begins_with("view:"):
+		set_option(setting, value)
+
+
+# --- Looks: lamp dial, droppings, food in the bowl -----------------------------
+
+func _station_node(kind: String) -> Node3D:
+	for c in get_children():
+		if c.get("kind") == kind:
+			return c
+	return self
+
+
+func _build_care_bits() -> void:
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.85, 0.65, 0.28)
+	brass.metallic = 0.6
+	brass.roughness = 0.35
+	var post := get_node_or_null("LampPost") as Node3D
+	if post:
+		# A round dial on the post, facing the middle of the pen.
+		var holder := Node3D.new()
+		holder.name = "DialHolder"
+		holder.position = Vector3(0, 1.15, 0)
+		post.add_child(holder)
+		holder.rotation = Vector3(0, atan2(-post.position.x, -post.position.z), 0)
+		var face := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.2
+		disc.bottom_radius = 0.2
+		disc.height = 0.04
+		face.mesh = disc
+		face.material_override = brass
+		face.rotation.x = PI / 2
+		face.position = Vector3(0, 0, 0.2)
+		holder.add_child(face)
+		_dial = Node3D.new()
+		_dial.name = "Dial"
+		_dial.position = Vector3(0, 0, 0.23)
+		holder.add_child(_dial)
+		var needle := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(0.04, 0.17, 0.02)
+		needle.mesh = bar
+		var dark := StandardMaterial3D.new()
+		dark.albedo_color = Color(0.25, 0.15, 0.1)
+		needle.material_override = dark
+		needle.position = Vector3(0, 0.08, 0)
+		_dial.add_child(needle)
+	var bowl := get_node_or_null("FeedingBowl") as Node3D
+	if bowl:
+		_food_heap = MeshInstance3D.new()
+		_food_heap.name = "FoodHeap"
+		var heap := SphereMesh.new()
+		heap.radius = 0.24
+		heap.height = 0.16
+		_food_heap.mesh = heap
+		_food_heap.material_override = StandardMaterial3D.new()
+		_food_heap.position = Vector3(0, 0.17, 0)
+		_food_heap.visible = false
+		bowl.add_child(_food_heap)
+	for i in MESS_SPOTS.size():
+		var m := MessScript.new()
+		m.name = "Mess%d" % i
+		m.index = i
+		m.enclosure = self
+		m.position = Vector3(MESS_SPOTS[i].x, 0.02, MESS_SPOTS[i].y)
+		add_child(m)
+
+
+func _update_care_bits() -> void:
+	if _food_heap:
+		(_food_heap.material_override as StandardMaterial3D).albedo_color = CareItem.FOOD_COLORS.get(str(settings.food), Color(0.8, 0.6, 0.3))
+	var mask := int(settings.get("mess", 0))
+	for i in MESS_SPOTS.size():
+		var m := get_node_or_null("Mess%d" % i) as Node3D
+		if m:
+			m.call("set_dirty", mask & (1 << i) != 0)
+	if _dial:
+		var opts: Array = OPTIONS.lamp
+		var idx := opts.find(settings.lamp)
+		var angle := -0.75 * PI + 1.5 * PI * float(idx) / float(opts.size() - 1)
+		if idx != _dial_index and _dial.is_inside_tree() and _dial_index >= 0:
+			var tw := _dial.create_tween()
+			tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(_dial, "rotation:z", -angle, 0.35)
+		else:
+			_dial.rotation.z = -angle
+		_dial_index = idx

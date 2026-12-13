@@ -8,7 +8,10 @@ extends Carryable
 enum State { WILD, IN_CARE, READY }
 
 ## Recovery points per day: a base amount if fed (less if the food was
-## wrong), plus a bonus per other need met.
+## wrong), plus a bonus per other need met, plus a little for a swept pen.
+const CLEAN_RECOVERY := 4.0
+## A mid-recovery check at the treatment table is due from this recovery on.
+const MID_TREATMENT_AT := 30.0
 const BASE_RECOVERY := 15.0
 const WRONG_FOOD_RECOVERY := 5.0
 const RECOVERY_PER_NEED := 12.0
@@ -50,6 +53,15 @@ var wriggle: float = 0.0
 var _carrier_rising: bool = false
 var _loose_look: bool = false
 var _anim_rate: float = 1.0
+## Treatment table (see treatment_table.gd): how many treatments it has had
+## (0 = intake due, 1 = mid-recovery check due, 2 = done) and the recovery
+## bonus they earned (0.0 to 0.25, i.e. up to +25%).
+var treatments: int = 0
+var treat_bonus: float = 0.0
+## True while it lies on a treatment table during a mini-game (can't be picked up).
+var in_treatment: bool = false
+## Behaviour aboard that shows what it needs (care_mood.gd), on every machine.
+var care_mood: Node = null
 
 @onready var mood_label: Label3D = $MoodLabel
 @onready var body_visual: Node3D = $Animal
@@ -68,6 +80,9 @@ func _ready() -> void:
 	brain = CreatureBrain.new()
 	brain.name = "Brain"
 	add_child(brain)
+	care_mood = load("res://scripts/care/care_mood.gd").new()
+	care_mood.name = "CareMood"
+	add_child(care_mood)
 	anim = body_visual.find_child("AnimationPlayer", true, false)
 	if anim:
 		for a in anim.get_animation_list():
@@ -90,6 +105,31 @@ func missing_tool() -> String:
 	if Progress.can_carry(size()):
 		return ""
 	return UpgradesDB.CARRY_TOOL[size()]
+
+
+func can_interact(player: Node3D) -> bool:
+	return not in_treatment and super.can_interact(player)
+
+
+## Which treatment is due at the table: "intake", "mid" or "" (none).
+func treatment_due() -> String:
+	if state == State.READY:
+		return ""
+	if treatments == 0:
+		return "intake"
+	if treatments == 1 and state == State.IN_CARE and recovery >= MID_TREATMENT_AT:
+		return "mid"
+	return ""
+
+
+## Host: a treatment mini-game finished with `score` (0..1). Never fails:
+## even a clumsy try counts, it just earns a smaller bonus.
+func apply_treatment(score: float) -> void:
+	score = clampf(score, 0.0, 1.0)
+	treatments = mini(2, treatments + 1)
+	# The bonus is the average of the treatments so far, up to +25%.
+	var earned := 0.25 * score
+	treat_bonus = earned if treatments == 1 else (treat_bonus + earned) * 0.5
 
 
 func get_prompt() -> String:
@@ -217,6 +257,8 @@ func _process(delta: float) -> void:
 func _wanted_animation() -> String:
 	if is_loose():
 		return brain.anim_name
+	if care_mood and str(care_mood.get("anim_name")) != "":
+		return str(care_mood.get("anim_name"))
 	if state == State.READY:
 		return "walk"
 	if is_sleep_time(GameClock.time_of_day):
@@ -462,11 +504,13 @@ func _face(point: Vector3) -> void:
 # --- Care -----------------------------------------------------------------
 
 func feed(food: String) -> bool:
-	if fed_today:
+	var food_need := SpeciesDB.need(species_id, "food")
+	var right: bool = food == food_need.get("value", "")
+	# One meal a day; but a wrong meal can be put right the same day.
+	if fed_today and (ate_right_food or not right):
 		return false
 	fed_today = true
-	var food_need := SpeciesDB.need(species_id, "food")
-	ate_right_food = food == food_need.get("value", "")
+	ate_right_food = right
 	if ate_right_food:
 		var audio := get_node_or_null("/root/Audio")
 		if audio:
@@ -506,7 +550,9 @@ func _on_day_started(_day: int) -> void:
 			var pace := 2.0 / maxf(1.0, float(SpeciesDB.get_species(species_id).get("care_days", 2)))
 			if Progress.is_built("sick_bay"):
 				pace *= 1.25  # Dr. Ada's treatments
-			recovery = minf(100.0, recovery + (base + RECOVERY_PER_NEED * others) * pace)
+			pace *= 1.0 + treat_bonus  # the treatment table mini-games
+			var clean := CLEAN_RECOVERY if enclosure and enclosure.has_method("is_clean") and enclosure.is_clean() else 0.0
+			recovery = minf(100.0, recovery + (base + RECOVERY_PER_NEED * others + clean) * pace)
 		for need_id in met:
 			if Archive.confirm(species_id, need_id):
 				Events.notify("New archive entry: " + SpeciesDB.need(species_id, need_id).archive)
