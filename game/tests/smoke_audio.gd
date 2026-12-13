@@ -121,6 +121,12 @@ func run() -> void:
 			missing.append(sid)
 		Au.play_creature_call(sid, player.global_position)
 	Au.play_creature_call("unknown_beast", Vector3.ZERO)
+	for sid in ["puffin", "hedgehog"]:
+		Au.play_startle(sid, player.global_position)
+	for n in ["pump_gush", "bucket_pour", "broom_swish", "food_plop", "dial_click", "bandage_wrap", "thorn_pop",
+			"medicine_gulp", "creature_eep", "heart_chime", "startle_flap", "startle_squeak", "toss_whoosh", "munch",
+			"wriggle_squeak", "pinch_ow"]:
+		check(Au.has_sfx(n), "care/catching sound " + n)
 	print("  call families: ", fams)
 	check(missing.is_empty(), "every species has a call (%d species) %s" % [SpeciesDB.all_ids().size(), missing])
 

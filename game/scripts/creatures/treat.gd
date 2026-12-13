@@ -69,6 +69,9 @@ static func toss_for(player: Node3D) -> Node3D:
 	var world: Node = player.get_tree().current_scene if player.get_tree().current_scene else player.get_parent()
 	world.add_child(t)
 	t.call("launch", start, land)
+	var audio := player.get_node_or_null("/root/Audio")
+	if audio:
+		audio.play_sfx("toss_whoosh", start)
 	# Too many lying around: the oldest crumbles.
 	var all := player.get_tree().get_nodes_in_group("treat")
 	if all.size() > MAX_TREATS:
@@ -137,7 +140,7 @@ func _on_landed() -> void:
 	landed = true
 	InteractFX.squash([_mesh] as Array[Node3D], Vector3(1.3, 0.6, 1.3), 0.25)
 	if audio:
-		audio.play_sfx("bush_rustle", global_position, -4.0)
+		audio.play_sfx("food_plop", global_position, -4.0)
 
 
 ## A creature starts eating (host; clients see it through the section).

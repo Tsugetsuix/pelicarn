@@ -862,3 +862,230 @@ def _ratchet():
         place(x, c * (0.6 + 0.05 * k), 0.06 * k)
     place(x, modes(samples(0.3), [420, 980, 1900], [0.06, 0.04, 0.02], [0.6, 0.4, 0.2], rng), 0.47)
     return x
+
+
+# --- care chores ------------------------------------------------------------
+
+@sound("pump_gush", -8, room=0.08)
+def _pump_gush():
+    """Hand pump: two squeaky strokes, then water gushing into a basin."""
+    rng = R(40)
+    n = samples(1.6)
+    t = tvec(n)
+    x = np.zeros(n)
+    for k in range(2):
+        m = samples(0.22)
+        s = np.linspace(0, 1, m)
+        sq = svf(noise(m, rng) * 0.3 + np.sin(phase_of(glide(700, 1100, m), m)) * 0.4,
+                 glide(900, 1500, m), 5.0, "bp") * np.sin(s * math.pi)
+        place(x, sq * 0.5, 0.25 * k)
+        place(x, thump(samples(0.15), 160, 90, 0.03, rng) * 0.5, 0.25 * k + 0.18)
+    g0 = samples(0.45)
+    e = np.zeros(n)
+    e[g0:] = np.clip((t[g0:] - t[g0]) / 0.05, 0, 1) * np.exp(-(t[g0:] - t[g0]) / 0.55)
+    x += svf(noise(n, rng), glide(700, 1300, n, 0.5), 0.8, "bp") * e * 0.9
+    x += lowpass(noise(n, rng), 400) * e * 0.5
+    _bubbles(x, rng, 25, 0.5, 0.9, amp=0.2)
+    return x
+
+
+@sound("bucket_pour", -9, room=0.06)
+def _bucket_pour():
+    rng = R(41)
+    n = samples(1.3)
+    t = tvec(n)
+    e = np.clip(t / 0.12, 0, 1) * np.clip((1.1 - t) / 0.4, 0, 1)
+    x = svf(noise(n, rng), glide(1800, 900, n, 0.6), 1.1, "bp") * e * 0.8
+    x += lowpass(noise(n, rng), 500) * e * 0.4
+    _bubbles(x, rng, 35, 0.05, 1.0, lo=500, hi=1800, amp=0.18)
+    # bucket handle clank at the start
+    place(x, modes(samples(0.25), [880, 1730, 3100], [0.06, 0.04, 0.02], [0.4, 0.25, 0.1], rng), 0.0)
+    return x
+
+
+@variations("broom_swish", 3, -12, room=0.04)
+def _broom(rng, i):
+    n = samples(0.5)
+    t = tvec(n)
+    e = np.sin(np.clip(t / 0.4, 0, 1) * math.pi) ** 1.3
+    x = svf(noise(n, rng), glide(2500, 5000, n) if i % 2 else glide(5000, 2500, n), 1.2, "bp") * e * 0.6
+    x += grains(n, 1400, 0.003, 3000, 9000, rng, e) * 0.5
+    return x
+
+
+@sound("food_plop", -10, room=0.06)
+def _food_plop():
+    rng = R(42)
+    n = samples(0.5)
+    x = np.zeros(n)
+    # handful landing in a clay bowl: a soft thud, a few bits rattling, a bowl ring
+    place(x, thump(samples(0.2), 220, 120, 0.03, rng) * 0.7, 0.0)
+    for k in range(6):
+        c = modes(samples(0.03), [rng.uniform(1800, 3200)], [0.006], [0.4], rng)
+        place(x, c * rng.uniform(0.4, 1.0), float(0.01 + rng.uniform(0, 0.12)))
+    place(x, modes(samples(0.4), [620, 1430, 2600], [0.12, 0.06, 0.03], [0.25, 0.12, 0.05], rng), 0.0)
+    return x
+
+
+@sound("dial_click", -12, room=0.06)
+def _dial_click():
+    """Lamp or valve dial: three quick detents and a soft brass tick."""
+    rng = R(43)
+    x = np.zeros(samples(0.35))
+    for k in range(3):
+        c = modes(samples(0.04), [3200 * rng.uniform(0.97, 1.03), 5200], [0.006, 0.004], [0.5, 0.2], rng)
+        place(x, c * (0.6 + 0.15 * k), 0.05 * k)
+    place(x, modes(samples(0.2), [1500, 2900], [0.05, 0.03], [0.3, 0.15], rng), 0.16)
+    return x
+
+
+# --- treatment --------------------------------------------------------------
+
+@sound("bandage_wrap", -11, room=0.04)
+def _bandage_wrap():
+    rng = R(44)
+    n = samples(0.9)
+    t = tvec(n)
+    x = np.zeros(n)
+    for k in range(3):  # three soft cloth passes
+        m = samples(0.26)
+        s = np.linspace(0, 1, m)
+        e = np.sin(s * math.pi) ** 1.5
+        p = svf(noise(m, rng), glide(1200, 2800, m), 0.9, "bp") * e * 0.6
+        p += grains(m, 500, 0.005, 1500, 5000, rng, e) * 0.3
+        place(x, p, 0.28 * k)
+    return lowpass(x, 6000)
+
+
+@sound("thorn_pop", -9, room=0.05)
+def _thorn_pop():
+    rng = R(45)
+    x = np.zeros(samples(0.45))
+    # small tug, then a cork-like pop and a tiny sparkle of relief
+    m = samples(0.12)
+    s = np.linspace(0, 1, m)
+    place(x, svf(noise(m, rng), glide(600, 1400, m), 4.0, "bp") * s * 0.3, 0.0)
+    pop = chirp(400, 1300, 0.03, 0.4, 0.3) + highpass(noise(samples(0.03), rng), 1500) * np.exp(-tvec(samples(0.03)) / 0.005) * 0.6
+    place(x, pop, 0.12)
+    place(x, bell(96, 0.3, 0.12), 0.15)
+    return x
+
+
+@sound("medicine_gulp", -10, room=0.04)
+def _medicine_gulp():
+    rng = R(46)
+    x = np.zeros(samples(0.7))
+    for k, f in enumerate([260, 230]):  # two gulps
+        m = samples(0.12)
+        s = np.linspace(0, 1, m)
+        g = sine(glide(f * 1.6, f, m, 0.5), m) * np.sin(s * math.pi) ** 0.8
+        g += lowpass(noise(m, rng), 600) * np.sin(s * math.pi) * 0.3
+        place(x, g, 0.05 + 0.22 * k)
+    # satisfied little "mm"
+    m = samples(0.2)
+    place(x, _formant(_harmonic(np.full(m, 330.0), m, 12, 1.2) * np.sin(np.linspace(0, math.pi, m)),
+                      [(300, 2, 1.0), (900, 3, 0.2)]) * 0.4, 0.48)
+    return x
+
+
+@variations("creature_eep", 3, -8, level=-18, room=0.05)
+def _eep(rng, i):
+    """Startled little flinch: a short rising squeak."""
+    f0 = rng.uniform(1300, 2000) * (1.3 if i == 2 else 1.0)
+    d = rng.uniform(0.09, 0.14)
+    x = np.zeros(samples(0.3))
+    n = samples(d)
+    s = np.linspace(0, 1, n)
+    f = f0 * (1 + 0.45 * s ** 0.6)
+    ph = phase_of(f, n)
+    place(x, (np.sin(ph) + 0.25 * np.sin(2 * ph)) * np.sin(s * math.pi) ** 0.6, 0.0)
+    return x
+
+
+@sound("heart_chime", -12, room=0.35, room_size=1.6)
+def _heart_chime():
+    x = np.zeros(samples(1.4))
+    place(x, kalimba(79, 0.9, 0.7), 0.0)
+    place(x, kalimba(84, 0.9, 0.7), 0.1)
+    place(x, bell(91, 1.0, 0.25), 0.2)
+    return x
+
+
+# --- loose creatures --------------------------------------------------------
+
+@variations("startle_flap", 3, -8, room=0.05)
+def _startle_flap(rng, i):
+    """Wings beating away: a burst of soft feathery whumps."""
+    x = np.zeros(samples(0.7))
+    at = 0.0
+    for k in range(int(rng.integers(4, 7))):
+        m = samples(0.07)
+        s = np.linspace(0, 1, m)
+        w = svf(noise(m, rng), glide(500, 1500, m), 0.8, "bp") * np.sin(s * math.pi) ** 2
+        w += lowpass(noise(m, rng), 300) * np.sin(s * math.pi) * 0.6
+        place(x, w * (1 - 0.1 * k), at)
+        at += rng.uniform(0.06, 0.09)
+    return x
+
+
+@variations("startle_squeak", 3, -8, level=-18, room=0.05)
+def _startle_squeak(rng, i):
+    x = np.zeros(samples(0.5))
+    at = 0.0
+    for k in range(2):
+        n = samples(rng.uniform(0.06, 0.1))
+        s = np.linspace(0, 1, n)
+        f = rng.uniform(2000, 3200) * (1 + 0.35 * np.sin(s * math.pi))
+        ph = phase_of(f, n)
+        place(x, (np.sin(ph) + 0.3 * np.sin(2 * ph)) * np.sin(s * math.pi), at)
+        at += samples(0.05) / SR + n / SR
+    return x
+
+
+@sound("toss_whoosh", -13, room=0.03)
+def _toss_whoosh():
+    rng = R(47)
+    n = samples(0.4)
+    t = tvec(n)
+    e = np.sin(np.clip(t / 0.35, 0, 1) * math.pi) ** 2
+    return svf(noise(n, rng), glide(800, 3500, n, 0.7), 1.5, "bp") * e
+
+
+@variations("munch", 3, -7, room=0.03)
+def _munch(rng, i):
+    x = np.zeros(samples(0.7))
+    for k in range(int(rng.integers(3, 5))):
+        m = samples(0.06)
+        c = grains(m, 2500, 0.003, 1500, 6000, rng, np.exp(-tvec(m) / 0.02)) * 0.8
+        c += thump(m, 180, 120, 0.015, rng) * 0.3
+        place(x, c, float(k * rng.uniform(0.11, 0.16)))
+    return x
+
+
+@variations("wriggle_squeak", 3, -9, level=-19, room=0.04)
+def _wriggle(rng, i):
+    """Protesting wriggle: wicker creak and a grumbly squeak."""
+    n = samples(0.6)
+    t = tvec(n)
+    x = _wicker(n, rng, dens=120, amp=0.3) * np.exp(-t / 0.3)
+    m = samples(rng.uniform(0.15, 0.22))
+    s = np.linspace(0, 1, m)
+    f = rng.uniform(1200, 1800) * (1 + 0.2 * np.sin(s * math.pi * 3))
+    ph = phase_of(f, m)
+    place(x, (np.sin(ph) + 0.3 * np.sin(2 * ph)) * np.sin(s * math.pi) * 0.8, 0.05)
+    return x
+
+
+@sound("pinch_ow", -9, room=0.05)
+def _pinch_ow():
+    """A nip (snap) and a small comic yelp from the player."""
+    rng = R(48)
+    x = np.zeros(samples(0.6))
+    place(x, modes(samples(0.05), [2200, 3600], [0.006, 0.004], [0.6, 0.3], rng), 0.0)
+    m = samples(0.28)
+    s = np.linspace(0, 1, m)
+    f = 380 * (1 + 0.5 * np.sin(np.clip(s * 1.4, 0, 1) * math.pi * 0.5)) * (1 - 0.25 * s)
+    v = _harmonic(f, m, 20, 1.0) * np.clip(s / 0.08, 0, 1) * np.clip((1 - s) / 0.4, 0, 1)
+    v = _formant(v, [(800, 2, 1.0), (1200, 2.5, 0.7), (2500, 3, 0.25)])  # "ow"
+    place(x, v * 0.7, 0.04)
+    return x
