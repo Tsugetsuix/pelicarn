@@ -125,11 +125,11 @@ def cloudreach(rng):
 
 
 def crags(rng):
-    rocky = env.terrain_mat("t_crags", grass=(0.38, 0.44, 0.26), grass2=(0.56, 0.56, 0.36), rock=(0.30, 0.30, 0.33), rock2=(0.55, 0.54, 0.56), snow_z=70)
-    isl = env.island("Crags", (0, 0, -2), radius=170, height=190, seed=77, peaks=3, cliff=0.75, mat=rocky)
+    rocky = env.terrain_mat("t_crags", grass=(0.38, 0.44, 0.26), grass2=(0.56, 0.56, 0.36), rock=(0.20, 0.20, 0.24), rock2=(0.38, 0.37, 0.40), snow_z=90)
+    isl = env.island("Crags", (0, 0, -2), radius=170, height=230, seed=77, peaks=3, cliff=0.35, mat=rocky)
     env.scatter_trees(isl, 220, rng, min_h=6, max_slope=0.9, kinds=("pine",), colors=((0.12, 0.24, 0.16), (0.18, 0.30, 0.18)), size=(1.4, 2.6))
     env.island("Crags2", (-320, -420, -2), radius=180, height=230, seed=78, peaks=2, cliff=0.8, mat=rocky)
-    _small_ship((130, 120, 110), math.radians(150), 0.45)
+    _small_ship((150, 60, 120), math.radians(100), 0.5)
     cm = env.cloud_mat(color=(0.92, 0.94, 0.98), sss_color=(0.7, 0.8, 1.0), emit=0.0)
     for k in range(14):
         env.cloud((rng.uniform(-500, 500), rng.uniform(-700, 100), rng.uniform(60, 140)), (90, 70, 40), seed=k + 40, m=cm, blobs=10)

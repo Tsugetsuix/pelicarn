@@ -46,12 +46,20 @@ def paste_center(canvas, im, box, shadow=True):
     x = x0 + (x1 - x0 - im.width) // 2
     y = y0 + (y1 - y0 - im.height) // 2
     if shadow:
-        a = im.split()[3].filter(ImageFilter.GaussianBlur(18))
-        sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        full = Image.new("L", canvas.size, 0)
+        full.paste(im.split()[3], (x + 6, y + 18))
+        a = full.filter(ImageFilter.GaussianBlur(18))
+        sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         sh.putalpha(a.point(lambda v: int(v * 0.35)))
-        canvas.alpha_composite(sh, (x + 6, y + 18))
+        canvas.alpha_composite(sh)
     canvas.alpha_composite(im, (x, y))
     return (x, y, x + im.width, y + im.height)
+
+
+def card(canvas, box, r):
+    ov = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(ov).rounded_rectangle(box, r, fill=(255, 248, 235, 20), outline=(255, 240, 210, 60), width=2)
+    canvas.alpha_composite(ov)
 
 
 def swatches(canvas, xy, colors, size=70, label_size=18):
@@ -143,7 +151,7 @@ def creature_sheet():
             if col == 0 and k:
                 y += cell + 40
             x = 60 + col * cell
-            d.rounded_rectangle((x + 8, y, x + cell - 8, y + cell - 8), 22, fill=(255, 248, 235, 22), outline=(255, 240, 210, 50), width=2)
+            card(c, (x + 8, y, x + cell - 8, y + cell - 8), 22)
             im = painted(Image.open(os.path.join(shots, cid + ".png")), brush=1)
             paste_center(c, im, (x + 22, y + 14, x + cell - 22, y + cell - 40), shadow=True)
             d = ImageDraw.Draw(c)
@@ -165,8 +173,8 @@ if __name__ == "__main__":
 ISLANDS = [
     ("puffin", "Puffin Isle (home)", "Hearthwater. Green sea cliffs, a lighthouse headland, a few white cottages and sea stacks. First impression of the game: sunny, breezy, safe."),
     ("saltmere", "Saltmere Harbour", "Hearthwater. A town stacked up the hill to the quay: tall narrow houses, warm windows at dusk, jetties and small boats."),
-    ("cloudreach", "Cloudreach Isles", "Skyreach. Floating islets with rocky roots above a sea of cloud, joined by rope bridges, a waterfall pouring into nothing."),
-    ("crags", "Eagle Crags", "Frostcrown. Steep pine slopes up to snow, cold clear light and low cloud caught between the peaks."),
+    ("cloudreach", "Cloudreach Isles", "Skyreach. Floating islets with rocky roots above a sea of cloud, joined by rope bridges. Lilac light, the brightest sky in the game."),
+    ("crags", "Eagle Crags", "Frostcrown. Snowy peaks over dark pines, cold clear light, low cloud caught on the slopes. (Rock needs more contrast: a first pass.)"),
 ]
 
 
@@ -211,7 +219,7 @@ def crew_sheet():
         if not os.path.exists(p):
             continue
         x = 70 + i * (cw + 18)
-        d.rounded_rectangle((x, 200, x + cw, 1290), 26, fill=(255, 248, 235, 18), outline=(255, 240, 210, 60), width=2)
+        card(c, (x, 200, x + cw, 1290), 26)
         im = painted(Image.open(p), brush=1)
         paste_center(c, im, (x + 30, 230, x + cw - 30, 1270))
         d = ImageDraw.Draw(c)

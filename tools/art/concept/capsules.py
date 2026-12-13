@@ -148,7 +148,7 @@ def main(key_focus=(0.42, 0.42), tall_focus=(0.5, 0.45)):
 
     for name, im in out.items():
         path = os.path.join(OUT, name)
-        if name.endswith("_hero_3840x1240.png") or name.startswith("title_card_3840"):
+        if name.endswith("_hero_3840x1240.png") or name.startswith("title_card_"):
             im.convert("RGB").save(path.replace(".png", ".jpg"), quality=92)
         else:
             (im if "logo" in name or "icon" in name else im.convert("RGB")).save(path)

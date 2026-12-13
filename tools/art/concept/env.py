@@ -125,7 +125,7 @@ def terrain_mat(name, grass=(0.22, 0.42, 0.10), grass2=(0.42, 0.52, 0.16), rock=
         mul = nt.nodes.new("ShaderNodeMath")
         mul.operation = "MULTIPLY"
         nt.links.new(snowf.outputs[0], mul.inputs[0])
-        nt.links.new(sep.outputs["Z"], mul.inputs[1])
+        nt.links.new(cl.outputs[0], mul.inputs[1])
         mix3 = nt.nodes.new("ShaderNodeMix")
         mix3.data_type = "RGBA"
         nt.links.new(mul.outputs[0], mix3.inputs[0])

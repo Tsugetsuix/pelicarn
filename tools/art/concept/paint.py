@@ -302,7 +302,15 @@ def label_box(im, xy, title, body, width=420, title_size=30, body_size=21, pad=1
         d.text((pad, pad + title_size + 10 + i * lh), ln, font=fb, fill=(240, 232, 218))
     mask = Image.new("L", card.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, width - 1, hgt - 1), 14, fill=255)
-    im.paste(card, xy, mask)
+    a = Image.fromarray((np.asarray(mask).astype(np.float32) / 255 * np.asarray(card.split()[3]).astype(np.float32)).astype(np.uint8))
+    textmask = Image.new("RGBA", card.size)
+    card.putalpha(a)
+    ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ov.paste(card, xy)
+    if im.mode == "RGBA":
+        im.alpha_composite(ov)
+    else:
+        im.paste(ov, (0, 0), ov)
     return hgt
 
 
