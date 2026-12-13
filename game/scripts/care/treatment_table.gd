@@ -1,0 +1,353 @@
+extends StaticBody3D
+## The treatment table (design 1.5). Carry a patient here and press E: it lies
+## down and a short mini-game opens for you (treatment_ui.gd): wrap the
+## bandage, pull thorns or give medicine. How well it goes sets a recovery
+## bonus of 0 to +25% (creature.apply_treatment). You can't fail.
+##
+## When: at intake (a patient that has never been treated) and once more
+## mid-recovery (creature.treatment_due() says which). The sick bay has one;
+## until it is built a simple table stands in the head room near Wren
+## (`fallback = true`, hidden once the sick bay exists).
+##
+## Co-op: the host decides. It picks the game, remembers who is treating
+## (`user_peer`) and who helps (`helper_peer`: a second player who presses E
+## here holds the creature still, which makes the game easier). Net section
+## "treatment" (net_list / net_apply) sends that to everyone; each machine
+## opens the UI only when it is its own player's turn. The result goes back
+## with Net.request_treatment_result -> finish_for().
+
+const TreatmentUI := preload("res://scripts/care/treatment_ui.gd")
+const GAMES := ["bandage", "thorns", "medicine"]
+## Give up waiting for a result after this long (a player who left, say).
+const TIMEOUT := 60.0
+## A helper must stay this close to the table.
+const HELP_RANGE := 3.2
+
+## True for the stand-in table near the archivist (no sick bay yet).
+@export var fallback: bool = false
+## Where the patient lies, local to this node.
+@export var top: Vector3 = Vector3(0, 0.92, 0)
+
+var user_peer: int = 0
+var helper_peer: int = 0
+var session: int = 0
+var game: String = ""
+var kind: String = ""
+var species: String = ""
+## How calm the patient is (0..1): calmer is easier.
+var calm: float = 0.5
+var patient: Node3D = null
+
+var _started: float = 0.0
+var _ui: CanvasLayer = null
+var _opened_session: int = -1
+var _helper_label: Label3D
+var _active: bool = true
+
+
+func _ready() -> void:
+	add_to_group("interactable")
+	add_to_group("treatment_table")
+	_build()
+	if fallback:
+		var progress := get_node_or_null("/root/Progress")
+		if progress:
+			progress.changed.connect(_update_fallback)
+		_update_fallback.call_deferred()
+
+
+## The stand-in table steps aside once the sick bay is built.
+func _update_fallback() -> void:
+	var progress := get_node_or_null("/root/Progress")
+	_active = progress == null or not progress.is_built("sick_bay")
+	visible = _active
+	collision_layer = 1 if _active else 0
+	if _active:
+		add_to_group("interactable")
+	else:
+		remove_from_group("interactable")
+
+
+func is_busy() -> bool:
+	return user_peer != 0
+
+
+## How easy the game is right now (0..1): a calm patient, and a helper.
+func ease_now() -> float:
+	return clampf(calm * 0.6 + (0.4 if helper_peer != 0 else 0.0), 0.0, 1.0)
+
+
+func usable_while_carrying() -> bool:
+	return true
+
+
+func can_interact(player: Node3D) -> bool:
+	if not _active:
+		return false
+	if is_busy():
+		return player.get_multiplayer_authority() != user_peer
+	var held := player.get("carried") as Node3D
+	return held != null and held.has_method("treatment_due")
+
+
+func get_prompt() -> String:
+	var net := get_node_or_null("/root/Net")
+	var me: Node3D = net.local_player() if net else null
+	if is_busy():
+		if me and me.get_multiplayer_authority() == helper_peer:
+			return "E: Let go (you're holding the patient still)"
+		return "E: Hold the %s still (makes it easier)" % _short(species)
+	var held := me.get("carried") as Node3D if me else null
+	if held and held.has_method("treatment_due"):
+		var due: String = held.treatment_due()
+		if due == "intake":
+			return "E: Lay the %s on the table (treatment)" % held.species_short_name()
+		if due == "mid":
+			return "E: Lay the %s on the table (check-up)" % held.species_short_name()
+		return "The %s doesn't need treatment right now" % held.species_short_name()
+	return ""
+
+
+## Host: E pressed here by `player`.
+func interact(player: Node3D) -> void:
+	if is_busy():
+		_toggle_helper(player)
+		return
+	var c := player.get("carried") as Node3D
+	if c == null or not c.has_method("treatment_due"):
+		return
+	var due: String = c.treatment_due()
+	if due == "":
+		Events.notify("The %s doesn't need treatment right now. Check-ups are due once it's a third of the way better." % c.species_short_name())
+		return
+	start(player, c, due)
+
+
+## Host: lay `c` on the table and open the mini-game for `player`.
+func start(player: Node3D, c: Node3D, due: String) -> void:
+	# Out of the hands and onto the table.
+	if player.get("carried") == c:
+		player.set("carried", null)
+		player.set("_drop_plan", {})
+		if player.has_signal("put_down"):
+			player.emit_signal("put_down", c)
+	var ship := get_tree().get_first_node_in_group("ship") as Node3D
+	var parent: Node = ship if ship else get_parent()
+	c.on_dropped(parent, global_transform * top, global_rotation.y + PI / 2.0)
+	c.set("in_treatment", true)
+	patient = c
+	species = str(c.get("species_id"))
+	kind = due
+	var first := absi(hash(species)) % GAMES.size()
+	game = GAMES[first] if due == "intake" else GAMES[(first + 1) % GAMES.size()]
+	calm = _calm_of(c)
+	user_peer = player.get_multiplayer_authority()
+	helper_peer = 0
+	session += 1
+	_started = Time.get_ticks_msec() / 1000.0
+	InteractFX.press(self)
+	var net := get_node_or_null("/root/Net")
+	if net:
+		net.push_now()
+
+
+## Calm patients are easier: well cared for, or not wriggling.
+func _calm_of(c: Node3D) -> float:
+	if int(c.get("state")) == 1:
+		var total := maxi(1, SpeciesDB.need_ids(str(c.get("species_id"))).size())
+		return clampf(0.3 + 0.7 * float(c.call("needs_met").size()) / float(total), 0.0, 1.0)
+	return clampf(0.6 - float(c.get("wriggle")), 0.2, 0.6)
+
+
+func _toggle_helper(player: Node3D) -> void:
+	var peer := player.get_multiplayer_authority()
+	if peer == user_peer:
+		return
+	if helper_peer == peer:
+		helper_peer = 0
+		Events.notify("You let go of the %s." % _short(species))
+	else:
+		helper_peer = peer
+		Events.notify("You hold the %s gently still. That makes it much easier!" % _short(species))
+		InteractFX.float_text(self, "Steady...", 1.3)
+	var net := get_node_or_null("/root/Net")
+	if net:
+		net.push_now()
+
+
+## Host: the treating player's result arrived (or a stand-in after a timeout).
+func finish_for(peer: int, score: float) -> void:
+	if not is_busy() or peer != user_peer:
+		return
+	score = clampf(score, 0.0, 1.0)
+	var c := patient
+	var by: Node3D = null
+	var net := get_node_or_null("/root/Net")
+	if net:
+		by = net.player_for_peer(user_peer)
+	user_peer = 0
+	helper_peer = 0
+	patient = null
+	if c == null or not is_instance_valid(c):
+		return
+	c.set("in_treatment", false)
+	c.call("apply_treatment", score)
+	var bonus := int(round(float(c.get("treat_bonus")) * 100.0))
+	var verdict := "Perfect work!" if score >= 0.85 else ("Nicely done." if score >= 0.5 else "A bit wobbly, but it's done.")
+	Events.notify("%s The %s heals %d%% faster now." % [verdict, c.call("species_short_name"), bonus])
+	InteractFX.float_text(self, "+%d%% healing" % bonus, 1.4)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_creature_call"):
+		audio.play_creature_call(str(c.get("species_id")), c.global_position)
+	# Straight back into the hands of whoever treated it, if they're free.
+	if by and by.get("carried") == null and by.global_position.distance_to(global_position) < 4.0:
+		by.call("pick_up", c)
+	if net:
+		net.push_now()
+
+
+func _process(_delta: float) -> void:
+	_update_ui()
+	if _helper_label:
+		_helper_label.visible = is_busy() and helper_peer != 0
+	if not multiplayer.is_server() or not is_busy():
+		return
+	var net := get_node_or_null("/root/Net")
+	# The helper walked off.
+	if helper_peer != 0 and net:
+		var h: Node3D = net.player_for_peer(helper_peer)
+		if h == null or h.global_position.distance_to(global_position) > HELP_RANGE:
+			helper_peer = 0
+	# The treating player left, or never answered: Ada finishes up.
+	var gone: bool = net != null and net.player_for_peer(user_peer) == null
+	if gone or Time.get_ticks_msec() / 1000.0 - _started > TIMEOUT:
+		finish_for(user_peer, 0.4)
+
+
+## Every machine: open the mini-game when it's our own player's turn.
+func _update_ui() -> void:
+	var net := get_node_or_null("/root/Net")
+	var mine: bool = is_busy() and net != null and net.local_peer_id() == user_peer
+	if mine and _opened_session != session and _ui == null:
+		_opened_session = session
+		_ui = TreatmentUI.new()
+		_ui.name = "TreatmentUI"
+		_ui.table = self
+		_ui.game = game
+		_ui.creature_name = _short(species)
+		_ui.finished.connect(_on_ui_finished)
+		get_tree().current_scene.add_child(_ui)
+	elif not mine and _ui != null and is_instance_valid(_ui):
+		_ui.close()
+		_ui = null
+
+
+func _on_ui_finished(score: float) -> void:
+	_ui = null
+	if multiplayer.is_server():
+		var net := get_node_or_null("/root/Net")
+		finish_for(net.local_peer_id() if net else 1, score)
+	else:
+		get_node("/root/Net").request_treatment_result(self, score)
+
+
+## The open mini-game on this machine (null if none). For tests.
+func open_ui() -> CanvasLayer:
+	return _ui if _ui != null and is_instance_valid(_ui) else null
+
+
+func _short(id: String) -> String:
+	if id == "":
+		return "patient"
+	return str(SpeciesDB.get_species(id).get("name", id)).split(" ")[-1].to_lower()
+
+
+# --- Co-op -------------------------------------------------------------------------
+
+## Host: table path -> [user peer, session, game, kind, species, helper, calm].
+static func net_list(net: Node) -> Dictionary:
+	var out: Dictionary = {}
+	var world: Node = net.get("_world")
+	if world == null:
+		return out
+	for t in net.get_tree().get_nodes_in_group("treatment_table"):
+		out[str(world.get_path_to(t))] = [t.user_peer, t.session, t.game, t.kind, t.species, t.helper_peer, snappedf(t.calm, 0.01)]
+	return out
+
+
+## Client: copy the host's table states.
+static func net_apply(net: Node, d: Dictionary) -> void:
+	var world: Node = net.get("_world")
+	if world == null:
+		return
+	for path in d:
+		var t := world.get_node_or_null(NodePath(str(path)))
+		if t == null or not t.is_in_group("treatment_table"):
+			continue
+		var rec: Array = d[path]
+		t.user_peer = int(rec[0])
+		t.session = int(rec[1])
+		t.game = str(rec[2])
+		t.kind = str(rec[3])
+		t.species = str(rec[4])
+		t.helper_peer = int(rec[5])
+		t.calm = float(rec[6])
+
+
+# --- Look (placeholder) --------------------------------------------------------------
+
+func _build() -> void:
+	var cushion := StandardMaterial3D.new()
+	cushion.albedo_color = Color(0.55, 0.75, 0.7)
+	cushion.roughness = 0.9
+	if fallback:
+		# A simple folding table with a towel on it.
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.6, 0.42, 0.25)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.0, 0.85, 1.6)
+		shape.shape = box
+		shape.position = Vector3(0, 0.425, 0)
+		add_child(shape)
+		_mesh(_box(Vector3(1.0, 0.08, 1.6)), Vector3(0, 0.81, 0), wood)
+		for x in [-0.42, 0.42]:
+			for z in [-0.72, 0.72]:
+				_mesh(_box(Vector3(0.07, 0.8, 0.07)), Vector3(x, 0.4, z), wood)
+		top = Vector3(0, 0.9, 0)
+	var pad := _mesh(_box(Vector3(0.8, 0.05, 1.1)), Vector3(0, top.y - 0.04, 0), cushion)
+	pad.name = "Towel"
+	var label := Label3D.new()
+	label.text = "Treatment table"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 32
+	label.outline_size = 8
+	label.pixel_size = 0.004
+	label.visibility_range_end = 9.0
+	label.position = Vector3(0, top.y + 1.0, 0)
+	add_child(label)
+	_helper_label = Label3D.new()
+	_helper_label.text = "Held steady"
+	_helper_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_helper_label.font_size = 28
+	_helper_label.outline_size = 8
+	_helper_label.pixel_size = 0.004
+	_helper_label.modulate = Color(0.6, 1.0, 0.7)
+	_helper_label.position = Vector3(0, top.y + 0.75, 0)
+	_helper_label.visible = false
+	add_child(_helper_label)
+
+
+func _mesh(mesh: Mesh, at: Vector3, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.position = at
+	add_child(m)
+	return m
+
+
+func _box(s: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = s
+	return b

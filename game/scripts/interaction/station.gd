@@ -10,7 +10,7 @@ extends StaticBody3D
 @export var enclosure: Node3D
 
 
-const NAMES := {"food": "Feeding bowl", "food_type": "Food crate", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock", "helm": "Helm", "workbench": "Workbench"}
+const NAMES := {"food": "Feeding bowl", "food_type": "Pantry crate", "nook": "Nook spot", "basin": "Basin", "lamp": "Lamp", "sleep": "Hammock", "helm": "Helm", "workbench": "Workbench"}
 
 
 func _ready() -> void:
@@ -27,6 +27,91 @@ func _ready() -> void:
 	add_child(label)
 
 
+# --- Hands-on care: what each care station does with what you hold ---------------
+
+## Care stations can be used with something in your hands (food, a bucket, a
+## nook kit), see can_interact.
+func usable_while_carrying() -> bool:
+	return kind in ["food", "food_type", "nook", "basin"]
+
+
+## The care item `held` fits this station (null = empty hands).
+func accepts(held: Node3D) -> bool:
+	if held == null:
+		return true
+	var item := held as CareItem
+	if item == null:
+		return false
+	match kind:
+		"food", "food_type":
+			return item.kind == "food"
+		"nook":
+			return item.kind == "nook"
+		"basin":
+			return item.kind == "bucket"
+	return false
+
+
+func _local_held() -> Node3D:
+	var net := get_node_or_null("/root/Net")
+	var p: Node3D = net.local_player() if net else null
+	return p.get("carried") as Node3D if p else null
+
+
+## The pantry crate: a picker of foods (see care_source.gd for the others).
+func picker_spec(_setting: String) -> Dictionary:
+	var options: Array = enclosure.OPTIONS.food
+	return {"title": "Pantry crate: which food?", "options": options, "labels": enclosure.LABELS, "current": "",
+		"hint": CareSource.hint_for(get_tree(), "food", enclosure), "read_only": false,
+		"footer": "Click a food to carry it, then put it in the bowl. Esc to close."}
+
+
+func picker_choose(setting: String, value: String) -> void:
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_pick(self, setting, value)
+		return
+	var net := get_node_or_null("/root/Net")
+	var player: Node3D = net.local_player() if net else get_tree().get_first_node_in_group("player")
+	if player:
+		pick_for(player, setting, value)
+
+
+## Host: `player` picked a food at the pantry crate.
+func pick_for(player: Node3D, _setting: String, value: String) -> void:
+	if kind == "food_type" and player.get("carried") == null and value in enclosure.OPTIONS.food:
+		CareSource.give(player, "food", value)
+
+
+func _care_prompt() -> String:
+	var held := _local_held() as CareItem
+	var labels: Dictionary = enclosure.LABELS
+	match kind:
+		"food":
+			var p: Node3D = enclosure.patient()
+			if held:
+				if p and p.fed_today and p.ate_right_food:
+					return "E: Put %s in the bowl (it's full today)" % held.describe()
+				return "E: Put %s in the bowl" % held.describe()
+			if p and not p.fed_today:
+				return "Bowl is empty: bring food from the pantry crate"
+			return "Feeding bowl (%s)" % labels[enclosure.settings.food]
+		"food_type":
+			return "E: Put the food back" if held else "E: Take food from the pantry crate"
+		"nook":
+			if held:
+				return "E: Set down the " + held.describe()
+			return "E: Look at the nook (now: %s)" % labels[enclosure.settings.nook]
+		"basin":
+			if held:
+				if held.value == "":
+					return "E: Scoop the basin out" if enclosure.settings.basin != "empty" else "Empty bucket: fill it at the water pump"
+				return "E: Pour in the " + held.describe()
+			return "E: Look at the basin (now: %s)" % labels[enclosure.settings.basin]
+		"lamp":
+			return "E: Turn the lamp dial (now: %s)" % labels[enclosure.settings.lamp]
+	return enclosure.station_prompt(kind)
+
+
 func get_prompt() -> String:
 	if kind == "sleep":
 		return "E: Sleep until morning"
@@ -34,10 +119,12 @@ func get_prompt() -> String:
 		return "E: Take the helm (world map)"
 	if kind == "workbench":
 		return "E: Plan ship upgrades"
-	return enclosure.station_prompt(kind) if enclosure else ""
+	return _care_prompt() if enclosure else ""
 
 
-func can_interact(_player: Node3D) -> bool:
+func can_interact(player: Node3D) -> bool:
+	if enclosure and player:
+		return accepts(player.get("carried") as Node3D)
 	return true
 
 
@@ -63,8 +150,48 @@ func interact(player: Node3D) -> void:
 		GameClock.skip_to_hour(7.0)
 		InteractFX.float_text(self, "Rested", 1.6)
 		Events.notify("You sleep in the hammock and wake up rested. " + GameClock.describe())
-	elif enclosure and kind in ["food_type", "nook", "basin", "lamp"]:
-		# So many options now that a list to pick from beats cycling.
-		Events.request_options(enclosure, "food" if kind == "food_type" else kind)
 	elif enclosure:
-		enclosure.use_station(kind)
+		_care_interact(player)
+
+
+## Host: hands-on care. Holding the right thing does the job; empty hands
+## show the pen's record (the old picker, read-only).
+func _care_interact(player: Node3D) -> void:
+	var held: CareItem = null
+	if player:
+		held = player.get("carried") as CareItem
+	match kind:
+		"food":
+			if held:
+				enclosure.put_food(held)
+			else:
+				var p: Node3D = enclosure.patient()
+				if p and not p.fed_today:
+					Events.notify("The bowl is empty. Take food from the pantry crate beside the pen and put it in here.")
+				else:
+					Events.notify("In the bowl: %s." % enclosure.LABELS.get(enclosure.settings.food, enclosure.settings.food))
+				InteractFX.press(self)
+		"food_type":
+			if held:
+				held.consume()
+				InteractFX.float_text(self, "Put back", 1.2)
+			else:
+				Events.request_options(self, "pick")
+		"nook":
+			if held:
+				enclosure.place_nook(held)
+			else:
+				Events.request_options(enclosure, "view:nook")
+		"basin":
+			if held:
+				enclosure.pour(held)
+			else:
+				Events.request_options(enclosure, "view:basin")
+		"lamp":
+			# One click of the dial per press.
+			enclosure.use_station("lamp")
+			var audio := get_node_or_null("/root/Audio")
+			if audio and audio.has_method("play_sfx"):
+				audio.play_sfx("ratchet", global_position)
+		_:
+			enclosure.use_station(kind)

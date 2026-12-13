@@ -868,18 +868,23 @@ func open_options(enclosure: Node, setting: String) -> void:
 	var button_width := (width - 40 - 10 * (columns - 1)) / columns - 4
 	for child in _options_list.get_children():
 		child.queue_free()
-	var title := _make_label(OPTION_TITLES.get(setting, setting), 24)
+	# Hands-on care: the node says what to list (pantry crate, pump, nook store,
+	# or a pen's read-only record "view:<setting>"); see picker_spec().
+	var spec: Dictionary = {}
+	if enclosure.has_method("picker_spec"):
+		spec = enclosure.picker_spec(setting)
+	else:
+		spec = {"title": OPTION_TITLES.get(setting, setting), "options": enclosure.OPTIONS[setting],
+			"labels": enclosure.LABELS, "current": enclosure.settings.get(setting, ""), "hint": "",
+			"read_only": false, "footer": "Click an option. Esc to close."}
+	var read_only: bool = spec.get("read_only", false)
+	var labels: Dictionary = spec.get("labels", {})
+	var title := _make_label(str(spec.get("title", setting)), 24)
 	title.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 	_options_list.add_child(title)
-	var patient: Node = enclosure.patient()
-	if patient:
-		var need_id := SpeciesDB.need_for_setting(patient.species_id, setting)
-		var hint := "Not sure? Press Tab to read the archive and your field notes."
-		if need_id != "" and Archive.knows(patient.species_id, need_id):
-			hint = "The archive says: " + SpeciesDB.need(patient.species_id, need_id).archive
-		elif need_id != "" and Archive.has_note(patient.species_id, need_id):
-			hint = "Your field note: " + SpeciesDB.need(patient.species_id, need_id).clue
-		var h := _make_label(hint, 17)
+	var hint_text := str(spec.get("hint", ""))
+	if hint_text != "":
+		var h := _make_label(hint_text, 17)
 		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		h.custom_minimum_size = Vector2(width - 50, 0)
 		h.modulate = Color(1, 1, 1, 0.8)
@@ -889,19 +894,32 @@ func open_options(enclosure: Node, setting: String) -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
 	_options_list.add_child(grid)
-	for value in enclosure.OPTIONS[setting]:
+	var current := str(spec.get("current", ""))
+	for value in spec.get("options", []):
+		var v: String = value
+		if read_only:
+			# The pen's record: a plain list, the current setting marked.
+			var l := _make_label(("> " if v == current else "   ") + str(labels.get(v, v)) + ("  (now)" if v == current else ""), 19)
+			l.custom_minimum_size = Vector2(button_width, 0)
+			l.modulate = Color(1.0, 0.85, 0.45) if v == current else Color(1, 1, 1, 0.55)
+			grid.add_child(l)
+			continue
 		var b := Button.new()
-		b.text = enclosure.LABELS[value]
+		b.text = str(labels.get(v, v))
 		b.custom_minimum_size = Vector2(button_width, 0)
 		b.add_theme_font_size_override("font_size", 19)
-		if enclosure.settings[setting] == value:
+		if current != "" and current == v:
 			b.text = "> " + b.text + " (now)"
-		var v: String = value
 		b.pressed.connect(func() -> void:
-			enclosure.set_option(setting, v)
+			if enclosure.has_method("picker_choose"):
+				enclosure.picker_choose(setting, v)
+			else:
+				enclosure.set_option(setting, v)
 			close_options())
 		grid.add_child(b)
-	var close := _make_label("Click an option. Esc to close.", 16)
+	var close := _make_label(str(spec.get("footer", "Click an option. Esc to close.")), 16)
+	close.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	close.custom_minimum_size = Vector2(width - 50, 0)
 	close.modulate = Color(1, 1, 1, 0.6)
 	_options_list.add_child(close)
 	_options_panel.visible = true

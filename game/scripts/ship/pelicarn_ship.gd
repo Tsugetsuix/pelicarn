@@ -30,6 +30,7 @@ const AFT_LENGTH := 30.0
 const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
 const NpcScene := preload("res://scenes/npc/npc.tscn")
 const CrewScript := preload("res://scripts/npc/crew.gd")
+const CareShip := preload("res://scripts/care/care_ship.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
@@ -37,6 +38,7 @@ const CrewScript := preload("res://scripts/npc/crew.gd")
 func _ready() -> void:
 	add_to_group("ship")
 	_build_extra_rooms()
+	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	Progress.changed.connect(_apply_upgrades)
 	_apply_upgrades()
 	await get_tree().process_frame

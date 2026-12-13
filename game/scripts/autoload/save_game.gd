@@ -246,6 +246,8 @@ func save() -> void:
 			"found": _vec(c.found_position),
 			"position": _vec(c.global_position),
 			"enclosure": enclosures.find(c.enclosure),
+			"treatments": c.treatments,
+			"treat_bonus": c.treat_bonus,
 		})
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(save_path.get_base_dir()))
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
@@ -310,6 +312,8 @@ func load_into(world: Node) -> void:
 		c.fed_today = cd.fed_today
 		c.ate_right_food = cd.get("ate_right_food", true)
 		c.days_unfed = int(cd.days_unfed)
+		c.treatments = int(cd.get("treatments", 0))
+		c.treat_bonus = float(cd.get("treat_bonus", 0.0))
 		var ei := int(cd.enclosure)
 		if ei >= 0 and ei < enclosures.size():
 			c.enclosure = enclosures[ei]
