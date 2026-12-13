@@ -40,6 +40,12 @@ var render_scale := 1.0
 ## 0 = low, 1 = medium, 2 = high.
 var quality := 2
 var ui_scale := 1.0
+## Art style: 0 = grounded (soft natural light, default), 1 = classic toon (outlines).
+var art_style := 0
+## Grass near the camera: 0 = off, 1 = short range, 2 = full.
+var grass := 2
+## Material detail drawn on surfaces (wood grain, stone, canvas): 0 .. 1.5.
+var surface_detail := 1.0
 var mouse_sensitivity := 0.003
 var stick_sensitivity := 2.5
 var invert_y := false
@@ -67,6 +73,11 @@ func _ready() -> void:
 		_defaults[pair[0]] = _keyboard_events(pair[0])
 	load_settings()
 	apply()
+	# A world loading builds its own LookProfile / LookGrass from the art defaults:
+	# put the player's choices back on top once they are in.
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if n.name == "LookGrass" or n.name == "LookProfile":
+			_apply_look.call_deferred())
 
 
 # --- Input setup -------------------------------------------------------------
@@ -277,6 +288,9 @@ func load_settings() -> void:
 	render_scale = float(cfg.get_value("graphics", "render_scale", render_scale))
 	quality = int(cfg.get_value("graphics", "quality", quality))
 	ui_scale = float(cfg.get_value("graphics", "ui_scale", ui_scale))
+	art_style = int(cfg.get_value("graphics", "art_style", art_style))
+	grass = int(cfg.get_value("graphics", "grass", grass))
+	surface_detail = float(cfg.get_value("graphics", "surface_detail", surface_detail))
 	camera_fov = float(cfg.get_value("graphics", "fov", camera_fov))
 	mouse_sensitivity = float(cfg.get_value("controls", "mouse_sensitivity", mouse_sensitivity))
 	stick_sensitivity = float(cfg.get_value("controls", "stick_sensitivity", stick_sensitivity))
@@ -308,6 +322,9 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "render_scale", render_scale)
 	cfg.set_value("graphics", "quality", quality)
 	cfg.set_value("graphics", "ui_scale", ui_scale)
+	cfg.set_value("graphics", "art_style", art_style)
+	cfg.set_value("graphics", "grass", grass)
+	cfg.set_value("graphics", "surface_detail", surface_detail)
 	cfg.set_value("graphics", "fov", camera_fov)
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("controls", "stick_sensitivity", stick_sensitivity)
@@ -358,6 +375,34 @@ func _apply_to_world() -> void:
 		cam.fov = camera_fov
 	for light in tree.get_nodes_in_group("sun"):
 		light.shadow_enabled = quality > 0
+	_apply_look()
+
+
+## The art thread's look knobs (LookProfile, LookGrass): quality picks detail,
+## grass and contact shading; the grass and detail options adjust on top.
+func _apply_look() -> void:
+	var tree := get_tree()
+	var lp: GDScript = load("res://scripts/art/look_profile.gd")
+	var lg: GDScript = load("res://scripts/art/look_grass.gd")
+	if tree == null or lp == null or lg == null:
+		return
+	var args := OS.get_cmdline_user_args()
+	var forced_classic := "--look=classic" in args or OS.get_environment("PELICARN_LOOK") == "classic"
+	var want_grounded := art_style == 0 and not forced_classic
+	if bool(lp.get("grounded")) != want_grounded:
+		lp.call("set_grounded", tree, want_grounded)
+	var level: String = ["low", "medium", "high"][clampi(quality, 0, 2)]
+	if str(lp.get("quality")) != level:
+		lp.call("set_quality", tree, level)
+	var q: Dictionary = (lp.get("QUALITY") as Dictionary)[level]
+	var want_detail := clampf(float(q.detail) * surface_detail, 0.0, 2.0)
+	if not is_equal_approx(float(lp.get("detail")), want_detail):
+		lp.call("set_detail", tree, want_detail)
+	var grass_on := want_grounded and grass > 0 and bool(q.grass)
+	var want_range: float = float(q.grass_range) if grass >= 2 else minf(float(q.grass_range), 28.0)
+	if not is_equal_approx(float(lg.get("range_m")), want_range):
+		lg.call("set_range", tree, want_range)
+	lg.call("set_enabled", tree, grass_on)
 
 
 func set_value(key: String, value: Variant) -> void:

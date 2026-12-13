@@ -720,7 +720,15 @@ func _graphics_tab() -> Control:
 	_row(box, "VSync", _switch(Settings.vsync, func(v: bool) -> void: Settings.set_value("vsync", v)),
 		"Stops tearing; turn off for lower input lag.")
 	_row(box, "Quality", _options(["Low", "Medium", "High"], Settings.quality,
-		func(i: int) -> void: Settings.set_value("quality", i)), "Shadows and edge smoothing.")
+		func(i: int) -> void: Settings.set_value("quality", i)),
+		"Shadows, edge smoothing, grass and surface detail together.")
+	_row(box, "Art style", _options(["Soft and natural", "Classic toon"], Settings.art_style,
+		func(i: int) -> void: Settings.set_value("art_style", i)), "Classic toon adds bold outlines and flat shading.")
+	_row(box, "Grass", _options(["Off", "Close by", "Full"], Settings.grass,
+		func(i: int) -> void: Settings.set_value("grass", i)), "Grass is the biggest cost on slow computers.")
+	_row(box, "Surface detail", _slider(0, 150, 10, Settings.surface_detail * 100.0, _percent,
+		func(v: float) -> void: Settings.set_value("surface_detail", v / 100.0)),
+		"Wood grain, stone, brass and canvas drawn on surfaces.")
 	_row(box, "3D resolution", _slider(50, 100, 5, Settings.render_scale * 100.0, _percent,
 		func(v: float) -> void: Settings.set_value("render_scale", v / 100.0)),
 		"Lower is faster on slow computers.")
