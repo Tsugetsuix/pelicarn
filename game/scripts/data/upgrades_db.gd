@@ -34,6 +34,13 @@ const UPGRADES := [
 		"text": "A cart with a stretcher for large creatures like seal pups, turtles and eagles."},
 	{"id": "lure_satchel", "name": "Lure satchel", "supplies": 9, "reputation": 12, "kind": "tool",
 		"text": "Favourite treats and a soft halter, to coax the huge legendary creatures to follow you aboard."},
+	# Tools that free legendary creatures caught in old wreckage (RestoreDB.LEGENDS).
+	{"id": "rigging_knife", "name": "Rigging knife", "supplies": 4, "reputation": 6, "kind": "tool",
+		"text": "A hooked blade for old rigging, ropes and sailcloth. Some legends are tangled up in them."},
+	{"id": "chain_cutters", "name": "Chain cutters", "supplies": 5, "reputation": 8, "kind": "tool",
+		"text": "Long-handled cutters that bite through rusty mooring and anchor chains."},
+	{"id": "pry_bar", "name": "Pry bar", "supplies": 6, "reputation": 10, "kind": "tool",
+		"text": "A heavy brass bar to lever up fallen rocks and branches without hurting what's underneath."},
 ]
 
 ## Which tool a creature of each size needs to be carried aboard.
