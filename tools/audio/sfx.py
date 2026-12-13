@@ -126,8 +126,23 @@ def bell(m, dur=1.5, vel=1.0, glass=True):
 
 
 # --- footsteps --------------------------------------------------------------
+# Eight variations each (the game also never plays the same one twice in a
+# row), and every step is a heel strike followed by a lighter toe roll 50-90
+# ms later: a single hit is what makes generated footsteps sound like taps.
 
-@variations("footstep_grass", 4, -6, level=-27, room=0.05)
+def heel_toe(fn):
+    def step(rng, i):
+        heel = fn(rng, i)
+        toe = highpass(fn(rng, i), 300) * rng.uniform(0.3, 0.5)
+        x = np.zeros(len(heel) + samples(0.1))
+        place(x, heel, 0)
+        place(x, toe, samples(rng.uniform(0.05, 0.09)))
+        return x
+    return step
+
+
+@variations("footstep_grass", 8, -6, level=-27, room=0.05)
+@heel_toe
 def _fs_grass(rng, i):
     n = samples(0.22)
     t = tvec(n)
@@ -137,7 +152,8 @@ def _fs_grass(rng, i):
     return lowpass(x, 7000)
 
 
-@variations("footstep_sand", 4, -6, level=-27, room=0.03)
+@variations("footstep_sand", 8, -6, level=-27, room=0.03)
+@heel_toe
 def _fs_sand(rng, i):
     n = samples(0.26)
     t = tvec(n)
@@ -147,7 +163,8 @@ def _fs_sand(rng, i):
     return lowpass(x, 5000)
 
 
-@variations("footstep_stone", 4, -6, level=-27, room=0.12, room_size=0.5)
+@variations("footstep_stone", 8, -6, level=-27, room=0.12, room_size=0.5)
+@heel_toe
 def _fs_stone(rng, i):
     n = samples(0.2)
     t = tvec(n)
@@ -157,7 +174,8 @@ def _fs_stone(rng, i):
     return x
 
 
-@variations("footstep_wood", 4, -6, level=-27, room=0.15, room_size=0.5)
+@variations("footstep_wood", 8, -6, level=-27, room=0.15, room_size=0.5)
+@heel_toe
 def _fs_wood(rng, i):
     n = samples(0.3)
     t = tvec(n)
@@ -169,7 +187,8 @@ def _fs_wood(rng, i):
     return x
 
 
-@variations("footstep_metal", 4, -6, level=-27, room=0.15, room_size=0.6)
+@variations("footstep_metal", 8, -6, level=-27, room=0.15, room_size=0.6)
+@heel_toe
 def _fs_metal(rng, i):
     n = samples(0.45)
     t = tvec(n)
@@ -180,7 +199,8 @@ def _fs_metal(rng, i):
     return lowpass(x, 6000)
 
 
-@variations("footstep_snow", 4, -6, level=-27, room=0.02)
+@variations("footstep_snow", 8, -6, level=-27, room=0.02)
+@heel_toe
 def _fs_snow(rng, i):
     n = samples(0.3)
     t = tvec(n)
@@ -190,7 +210,7 @@ def _fs_snow(rng, i):
     return lowpass(x, 4500)
 
 
-@variations("footstep_water", 4, -6, level=-27, room=0.05)
+@variations("footstep_water", 8, -6, level=-27, room=0.05)
 def _fs_water(rng, i):
     n = samples(0.4)
     t = tvec(n)

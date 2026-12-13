@@ -232,6 +232,19 @@ class Song:
         return sorted(chosen)
 
     # --- building events ----------------------------------------------------
+    def section_level(self, label):
+        """Loudness of a section: intros and endings sit back, B sections lift.
+        A track can set its own with spec["dynamics"] = {label: factor}."""
+        dyn = self.spec.get("dynamics", {})
+        if label in dyn:
+            return dyn[label]
+        low = label.lower()
+        if low.startswith(("intro", "end", "out", "rest", "break")):
+            return 0.82
+        if low.startswith(("b", "c")):
+            return 1.06
+        return 1.0
+
     def build(self):
         sp = self.spec
         for pi, part in enumerate(sp["parts"]):
@@ -242,7 +255,9 @@ class Song:
             bar = 0
             for si, (sec, label) in enumerate(sp["form"]):
                 nb = len(sp["progressions"][sec])
-                active = sections is None or si in sections
+                # `on` lists the sections a part plays in, by index or by label
+                active = sections is None or si in sections or label in sections
+                self._sec_vel = self.section_level(label)
                 if active:
                     if kind == "melody":
                         ck = part.get("tune", sec) + ":" + str(pi if part.get("own_tune") else "")
@@ -251,7 +266,10 @@ class Song:
                         b0, notes = mel_cache[ck]
                         for (st, du, m, strong) in notes:
                             st2 = st - b0 * self.bpb + bar * self.bpb
-                            vel = part.get("vel", 0.8) * (1.0 if strong else 0.82)
+                            # phrases swell to the middle and relax at the end
+                            pos = ((st - b0 * self.bpb) % (2 * self.bpb)) / (2 * self.bpb)
+                            arc = 0.9 + 0.16 * math.sin(math.pi * pos)
+                            vel = part.get("vel", 0.8) * (1.0 if strong else 0.84) * arc
                             self.add(st2, pi, m + part.get("transpose", 0), du, vel)
                     elif kind == "notes":
                         # hand-written notes: (beat, midi or [midis], beats, vel)
@@ -272,7 +290,7 @@ class Song:
         if sw and (beat_pos * 2) % 2 == 1:
             t += sw * self.beat * 0.5
         t += self.rng.normal(0, jitter)
-        vel *= 1 + self.rng.normal(0, 0.07)
+        vel *= (1 + self.rng.normal(0, 0.07)) * getattr(self, "_sec_vel", 1.0)
         self.events.append((max(t, 0.0), pi, pitch, dur_beats * self.beat, float(np.clip(vel, 0.05, 1.2))))
 
     def accomp(self, pi, part, b, prev):
@@ -338,9 +356,65 @@ class Song:
                         if self.rng.random() < part.get("drop", 0.0):
                             continue
                         self.events.append((max(0.0, (b * bpb + s / steps_per_beat) * self.beat + self.rng.normal(0, 0.004)),
-                                            pi, inst, 0.0, vel * (1 + self.rng.normal(0, 0.1))))
+                                            pi, inst, 0.0, vel * (1 + self.rng.normal(0, 0.1)) * getattr(self, "_sec_vel", 1.0)))
             return prev
         raise ValueError(kind)
+
+    # --- mixing -------------------------------------------------------------
+    @staticmethod
+    def part_eq(part):
+        """Per-part EQ that keeps the low end clean: only the bass (and the
+        bass strings of a fingerpicked part) own the bottom, pads and chord
+        parts give way in the boxy 250-400 Hz region, leads get presence.
+        A part can set hp= (Hz) to override the low cut."""
+        kind = part["type"]
+        inst = part.get("inst", "")
+        if kind == "bass":
+            hp, dip, pres, lp = 30, 0.0, 0.0, 3000
+        elif kind == "pad" or inst in ("strings", "pad", "airpad"):
+            hp, dip, pres, lp = 140, 0.3, 0.0, 16000
+        elif kind == "melody" or kind == "notes":
+            hp, dip, pres, lp = 170, 0.15, 0.25, 16000
+        elif kind == "counter":
+            hp, dip, pres, lp = 200, 0.2, 0.0, 16000
+        else:  # pick / arp: keep the bass strings, thin the boxy mids
+            hp, dip, pres, lp = 55, 0.22, 0.1, 16000
+        hp = part.get("hp", hp)
+        lp = part.get("lp", lp)
+
+        def g(f):
+            out = dsp.hp_gain(hp, 2)(f) * (1 - dip * dsp.bp_gain(320, 1.1)(f)) * (1 + pres * dsp.bp_gain(3200, 0.9)(f))
+            if lp < 16000:
+                out = out * dsp.lp_gain(lp, 2)(f)
+            return out
+        return g
+
+    @staticmethod
+    def glue(x, loop, ratio=2.0, max_gr_db=4.0, window=0.25):
+        """Gentle mix-bus leveller: slow RMS detector, about 2:1 above the
+        level that the loud quarter of the track reaches, at most a few dB.
+        Circular for loops so the seam stays clean."""
+        blk = 512
+        n = x.shape[0]
+        nb = int(math.ceil(n / blk))
+        pad = np.zeros((nb * blk - n, 2))
+        p = np.mean(np.concatenate([x, pad]) ** 2, axis=1).reshape(nb, blk).mean(axis=1)
+        w = max(3, int(window * SR / blk))
+        ker = np.hanning(2 * w + 1)
+        ker /= ker.sum()
+        if loop:
+            P = np.fft.rfft(p)
+            K = np.fft.rfft(np.roll(np.pad(ker, (0, nb - len(ker))), -w), nb) if nb > len(ker) else None
+            sm = np.fft.irfft(P * K, nb) if K is not None else np.full(nb, p.mean())
+        else:
+            sm = np.convolve(np.pad(p, (w, w), mode="edge"), ker, mode="valid")
+        lvl = 10 * np.log10(np.maximum(sm, 1e-12))
+        active = lvl[lvl > lvl.max() - 40]
+        thr = np.percentile(active, 70) if active.size else lvl.max()
+        gr = np.clip((lvl - thr) * (1 - 1 / ratio), 0, max_gr_db)
+        centers = (np.arange(nb) + 0.5) * blk
+        gain = 10 ** (-np.interp(np.arange(n), centers, gr, period=n if loop else None) / 20)
+        return x * gain[:, None]
 
     # --- render -------------------------------------------------------------
     def render(self, loop=True, tail=4.0):
@@ -356,15 +430,18 @@ class Song:
                 x = PERC.render(pitch, vel, rng)
             else:
                 inst = INSTRUMENTS[part["inst"]]
-                key = (part["inst"], pitch, round(dur, 2), int(rng.integers(3)))
-                if key not in cache:
-                    cache[key] = inst.render(pitch, dur, 1.0, np.random.default_rng(zlib.crc32(repr(key).encode())))
-                x = cache[key] * vel
+                key = (part["inst"], pitch, round(dur, 2), int(rng.integers(3)), round(min(1.0, max(0.3, vel)) * 5) / 5)
+                ekey = key + (pi,)
+                if ekey not in cache:
+                    # rendered at the (rounded) velocity so louder notes are brighter
+                    x0 = inst.render(pitch, dur, key[4], np.random.default_rng(zlib.crc32(repr(key).encode())))
+                    cache[ekey] = dsp.spectral(x0, self.part_eq(part))
+                x = cache[ekey] * (vel / key[4])
             g = part.get("gain", 1.0)
             p = part.get("pan", 0.0)
             if part.get("spread"):
                 p = float(np.clip(p + (pitch - 64) / 30.0 * part["spread"] if isinstance(pitch, int) else p + rng.uniform(-0.3, 0.3) * part["spread"], -0.9, 0.9))
-            st = dsp.pan(x * g, p)
+            st = dsp.pan(x * g, p) if x.ndim == 1 else dsp.balance(x * g, p)
             i0 = samples(t)
             i1 = min(total, i0 + st.shape[0])
             dry[i0:i1] += st[:i1 - i0]
@@ -382,7 +459,12 @@ class Song:
             last = np.nonzero(env > env.max() * dsp.from_db(-48))[0]
             end = min(total, (last[-1] + 1) if len(last) else n, samples(sp.get("max_len", 1e4)))
             out = dsp.fade(mix[:end], 0.002, min(1.2, end / SR * 0.3))
-        # master tone: gentle low cut and slight air
-        tone = (lambda f: dsp.hp_gain(35, 2)(f) * (1 + 0.6 * dsp.hp_gain(2500, 1)(f)) * (1 - 0.25 * dsp.bp_gain(300, 1.0)(f)))
+        # master: glue, then tone (low cut, a touch less box, gentle air shelf)
+        out = self.glue(out, loop, max_gr_db=sp.get("glue_db", 3.5))
+        # (measured: the old mixes were boxy round 500 Hz and fell off fast
+        # above 4 kHz, about 8 dB darker than a typical acoustic mix at 8 kHz)
+        air = sp.get("air", 1.4)
+        tone = (lambda f: dsp.hp_gain(32, 2)(f) * (1 + 0.6 * dsp.hp_gain(2200, 1)(f)) * (1 + air * dsp.hp_gain(7000, 1)(f))
+                * (1 - 0.3 * dsp.bp_gain(480, 0.9)(f)))
         out = dsp.spectral_circular(out, tone) if loop else dsp.spectral(out, tone)
         return dsp.dc_block(out)
