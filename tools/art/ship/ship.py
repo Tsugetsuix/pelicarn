@@ -1,4 +1,5 @@
-"""The Pelicarn itself: hull, deck, rails, pelican head + beak ramp, mast,
+"""The Pelicarn itself (concept A look, 2026-12-13): hull, deck, rails, the pelican
+front (pelican_a.py: chest, neck, head, beak, pouch), gangway, mast,
 gas envelope, wing sails and propellers. One GLB with a looping "cruise"
 animation (propellers spin, envelope breathes, sails sway).
 
@@ -24,6 +25,7 @@ from mathutils import Quaternion, Vector
 
 import kit
 import dressing
+import pelican_a
 from shipkit import (B, M, boolean, cube, cutter_box, cylinder_between, disc, loft, mesh_obj, obox, pivot,
                      ring, solidify, sphere, spheres, superellipsoid, sweep)
 
@@ -91,8 +93,21 @@ def stations():
     return ys
 
 
+PAINT_H = 0.42  # relative depth of the paint line: feathers above, wood below (concept A)
+HULL_MATS = ("feather", "hullwood", "hullwood2", "copper", "feather", "feather2")
+
+
+def hull_band(h, j):
+    """Material index (into HULL_MATS) for relative depth h on profile point j."""
+    if h < PAINT_H:
+        return 4 if (j // 3) % 2 == 0 else 5
+    if h > 0.8:
+        return 3
+    return 1 if j % 2 == 0 else 2
+
+
 def build_hull(root):
-    mats = [M("teal"), M("wood"), M("wood2"), M("copper"), M("feather"), M("feather2")]
+    mats = [M(n) for n in HULL_MATS]
     ys = stations()
     rings = []
     for y in ys:
@@ -108,18 +123,14 @@ def build_hull(root):
             if h < 0.55:
                 return 4 if (j // 2) % 2 == 0 else 5
             return 3 if h > 0.86 else 4
-        if h < 0.14:
-            return 0
-        if h > 0.72:
-            return 3
-        return 1 if j % 2 == 0 else 2
+        return hull_band(h, j)
 
     hull = loft("Hull", rings, mats, mf, root, closed=False, cap_start=True, cap_end=False, flip=True)
     # Top cover under the deck so nothing shows through gaps.
     cube("HullTop", M("wooddark"), (-8.3, STERN + 0.05, 7.7), (8.3, 8.6, 7.9), root, bevel=0)
 
     # Brass rub strip and rivets at the paint line, along each side.
-    hj = 0.14
+    hj = PAINT_H
     for sx in (-1, 1):
         path, rivets = [], []
         for y in ys:
@@ -152,7 +163,7 @@ def build_hull(root):
     y = 4.0
     while y > -54:
         for sx in (-1, 1):
-            zz = 5.3
+            zz = 5.85
             w = hull_width(y)
             d = HULL_TOP - hull_keel(y)
             hh = (HULL_TOP - zz) / d
@@ -199,7 +210,7 @@ def build_deck(root):
     def side_rail(sx):
         xi, xo = 7.7, 8.32
         lo_x, hi_x = (xi, xo) if sx > 0 else (-xo, -xi)
-        cube("Bulwark", M("teal"), (lo_x, STERN + 0.3, 7.9), (hi_x, 8.0, 8.62), root, bevel=0.06)
+        cube("Bulwark", M("feather2"), (lo_x, STERN + 0.3, 7.9), (hi_x, 8.0, 8.62), root, bevel=0.06)
         cube("BulwarkCap", M("wood"), (lo_x - 0.02, STERN + 0.3, 8.55), (hi_x + 0.02, 8.0, 8.7), root, bevel=0.05)
         tx0, tx1 = (7.68, 8.04) if sx > 0 else (-8.04, -7.68)
         cube("RailTop", M("brass"), (tx0, STERN + 0.25, 9.03), (tx1, 8.0, 9.22), root, bevel=0.07)
@@ -219,7 +230,7 @@ def build_deck(root):
     # Back rail (Godot z 55.7..56.0 -> Blender y -56..-55.7). Its own top-level
     # node "RailBackVisual" so the game can hide it when the aft deck is built.
     rb = pivot("RailBackVisual")
-    cube("BulwarkBack", M("teal"), (-8.32, STERN, 7.9), (8.32, -55.7, 8.62), rb, bevel=0.06)
+    cube("BulwarkBack", M("feather2"), (-8.32, STERN, 7.9), (8.32, -55.7, 8.62), rb, bevel=0.06)
     cube("BulwarkBackCap", M("wood"), (-8.34, STERN - 0.02, 8.55), (8.34, -55.68, 8.7), rb, bevel=0.05)
     cube("RailBackTop", M("brass"), (-8.04, -56.04, 9.03), (8.04, -55.68, 9.22), rb, bevel=0.07)
     x = -7.2
@@ -244,65 +255,12 @@ def lantern(parent, base, s=1.0):
 
 # --- Pelican head ------------------------------------------------------------------
 
-HEAD_C = Vector((0, 14.0, 11.6))
-HEAD_H = (7.0, 7.6, 5.4)
 
 
 def build_head(root):
-    shell = superellipsoid("HeadShell", M("feather"), HEAD_C, HEAD_H, e=0.5, segs=40, rings=24, parent=root)
-    # Keep only the slab between the deck end and the face (Godot z -20.2..-7.9).
-    boolean(shell, cutter_box((-9, 7.9, 4), (9, 20.2, 20)), "INTERSECT")
-    # Room inside (collision inner box x +-5.5, y 8..14.5), open front and back.
-    boolean(shell, cutter_box((-5.53, 6, 7.0), (5.53, 22, 14.53)), "DIFFERENCE")
-    shell.data.materials.append(M("feather2"))
-    for p in shell.data.polygons:
-        p.use_smooth = True
-        # flat cut faces (front face, back face) get the warmer cream
-        if abs(p.normal.y) > 0.95:
-            p.material_index = 1
-
-    # Brass frames around the mouth and the back doorway.
-    for y0, y1 in ((20.15, 20.32), (7.75, 7.92)):
-        cube("FrameTop", M("brass"), (-5.95, y0, 14.5), (5.95, y1, 14.95), root, bevel=0.06)
-        cube("FrameL", M("brass"), (-5.95, y0, 7.9), (-5.5, y1, 14.95), root, bevel=0.06)
-        cube("FrameR", M("brass"), (5.5, y0, 7.9), (5.95, y1, 14.95), root, bevel=0.06)
-        spheres("FrameRivets", M("copper"), [(sx * 5.72, (y0 + y1) / 2 + (0.1 if y0 > 10 else -0.1), z)
-                                             for sx in (-1, 1) for z in (8.6, 10.0, 11.4, 12.8, 14.2)], 0.09, root)
-
-    # Crest feathers on top: a fluffy yellow tuft swept back.
-    for i, (dy, dz, r, w) in enumerate(((1.0, 0.45, 1.5, 1.3), (-1.2, 0.75, 1.9, 1.5), (-3.4, 0.7, 1.8, 1.2), (-5.2, 0.4, 1.4, 0.9))):
-        sphere("Crest", M("crest"), (0, HEAD_C.y + dy, HEAD_C.z + HEAD_H[2] - 0.5 + dz), (w, r, 0.95), root, segs=14)
-    for sx in (-1, 1):
-        sphere("CrestSide", M("crest"), (sx * 1.1, HEAD_C.y - 2.6, HEAD_C.z + HEAD_H[2] - 0.2), (0.7, 1.5, 0.7), root, segs=12)
-    # A brass clock above the back doorway (seen from the deck).
-    disc("ClockRim", M("brass"), (0, 7.82, 15.55), 0.62, 0.16, "Y", root, verts=20)
-    disc("ClockFace", M("cream"), (0, 7.72, 15.55), 0.5, 0.06, "Y", root, verts=20)
-    cylinder_between("ClockHour", M("iron"), (0, 7.67, 15.55), (0.22, 7.67, 15.75), 0.035, root, verts=4)
-    cylinder_between("ClockMin", M("iron"), (0, 7.66, 15.55), (-0.05, 7.66, 15.98), 0.025, root, verts=4)
-    spheres("ClockTicks", M("brass"), [(0.4 * math.cos(k * math.pi / 6), 7.68, 15.55 + 0.4 * math.sin(k * math.pi / 6)) for k in range(12)], 0.04, root)
-    # Cheek blush.
-    for sx in (-1, 1):
-        sphere("Cheek", M("blush"), (sx * 6.62, 18.4, 10.7), (0.3, 1.15, 0.7), root, segs=12)
-
-    # Big friendly eyes with brass goggle rims (Godot eyes at x +-6, y 13, z -16.5).
-    for sx in (-1, 1):
-        ex = sx * 6.75
-        ring("EyeRim", M("brass"), (ex + sx * 0.25, 16.6, 13.1), 1.8, 0.26, "X", root, seg=28, mseg=8)
-        sphere("EyeWhite", M("cream"), (ex, 16.6, 13.1), (0.6, 1.75, 1.75), root, segs=24)
-        sphere("EyeIris", M("iris"), (ex + sx * 0.42, 16.85, 13.2), (0.34, 1.28, 1.28), root, segs=20)
-        sphere("EyePupil", M("black"), (ex + sx * 0.62, 17.0, 13.25), (0.28, 0.95, 1.0), root, segs=20)
-        sphere("EyeGlint", M("white"), (ex + sx * 0.88, 17.4, 13.7), (0.08, 0.3, 0.3), root, segs=10)
-        sphere("EyeGlint2", M("white"), (ex + sx * 0.86, 16.85, 12.85), (0.06, 0.13, 0.13), root, segs=8)
-        # friendly brow
-        bw = sphere("Brow", M("browfeather"), (sx * 6.7, 16.2, 15.25), (0.6, 2.1, 0.45), root, segs=12)
-        bw.rotation_euler = (math.radians(-12), 0, 0)
-        # brass bolts on the rim
-        bolts = [(ex + sx * 0.48, 16.6 + 1.8 * math.cos(a), 13.1 + 1.8 * math.sin(a))
-                 for a in [k * math.pi / 3 for k in range(6)]]
-        spheres("EyeBolts", M("copper"), bolts, 0.11, root)
-
+    """Concept A front: chest around the head room, neck, high head, beak, pouch."""
+    pelican_a.build(root)
     build_head_interior(root)
-    build_upper_beak(root)
 
 
 def build_head_interior(root):
@@ -336,105 +294,13 @@ def build_head_interior(root):
     cylinder_between("LampBase", M("brass"), (0, 14, 13.1), (0, 14, 13.22), 0.18, root, verts=12)
 
 
-def build_upper_beak(root):
-    """The upper half of the beak, lifted open above the ramp (like a raised
-    jaw), with a hooked red tip. Built as a loft along its length."""
-    ang = math.radians(17)
-    p0 = Vector((0, 19.3, 15.65))
-    d = Vector((0, math.cos(ang), math.sin(ang)))
-    up = Vector((0, -math.sin(ang), math.cos(ang)))
-    L = 16.0
-    N = 22
-    K = 14
-    rings, ss = [], []
-    for i in range(N + 1):
-        s = i / N
-        ss.append(s)
-        w = 3.35 * (1 - 0.4 * s ** 1.3)
-        th = 0.78 * (1 - 0.4 * s)
-        if s > 0.86:
-            q = (s - 0.86) / 0.14
-            w *= max(0.12, 1 - q * q * 0.85)
-        c = p0 + d * (L * s)
-        hook = 0.0
-        if s > 0.84:
-            q = (s - 0.84) / 0.16
-            hook = -1.4 * q * q
-        c = c + up * hook
-        r = []
-        for k in range(K):
-            a = 2 * math.pi * k / K
-            ca, sa = math.cos(a), math.sin(a)
-            x = math.copysign(abs(ca) ** 0.6, ca) * w
-            z = math.copysign(abs(sa) ** 0.8, sa) * th
-            if sa > 0:
-                z += 0.35 * th * (1 - abs(ca))  # ridge on top (culmen)
-            r.append(Vector((x, 0, 0)) + c + up * z)
-        rings.append(r)
-    tip = p0 + d * (L * 1.02) + up * (-1.75)
-    mats = [M("beak"), M("beakdark"), M("nail"), M("palate")]
-
-    def mf(i, j):
-        if i >= N:
-            return 2
-        s = ss[i]
-        a = 2 * math.pi * (j + 0.5) / K
-        if s > 0.86:
-            return 2
-        if math.sin(a) < -0.25:
-            return 1
-        if abs(math.cos(a)) < 0.25 and math.sin(a) > 0:
-            return 1  # culmen stripe
-        return 0
-
-    beak = loft("UpperBeak", rings, mats, mf, root, closed=True, cap_start=True, cap_end=False)
-    # tip point cap
-    me = beak.data
-    import bmesh
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bm.verts.ensure_lookup_table()
-    last = [bm.verts[N * K + k] for k in range(K)]
-    tv = bm.verts.new(tip)
-    for k in range(K):
-        f = bm.faces.new((last[k], last[(k + 1) % K], tv))
-        f.material_index = 2
-        f.smooth = True
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.normal_update()
-    bm.to_mesh(me)
-    bm.free()
-    # brass band near the root, plus hinge bolts at the mouth corners
-    rings2 = []
-    for s in (1.4, 2.1):
-        c = p0 + d * s
-        w = 3.35 * (1 - 0.4 * (s / L) ** 1.3) + 0.12
-        th = 0.78 * (1 - 0.4 * s / L) + 0.12
-        rr = []
-        for k in range(K):
-            a = 2 * math.pi * k / K
-            ca, sa = math.cos(a), math.sin(a)
-            x = math.copysign(abs(ca) ** 0.6, ca) * w
-            z = math.copysign(abs(sa) ** 0.8, sa) * th
-            if sa > 0:
-                z += 0.35 * th * (1 - abs(ca))
-            rr.append(Vector((x, 0, 0)) + c + up * z)
-        rings2.append(rr)
-    loft("BeakBand", rings2, [M("brass")], None, root, closed=True)
-    spheres("BeakBandRivets", M("copper"),
-            [tuple(p0 + d * 1.75 + Vector((x, 0, 0)) + up * 1.25) for x in (-1.8, -0.6, 0.6, 1.8)], 0.12, root)
-    for sx in (-1, 1):
-        sphere("Gape", M("beakdark"), (sx * 5.0, 20.25, 15.0), (1.0, 0.6, 0.55), root, segs=12)
-        disc("HingeBolt", M("brass"), (sx * 5.95, 20.0, 15.1), 0.38, 0.25, "X", root)
-
-
-# --- Lower beak (the ramp) ---------------------------------------------------------
+# --- Gangway (the ramp out of the chest door) ---------------------------------------
 
 def build_ramp(root):
+    """A wooden gangway out of the chest door, under the beak and pouch."""
     # BeakRamp: Godot origin (0, 4.51, -29.9), rotated -18 deg about x.
     rp = pivot("RampFrame", tuple(B(0, 4.51, -29.9)), root, rot=(-18.0, 0, 0))
     # local Blender coords: X +-2.5, Y +-10.8 (+Y = bow, low end), Z +-0.25 (top at +0.25)
-    # Gangway boards across, top flush with the ramp top.
     y = -10.75
     k = 0
     while y < 10.7:
@@ -445,25 +311,35 @@ def build_ramp(root):
         y = y1
         k += 1
     cube("RampBed", M("wooddark"), (-2.46, -10.8, 0.0), (2.46, 10.8, 0.13), rp, bevel=0)
-    # Mandible shell below and the sides (collision sides x +-2.45..2.75 up to local y 0.9).
-    shell = superellipsoid("Mandible", M("beak"), (0, 0.4, -0.45), (2.95, 11.6, 0.55), e=0.35, segs=24, rings=12, parent=rp)
+    # Under-frame: two stringers and cross beams.
     for sx in (-1, 1):
-        lo, hi = (2.45, 2.98) if sx > 0 else (-2.98, -2.45)
-        cube("JawSide", M("beak"), (lo, -10.8, -0.2), (hi, 10.9, 0.9), rp, bevel=0.2, segs=3)
-        cube("JawLip", M("beakdark"), (lo - 0.02 * sx, -10.8, 0.78), (hi + 0.02 * sx, 10.9, 0.97), rp, bevel=0.08)
-        # brass hinge at the head end
-        disc("JawHinge", M("brass"), (sx * 3.05, -10.3, 0.35), 0.75, 0.3, "X", rp)
-        disc("JawHingeCap", M("copper"), (sx * 3.25, -10.3, 0.35), 0.38, 0.2, "X", rp)
-    # Hooked nail at the bow end of the lower beak, low to the ground.
-    sphere("JawTip", M("nail"), (0, 11.6, 0.0), (2.4, 0.9, 0.45), rp, segs=16)
-    # The throat pouch, hanging under the ramp.
-    sphere("Pouch", M("pouch"), (0, 0.8, -1.4), (2.55, 8.8, 1.5), rp, segs=24)
-    sphere("PouchLow", M("pouch"), (0, 2.6, -2.2), (2.2, 5.2, 1.25), rp, segs=20)
-    # A few pouch "seams" (stitched rope lines).
-    for yy in (-3.0, 1.0, 5.0):
-        ring("PouchSeam", M("beakdark"), (0, yy, -1.45), 1.0, 0.06, "Y", rp, seg=20, mseg=5,
-             scale=(2.55 * math.sqrt(max(0.0, 1 - ((yy - 0.8) / 8.8) ** 2)) + 0.02,
-                    1.5 * math.sqrt(max(0.0, 1 - ((yy - 0.8) / 8.8) ** 2)) + 0.02, 1))
+        cube("Stringer", M("hullwood2"), (sx * 1.6 - 0.25, -10.8, -0.55), (sx * 1.6 + 0.25, 10.6, 0.02), rp, bevel=0.06)
+    for yy in (-8.0, -3.0, 2.0, 7.0):
+        cube("CrossBeam", M("wooddark"), (-2.3, yy - 0.2, -0.45), (2.3, yy + 0.2, 0.0), rp, bevel=0.05)
+    # Sides (collision sides x +-2.45..2.75 up to local z 0.9): planked, capped in brass.
+    for sx in (-1, 1):
+        lo, hi = (2.45, 2.85) if sx > 0 else (-2.85, -2.45)
+        cube("RampSide", M("feather2"), (lo, -10.8, -0.2), (hi, 10.9, 0.86), rp, bevel=0.08, segs=2)
+        cube("RampSideCap", M("brass"), (lo - 0.02 * sx, -10.8, 0.82), (hi + 0.02 * sx, 10.9, 0.95), rp, bevel=0.04)
+        # rope hand rail on brass posts
+        posts = [(-10.2 + 2.6 * i) for i in range(8)]
+        for py in posts:
+            cylinder_between("RailPost", M("brass"), (sx * 2.65, py, 0.9), (sx * 2.65, py, 2.0), 0.06, rp, verts=6)
+            sphere("RailKnob", M("brass"), (sx * 2.65, py, 2.02), 0.1, rp, segs=8)
+        pts = []
+        for i in range(len(posts) - 1):
+            for f in (0.0, 0.5):
+                yy = posts[i] + 2.6 * f
+                pts.append(Vector((sx * 2.65, yy, 1.92 - (0.18 if f else 0.0))))
+        pts.append(Vector((sx * 2.65, posts[-1], 1.92)))
+        sweep("HandRope", M("rope"), pts, 0.05, rp, verts=5)
+        # brass hinge at the chest end
+        disc("RampHinge", M("brass"), (sx * 2.95, -10.3, 0.35), 0.65, 0.3, "X", rp)
+        disc("RampHingeCap", M("copper"), (sx * 3.12, -10.3, 0.35), 0.32, 0.2, "X", rp)
+    # Brass toe plate and two little lamps at the low end.
+    cube("ToePlate", M("brass"), (-2.5, 10.5, -0.1), (2.5, 10.85, 0.27), rp, bevel=0.05)
+    for sx in (-1, 1):
+        lantern(rp, (sx * 2.65, 10.4, 0.95), 0.55)
 
 
 # --- Mast, envelope, rigging --------------------------------------------------------
@@ -502,7 +378,7 @@ def build_envelope(root):
     for u in us:
         rings.append([env_point(u, 2 * math.pi * k / K) - ENV_C for k in range(K)])
     rings[0] = [Vector((0, rings[0][0].y, 0))] * K  # pinch the nose point
-    mats = [M("red"), M("cream")]
+    mats = [M("envcanvas2"), M("envcanvas")]
     env = loft("EnvelopeSkin", rings, mats, lambda i, j: ((j // 2) % 2) if i < len(us) else 1, ep, closed=True, cap_end=True)
     # remove doubles at the nose
     import bmesh
@@ -511,12 +387,16 @@ def build_envelope(root):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
     bm.to_mesh(env.data)
     bm.free()
-    # Brass bands around it.
-    for u in (0.2, 0.45, 0.72):
+    # Leather straps around it (concept A), plus a brass load line along each side.
+    for u in (0.14, 0.3, 0.46, 0.62, 0.78):
         f = env_f(u)
         y = ENV_NOSE - u * (ENV_NOSE - ENV_TAIL)
-        ring("EnvBand", M("brass"), (0, y - ENV_C.y, 0), 1.0, 0.16, "Y", ep, seg=32, mseg=6,
-             scale=(ENV_RX * f + 0.04, ENV_RZ * f + 0.04, 1))
+        ring("EnvStrap", M("leather"), (0, y - ENV_C.y, 0), 1.0, 0.2, "Y", ep, seg=36, mseg=6,
+             scale=(ENV_RX * f + 0.05, ENV_RZ * f + 0.05, 1))
+    for sx in (-1, 1):
+        a = math.radians(-24) if sx > 0 else math.radians(180 + 24)
+        path = [env_point(u, a, 0.06) - ENV_C for u in [0.06 + 0.05 * k for k in range(17)]]
+        sweep("LoadLine", M("brass"), path, 0.14, ep, verts=6)
     # Brass nose cap.
     sphere("NoseCap", M("brass"), (0, ENV_NOSE - ENV_C.y - 0.35, 0), (1.5, 0.6, 1.2), ep, segs=16)
     cylinder_between("NoseSpike", M("brass"), (0, ENV_NOSE - ENV_C.y + 0.1, 0), (0, ENV_NOSE - ENV_C.y + 1.4, 0), 0.25, ep, verts=8, r2=0.03)
@@ -531,18 +411,32 @@ def build_envelope(root):
         o.rotation_mode = "XYZ"
         rot = o.rotation_euler.copy()
         o.rotation_euler = rot
-    # Tail fins (teal canvas on brass frames).
-    fins = []
-    for ang, nm in ((90, "FinTop"), (270, "FinBottom"), (0, "FinR"), (180, "FinL")):
+    # Tail feathers (concept A): a big feather above and below, three splayed each side,
+    # cream with dark tips.
+    for ang, count, L, W in ((90, 1, 9.0, 1.5), (270, 1, 6.5, 1.2), (0, 3, 7.5, 0.75), (180, 3, 7.5, 0.75)):
         a = math.radians(ang)
-        u0, u1 = 0.74, 0.97
-        pts = []
-        for uu, out in ((u0, 0.0), (u1 - 0.02, 3.6 if ang != 270 else 2.6), (u1 + 0.02, 3.8 if ang != 270 else 2.8), (u1, 0.0)):
-            p = env_point(uu, a, -0.3 + out) - ENV_C
-            pts.append(p)
-        me = mesh_obj(nm, pts, [(0, 1, 2, 3)], [M("teal")], None, ep, smooth=False)
-        solidify(me, 0.12)
-        sweep(nm + "Edge", M("brass"), [pts[0], pts[1], pts[2], pts[3]], 0.09, ep, verts=6)
+        vertical = ang in (90, 270)
+        for k in range(count):
+            spread = (k - (count - 1) / 2) * 0.32
+            base = env_point(0.8, a, -0.5) - ENV_C
+            out = Vector((math.cos(a), 0, math.sin(a)))
+            if vertical:
+                d = (Vector((0, -1, 0)) + out * 0.2).normalized()
+                scale = (0.16, L / 2, W)
+            else:
+                d = (Vector((0, -1, 0)) + out * (0.16 + spread * 0.6)
+                     + Vector((0, 0, spread * 0.45))).normalized()
+                scale = (W, L / 2, 0.14)
+                base = base + Vector((0, 0, spread * 1.4))
+            c = base + d * (L / 2)
+            o = sphere("TailFeather", M("feather" if k % 2 == 0 else "feather2"), tuple(c), scale, ep, segs=16, rings=8)
+            o.rotation_mode = "QUATERNION"
+            o.rotation_quaternion = Vector((0, 1, 0)).rotation_difference(d)
+            tip_scale = (scale[0] * 1.1, L * 0.2, scale[2] * 0.62) if vertical else (scale[0] * 0.62, L * 0.2, scale[2] * 1.1)
+            t = sphere("TailTip", M("featherdark"), tuple(base + d * (L * 0.79)), tip_scale, ep, segs=14, rings=7)
+            t.rotation_mode = "QUATERNION"
+            t.rotation_quaternion = o.rotation_quaternion.copy()
+            cylinder_between("Quill", M("brass"), base + d * 0.2, base + d * (L * 0.7), 0.07, ep, verts=5)
     # Tail propeller.
     tail = Vector((0, ENV_TAIL - ENV_C.y, 0))
     cylinder_between("TailShaft", M("brass"), tail + Vector((0, 0.5, 0)), tail + Vector((0, -0.9, 0)), 0.3, ep, verts=10)
@@ -605,7 +499,6 @@ def build_mast_and_rigging(root):
         path.append(env_point(u, math.radians(-90), -0.05))
     sweep("EnvKeel", M("brass"), path, 0.18, root, verts=6)
     # Stay from head crest to the envelope nose.
-    cylinder_between("NoseStay", M("rope"), (0, 13.0, 16.8), tuple(env_point(0.06, math.radians(-90), -0.1)), 0.06, root, verts=5)
 
 
 # --- Wing sails ------------------------------------------------------------------
@@ -620,16 +513,23 @@ def build_wings(root):
         tips = [(10.2, 6.0), (10.6, 2.8), (10.2, -0.4), (9.2, -3.4), (7.6, -6.0), (5.4, -7.8), (2.2, -8.6), (0.3, -8.0)]
         pts = [Vector((sx * x, y, 0)) for x, y in tips]
         # canvas panels between neighbouring ribs, scalloped edge
+        # concept A: cream canvas inside, dark feather tips outside
         for i in range(len(pts) - 1):
             a, b = pts[i], pts[i + 1]
+            if sx > 0:
+                a, b = b, a
             mid = (a + b) / 2
             scal = root_pt + (mid - root_pt) * 0.88
-            verts = [root_pt, a, scal, b] if sx < 0 else [root_pt, b, scal, a]
-            m = M("teal") if i % 2 == 0 else M("cream")
-            o = mesh_obj("Panel", verts, [(0, 1, 2, 3)], [m], None, wp, smooth=False)
+            f = 0.76
+            ra, rb = root_pt.lerp(a, f), root_pt.lerp(b, f)
+            rs = root_pt.lerp(scal, f)
+            verts = [root_pt, a, scal, b, ra, rs, rb]
+            faces = [(0, 4, 5, 6), (4, 1, 2, 3, 6, 5)]
+            inner = M("envcanvas") if i % 2 == 0 else M("feather2")
+            o = mesh_obj("Panel", verts, faces, [inner, M("featherdark")], [0, 1], wp, smooth=False)
             solidify(o, 0.07)
         for i, p in enumerate(pts):
-            cylinder_between("Rib", M("wooddark"), root_pt, p, 0.1 if i else 0.16, wp, verts=6, r2=0.06)
+            cylinder_between("Rib", M("brass"), root_pt, p, 0.1 if i else 0.16, wp, verts=6, r2=0.06)
             sphere("RibTip", M("brass"), tuple(p), 0.16, wp, segs=8)
         # leading edge spar
         cylinder_between("Spar", M("brass"), root_pt + Vector((0, 1.0, 0)), pts[0], 0.15, wp, verts=8)
@@ -682,7 +582,6 @@ def rope_point(y, sx, f, inner=False):
 def build_dressing(root, env, rail_back):
     tracks = []
     dressing.deck_clutter(root)
-    dressing.head_detail(root)
     dressing.envelope_net(env)
     tracks += dressing.envelope_pennant(env)
     # bunting from the mast: to the head, and out to the rigging fore and aft
