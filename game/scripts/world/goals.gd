@@ -87,6 +87,11 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 					return [2, "Put the %s in a free enclosure (treat it at the table first to heal faster)." % name, _nearest(free, c.global_position)]
 				return [2, "Put the %s down inside a free enclosure on deck." % name, _nearest(free, c.global_position)]
 			return [2, "Pick up the %s and put it in a free enclosure on deck." % name, c]
+		# A legend caught in wreckage: calm it with the crew, then free it.
+		if on_this_island and c.has_meta("spotted") and c.has_meta("legend_tangled") and bool(c.get_meta("legend_tangled")):
+			var rest: Node = c.get_tree().root.get_node_or_null("Restoration")
+			if rest:
+				return [4, str(rest.call("legend_goal", c)), c]
 		# Too big to carry yet: say so first, wherever it is (never send the
 		# crew flying to an animal they can't bring home).
 		if (on_this_island or c.has_meta("spotted")) and c.has_method("missing_tool") and c.missing_tool() != "":

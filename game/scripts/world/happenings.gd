@@ -145,6 +145,9 @@ func _pick_sighting(rng: RandomNumberGenerator) -> Dictionary:
 		var sp := SpeciesDB.get_species(id)
 		if not str(sp.get("rarity", "common")) in SIGHTING_RARITIES:
 			continue
+		var rest := get_node_or_null("/root/Restoration")
+		if rest and not rest.wild_allowed(id):
+			continue
 		for island_id in IslandsDB.islands_of(id):
 			var anchor: Node = ship.find_anchor(island_id) if ship else null
 			if anchor == null or (anchor.has_method("is_reachable") and not anchor.is_reachable()):

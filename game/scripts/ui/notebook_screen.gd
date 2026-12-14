@@ -125,6 +125,9 @@ func _fill_today() -> void:
 		GameClock.day, Progress.supplies, UpgradesDB.rank_for(Progress.reputation), Progress.reputation,
 		"" if next.is_empty() else " (%s at %d)" % [next[1], next[0]],
 		Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()]
+	var rest := get_node_or_null("/root/Restoration")
+	if rest and rest.mended_total() > 0:
+		_stats.text += "    ·    %d of %d islands thriving" % [rest.thriving_count(), RestoreDB.SITES.size()]
 
 
 func _fill_tabs() -> void:

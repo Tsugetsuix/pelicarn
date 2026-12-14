@@ -588,6 +588,10 @@ func _show_island(a: Node) -> void:
 	var ids: Array = IslandsDB.pool_of(a.island_id)
 	var seen := ids.filter(func(id): return Archive.is_discovered(id)).size()
 	_map_side.add_child(HudStyle.ink_label("Notebook: %d of %d species found here" % [seen, ids.size()], 15, true, HudStyle.VERDIGRIS))
+	var rest := get_node_or_null("/root/Restoration")
+	var habitat: String = rest.island_line(str(a.island_id)) if rest else ""
+	if habitat != "":
+		_map_side.add_child(HudStyle.ink_label(habitat, 15, false, HudStyle.VERDIGRIS))
 	if Progress.is_built("map_room"):
 		var missing := IslandsDB.species_of_island(a.island_id).filter(func(id): return not Archive.is_registered(id)).size()
 		var j := HudStyle.ink_label(("Juno's chart: %d species here not yet in the archive." % missing) if missing > 0 else "Juno's chart: every species here is in the archive.", 15, false, HudStyle.INK_MUTED)

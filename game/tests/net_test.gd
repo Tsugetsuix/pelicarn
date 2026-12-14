@@ -175,7 +175,7 @@ func run_host():
 		if await wait_for(func(): return sync.count("food") > 0, 40.0):
 			var fp: String = sync.received("food")[0][1]
 			check(scene.get_node(fp).settings.food == "berries", "client's food carried into the bowl set the host's pen food")
-			check(get_nodes_in_group("care_item").is_empty(), "the food was used up on the host")
+			check(get_nodes_in_group("care_item").filter(func(i): return i.kind == "food").is_empty(), "the food was used up on the host")
 		else:
 			check(false, "client never put food in the bowl")
 		if await wait_for(func(): return sync.count("treated") > 0, 40.0):
@@ -251,6 +251,7 @@ func run_host():
 	check(freed != null and freed.is_in_group("wildlife"), "a released puffin rejoins the wildlife")
 	sync.send("freed", player.global_position + Vector3(2, 0, 2))
 	await host_living_check()
+	await host_restore_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -407,6 +408,7 @@ func run_client():
 		var seen := await wait_for(func(): return get_nodes_in_group("wildlife").any(func(w): return w.species_id == "puffin" and (w as Node3D).global_position.distance_to(at) < 6.0), 10.0)
 		check(seen, "we see the released puffin heading home")
 	await client_living_check()
+	await client_restore_check()
 	await seconds(1.0)
 	sync.send("done")
 	# Stay until the host has checked everyone's name and chat.
@@ -724,3 +726,78 @@ func client_living_check():
 	else:
 		await seconds(1.0)
 		check(not hello_note.call(), "someone else's hello note stayed with them")
+
+
+## Mending islands and calming a legend (host side): a client carries
+## wreckage to the salvage crate; a tangled legend calms only once everyone
+## near it has come close.
+func host_restore_check():
+	var rest = root.get_node("Restoration")
+	var built := await wait_for(func(): return scene.get_node_or_null("Restoration/Post_puffin_isle") != null, 15.0)
+	check(built, "Puffin Isle's mending post is built")
+	sync.send("restore")
+	var hauled := await wait_for(func(): return int(rest.sites.puffin_beach.hauled) >= 1, 40.0)
+	check(hauled, "client 1's wreckage reached the salvage crate (%d)" % int(rest.sites.puffin_beach.hauled))
+	await wait_for(func(): return sync.count("restore_back") == clients, 30.0)
+	# A legend caught fast, here on deck, for the calm check.
+	var spot: Vector3 = deck(Vector3(0, 8.2, 25))
+	var legend: Node3D = load("res://scenes/props/injured_hollowhorn.tscn").instantiate()
+	scene.add_child(legend)
+	legend.global_position = spot
+	rest.legends.hollowhorn.stage = "tangled"
+	place(player, deck(Vector3(-1.5, 8.2, 27)))
+	sync.send("calm_far")
+	await wait_for(func(): return sync.count("far") == clients, 20.0)
+	await seconds(3.0)
+	check(not rest.calm_open.get("hollowhorn", false), "with friends standing off, the legend stays upset (calm %.2f)" % float(rest.calm.get("hollowhorn", 0.0)))
+	sync.send("calm_near")
+	var calmed := await wait_for(func(): return rest.calm_open.get("hollowhorn", false), 20.0)
+	check(calmed, "everyone close and still: it calms (calm %.2f)" % float(rest.calm.get("hollowhorn", 0.0)))
+	sync.send("calm_checked")
+	await wait_for(func(): return sync.count("calm_seen") == clients, 20.0)
+	rest.legends.hollowhorn.stage = "dormant"
+	rest.calm.erase("hollowhorn")
+	rest.calm_open.erase("hollowhorn")
+	legend.remove_from_group("creature")
+	legend.queue_free()
+	net.push_now()
+
+
+## Mending islands and calming a legend (client side).
+func client_restore_check():
+	if not await wait_for(func(): return sync.count("restore") > 0, 60.0):
+		check(false, "the host never started the restoration check")
+		return
+	var rest = root.get_node("Restoration")
+	var built := await wait_for(func(): return scene.get_node_or_null("Restoration/Site_puffin_beach") != null and scene.get_node_or_null("Restoration/Post_puffin_isle") != null, 10.0)
+	check(built, "the beach patch and mending post are built here too")
+	var back: Vector3 = player.global_position
+	if index == 1 and built:
+		var pieces: Array = get_nodes_in_group("care_item").filter(func(i): return i.kind == "junk" and i.junk_site() == "puffin_beach")
+		check(pieces.size() > 0, "we see the wreckage on the beach (%d)" % pieces.size())
+		if pieces.size() > 0:
+			var item: Node3D = pieces[0]
+			place(player, item.global_position + Vector3(0, 0.4, 1.0))
+			await seconds(0.4)
+			net.request_interact(item)
+			var holding := await wait_for(func(): return Held.of(player) != null and Held.of(player).get("kind") == "junk", 5.0)
+			check(holding, "we picked up the %s" % item.describe())
+			var post: Node3D = scene.get_node("Restoration/Post_puffin_isle")
+			place(player, post.global_position + Vector3(0, 0.4, 1.6))
+			await seconds(0.4)
+			check(post.can_interact(player), "the salvage crate takes it")
+			net.request_interact(post)
+			var counted := await wait_for(func(): return int(rest.sites.puffin_beach.hauled) >= 1, 5.0)
+			check(counted, "the crate count reached us (%d)" % int(rest.sites.puffin_beach.hauled))
+			check(Held.of(player) == null, "hands empty again")
+	place(player, back)
+	sync.send("restore_back")
+	await wait_for(func(): return sync.count("calm_far") > 0, 30.0)
+	place(player, deck(Vector3(index * 1.2, 8.2, 25 - 16)))
+	player.crouching = false
+	sync.send("far")
+	await wait_for(func(): return sync.count("calm_near") > 0, 30.0)
+	place(player, deck(Vector3(index * 1.3, 8.2, 28)))
+	await wait_for(func(): return sync.count("calm_checked") > 0, 30.0)
+	check(rest.calm_open.get("hollowhorn", false), "we see the calm ring open too")
+	sync.send("calm_seen")

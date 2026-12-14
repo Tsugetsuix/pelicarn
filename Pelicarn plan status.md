@@ -136,3 +136,7 @@ Romke answered four design questions:
 4. Daily happenings: weather events (rainbow after a shower, warm rain, sea fog, shooting stars, northern lights) and rare sightings only, told in the morning note. Nothing that acts as a to-do list.
 
 Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all co-op). Numbers (sight ranges, unlock counts, chances) are first guesses to tune after a playtest.
+
+## Legends and mending the islands (built 2026-12-14)
+
+Romke chose "Both" as the long-term goal after the first hours: legendary creatures, and restoring damaged island habitats so more wildlife returns, with the legends living on restored islands. Built as described in "Pelicarn legends and restoration.md": 24 damaged patches across the 13 islands (wreckage to carry to the landing's salvage crate, trampled ground to replant, blocked water to heave clear), thriving islands get more wildlife, and the seven legends leave signs once their island thrives, are found caught in old wreckage, need the whole crew near them to come close and keep quiet, and a new tool (rigging knife, chain cutters or pry bar) to free. No markers or quest log. Numbers are first guesses to tune after a playtest.

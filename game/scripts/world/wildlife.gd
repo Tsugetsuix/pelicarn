@@ -136,6 +136,10 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 	var day: int = GameClock.day
 	var terrain: Node = IslandTerrain.terrain_of(island) if island else null
 	var areas: Dictionary = terrain.get_areas() if terrain else {}
+	# Mended islands (Restoration) thrive: bigger groups, rare ones always out.
+	# Legends live wild only once the crew has helped one home.
+	var rest := get_node_or_null("/root/Restoration")
+	var thriving: bool = rest != null and rest.is_thriving(island_id) and rest.patch_count(island_id) > 0
 	for zone in IslandsDB.ZONES.get(island_id, []):
 		for species_id in zone.species:
 			var sp := SpeciesDB.get_species(species_id)
@@ -143,12 +147,17 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 			if scene_path == "" or not ResourceLoader.exists(scene_path):
 				continue
 			var rarity := str(sp.get("rarity", "common"))
+			if rest != null and not rest.wild_allowed(species_id):
+				continue
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash("%s/%s/%d" % [island_id, species_id, day])
 			var sighted := _happenings_sighted(island_id, species_id)
-			if rng.randf() > float(PRESENT.get(rarity, 1.0)) and not sighted:
+			var present := float(PRESENT.get(rarity, 1.0))
+			if thriving and rarity == "rare":
+				present = 1.0
+			if rng.randf() > present and not sighted:
 				continue
-			var count: int = mini(int(COUNT.get(rarity, 2)), int(SIZE_CAP.get(str(sp.get("size", "small")), 4)))
+			var count: int = mini(int(COUNT.get(rarity, 2)) + (1 if thriving else 0), int(SIZE_CAP.get(str(sp.get("size", "small")), 4)))
 			# The group's home: somewhere in its zone, the same all day.
 			var at: Vector2 = zone.at
 			var r := float(zone.r)
