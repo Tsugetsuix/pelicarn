@@ -16,6 +16,7 @@ extends RefCounted
 ## id -> case.
 ##   name:      short name for the notebook and messages.
 ##   goal:      how the goal line describes it ("A puffin <goal>").
+##   spotted:   the message when someone first sees it (%s = animal).
 ##   verb:      the prompt for the first-aid moment (%s = animal).
 ##   done:      message after the first aid (%s = animal).
 ##   hint:      the catching tip while it is still loose (%s = animal).
@@ -37,6 +38,7 @@ extends RefCounted
 const CASES := {
 	"tangled": {
 		"name": "Tangled in fishing line", "goal": "tangled in fishing line",
+		"spotted": "That %s is caught in fishing line!",
 		"verb": "Free the %s from the fishing line",
 		"done": "Snip, snip... the %s is free of the line!",
 		"hint": "The %s is caught in fishing line and can't get away. Go and help it ({interact}).",
@@ -49,6 +51,7 @@ const CASES := {
 	},
 	"hurt_wing": {
 		"name": "Hurt wing", "goal": "with a hurt wing",
+		"spotted": "That %s has a hurt wing!",
 		"verb": "Fold the %s's wing against its body",
 		"done": "Wing folded and held snug. The %s can be lifted now.",
 		"hint": "",
@@ -62,6 +65,7 @@ const CASES := {
 	},
 	"hurt_leg": {
 		"name": "Hurt leg", "goal": "with a hurt leg",
+		"spotted": "That %s is limping!",
 		"verb": "Splint the %s's leg",
 		"done": "A twig splint, tied snug. The %s can be lifted now.",
 		"hint": "",
@@ -75,6 +79,7 @@ const CASES := {
 	},
 	"thorns": {
 		"name": "Full of thorns", "goal": "full of thorns",
+		"spotted": "That %s is full of thorns!",
 		"verb": "Calm the %s so it lets you near",
 		"done": "The %s breathes with you and lets you lift it.",
 		"hint": "",
@@ -87,6 +92,7 @@ const CASES := {
 	},
 	"oiled": {
 		"name": "Oiled", "goal": "covered in oil",
+		"spotted": "That %s is covered in oil!",
 		"verb": "Wrap the %s in a towel",
 		"done": "Wrapped up snug in the towel. The %s stops struggling.",
 		"hint": "",
@@ -100,6 +106,7 @@ const CASES := {
 	},
 	"chilled": {
 		"name": "Sick and chilled", "goal": "shivering with a chill",
+		"spotted": "That %s is shivering!",
 		"verb": "Warm the %s up in a blanket",
 		"done": "The %s stops shivering in the warm blanket.",
 		"hint": "",
@@ -113,6 +120,7 @@ const CASES := {
 	},
 	"stuck": {
 		"name": "Stuck", "goal": "stuck in the mud",
+		"spotted": "That %s is stuck in the mud!",
 		"verb": "Lever the %s out",
 		"done": "Heave... out it comes! The %s is free.",
 		"hint": "The %s is stuck fast and can't get away. Lever it out ({interact}).",
