@@ -2,7 +2,10 @@ class_name CareItem
 extends Carryable
 ## Hands-on care things you carry around the ship: food (from a pantry
 ## crate), a bucket (filled at the pump), a nook item (from Nell's store) and
-## a broom (for sweeping pens).
+## a broom (for sweeping pens). Out on the islands: "junk" (wreckage from a
+## damaged patch, value "<site id>|<look>", carried to the landing's salvage
+## crate) and "seedling" (value = the plant, planted in a trampled patch);
+## see scripts/world/restoration.gd.
 ##
 ## `kind` is "food", "bucket", "nook" or "broom"; `value` is the food, the
 ## bucket's fill ("" = empty) or the nook it makes. The look is placeholder
@@ -12,7 +15,7 @@ extends Carryable
 ## "care_items" (`net_list` / `net_apply`) sends every item's kind, value,
 ## carrier and place; clients rebuild theirs from it, like creatures.
 
-const KINDS := ["food", "bucket", "nook", "broom"]
+const KINDS := ["food", "bucket", "nook", "broom", "junk", "seedling"]
 ## Food dropped on the deck and left alone goes stale and is tidied away
 ## after this many seconds (so the deck doesn't fill up with snacks).
 const FOOD_LIFETIME := 240.0
@@ -94,7 +97,20 @@ func describe() -> String:
 			return "nook kit (%s)" % labels.get(value, value)
 		"broom":
 			return "broom"
+		"junk":
+			return str(RestoreDB.JUNK.get(junk_look(), "piece of wreckage"))
+		"seedling":
+			return str(RestoreDB.PLANT_NAMES.get(value, "seedling"))
 	return "thing"
+
+
+## Junk: the damaged patch it came from ("" for anything else).
+func junk_site() -> String:
+	return value.get_slice("|", 0) if kind == "junk" else ""
+
+
+func junk_look() -> String:
+	return value.get_slice("|", 1) if kind == "junk" else ""
 
 
 func get_prompt() -> String:
@@ -103,6 +119,8 @@ func get_prompt() -> String:
 			return "E: Pick up the " + describe() + ("  (fill it at the pump)" if value == "" else "")
 		"broom":
 			return "E: Pick up the broom (sweep pens with it)"
+		"junk":
+			return "E: Pick up the " + describe()
 	return "E: Pick up " + describe()
 
 
@@ -129,6 +147,9 @@ func consume() -> void:
 
 func _process(delta: float) -> void:
 	if not multiplayer.is_server():
+		return
+	# Wreckage stays where it is put until it reaches the salvage crate.
+	if kind == "junk":
 		return
 	_age = 0.0 if carrier != null else _age + delta
 	if _age > (FOOD_LIFETIME if kind == "food" else TIDY_TIME):
@@ -181,6 +202,20 @@ func _build() -> void:
 			var bristles := BoxMesh.new()
 			bristles.size = Vector3(0.3, 0.08, 0.25)
 			_part(bristles, Vector3(0, 0.05, 0.55), _mat(Color(0.88, 0.75, 0.4)))
+		"junk":
+			box.size = _build_junk(junk_look())
+		"seedling":
+			box.size = Vector3(0.35, 0.5, 0.35)
+			_part(_cyl(0.13, 0.1, 0.18), Vector3(0, 0.09, 0), _mat(Color(0.62, 0.36, 0.22)))
+			_part(_cyl(0.12, 0.12, 0.02), Vector3(0, 0.18, 0), _mat(Color(0.32, 0.22, 0.14)))
+			var stem := _part(_cyl(0.012, 0.015, 0.22), Vector3(0, 0.29, 0), _mat(Color(0.35, 0.5, 0.22)))
+			stem.name = "Stem"
+			for i in 4:
+				var leaf := SphereMesh.new()
+				leaf.radius = 0.06
+				leaf.height = 0.05
+				var a := TAU * i / 4.0
+				_part(leaf, Vector3(cos(a) * 0.06, 0.34 + i * 0.03, sin(a) * 0.06), _mat(Color(0.4, 0.68, 0.3)))
 	shape.shape = box
 	shape.position = Vector3(0, box.size.y * 0.5, 0)
 	add_child(shape)
@@ -191,6 +226,8 @@ func _build() -> void:
 ## Art: replace the placeholder meshes with the model from assets/care/ if
 ## there is one (same size and origin, so the collision box still fits).
 func _swap_in_model() -> void:
+	if kind in ["junk", "seedling"]:
+		return
 	var file: String = {"food": "food_bowl", "bucket": "bucket", "nook": "nook_kit_" + value, "broom": "broom"}.get(kind, "")
 	var art := CareArtScript.model(file) if file != "" else null
 	if art == null:
@@ -206,6 +243,58 @@ func _swap_in_model() -> void:
 		_fill.material_override = water
 	if kind == "food":
 		CareArtScript.show_food(art, value, FOOD_COLORS.get(value, Color(0.8, 0.6, 0.3)))
+
+
+## Placeholder wreckage; returns the collision box size.
+func _build_junk(look: String) -> Vector3:
+	var wood := _mat(Color(0.48, 0.36, 0.24))
+	match look:
+		"barrel":
+			_part(_cyl(0.26, 0.26, 0.6), Vector3(0, 0.3, 0), wood)
+			for y in [0.12, 0.48]:
+				_part(_cyl(0.27, 0.27, 0.04), Vector3(0, y, 0), _mat(Color(0.35, 0.3, 0.28)))
+			return Vector3(0.55, 0.6, 0.55)
+		"rope":
+			for i in 3:
+				var t := TorusMesh.new()
+				t.inner_radius = 0.16 - i * 0.03
+				t.outer_radius = 0.24 - i * 0.03
+				_part(t, Vector3(0.03 * i, 0.04 + i * 0.07, 0), _mat(Color(0.72, 0.62, 0.42)))
+			return Vector3(0.5, 0.25, 0.5)
+		"sail":
+			var cloth := BoxMesh.new()
+			cloth.size = Vector3(0.75, 0.12, 0.55)
+			var c := _part(cloth, Vector3(0, 0.06, 0), _mat(Color(0.86, 0.82, 0.72)))
+			c.rotation.y = 0.4
+			var fold := BoxMesh.new()
+			fold.size = Vector3(0.45, 0.1, 0.4)
+			_part(fold, Vector3(0.1, 0.15, 0.05), _mat(Color(0.78, 0.72, 0.6)))
+			return Vector3(0.75, 0.25, 0.6)
+		"chain":
+			for i in 5:
+				var link := TorusMesh.new()
+				link.inner_radius = 0.05
+				link.outer_radius = 0.08
+				var l := _part(link, Vector3(-0.3 + i * 0.13, 0.05, sin(i) * 0.08), _mat(Color(0.45, 0.32, 0.24)))
+				l.rotation.x = PI / 2 if i % 2 == 0 else 0.0
+			return Vector3(0.75, 0.15, 0.3)
+		"plank":
+			for i in 2:
+				var b := BoxMesh.new()
+				b.size = Vector3(0.9, 0.06, 0.18)
+				var pl := _part(b, Vector3(0, 0.04 + i * 0.06, i * 0.1), wood)
+				pl.rotation.y = 0.3 * i
+			return Vector3(0.9, 0.15, 0.4)
+	# A broken crate.
+	var crate := BoxMesh.new()
+	crate.size = Vector3(0.5, 0.4, 0.5)
+	var cr := _part(crate, Vector3(0, 0.2, 0), wood)
+	cr.rotation.z = 0.12
+	var slat := BoxMesh.new()
+	slat.size = Vector3(0.6, 0.05, 0.12)
+	var s := _part(slat, Vector3(0.1, 0.43, 0.1), _mat(Color(0.56, 0.42, 0.28)))
+	s.rotation.y = 0.7
+	return Vector3(0.55, 0.45, 0.55)
 
 
 func _update_look() -> void:

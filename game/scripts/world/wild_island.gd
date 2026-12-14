@@ -197,7 +197,8 @@ func top_up() -> void:
 	var waiting := wild_here().size()
 	var options := []
 	for id in habitats:
-		if not _species_present(id):
+		# Legends are found through their island's signs (scripts/world/restoration.gd).
+		if not _species_present(id) and not RestoreDB.is_legend(id):
 			options.append(id)
 	while waiting < MAX_WILD and not options.is_empty():
 		var total := 0.0

@@ -82,6 +82,9 @@ var calm_timer: float = 0.0
 var routine: String = ""
 ## How often it has fled or hidden from a player (goal tips wait for one).
 var scares: int = 0
+## Held fast (a legend caught in wreckage, see scripts/world/restoration.gd):
+## it hears players and looks about, but never moves, flees or does its trick.
+var held: bool = false
 
 # Looks, read by creature.gd (and set from the host on clients).
 var anim_name: String = "idle"
@@ -189,6 +192,8 @@ func state_name() -> String:
 func can_be_caught(_player: Node3D = null) -> bool:
 	if not is_active():
 		return true
+	if held:
+		return false
 	if bool(p.get("needs_lure", false)) and not lure_unlocked():
 		return false
 	if bool(p.get("catch_anyway", false)):
@@ -206,6 +211,8 @@ func on_grab_failed(player: Node3D) -> void:
 	_threat = player.global_position
 	_heard_noise = 1.0
 	alert = ALERT_MAX
+	if held:
+		return
 	_dash_t = 1.5
 	_react()
 
@@ -356,9 +363,20 @@ func _physics_process(delta: float) -> void:
 			_friend_step(delta)
 	else:
 		_hear(delta)
+	if held:
+		_held_step(delta)
+		return
 	_think(delta)
 	if state != S.FLEE:
 		stamina = minf(float(p.stamina), stamina + delta * 0.5)
+	_update_looks(delta)
+
+
+## Caught fast: stays put, looks up when it hears someone, thrashes when scared.
+func _held_step(delta: float) -> void:
+	_speed_now = 0.0
+	_has_target = false
+	_set_state(S.ALERT if alert >= ALERT_AT else S.IDLE)
 	_update_looks(delta)
 
 

@@ -161,6 +161,8 @@ func apply_treatment(score: float) -> void:
 
 
 func get_prompt() -> String:
+	if is_loose() and brain.held:
+		return "Caught fast in old wreckage: free it first"
 	var tool := missing_tool()
 	if tool != "" and carrier == null:
 		return "This %s is too big for a basket. Needs the %s (Nell's workbench)." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()]
@@ -174,6 +176,9 @@ func get_prompt() -> String:
 
 
 func interact(player: Node3D) -> void:
+	if is_loose() and brain.held:
+		Events.notify("It's caught fast in old wreckage. Calm it down, then free it.")
+		return
 	var tool := missing_tool()
 	if tool != "":
 		Events.notify("You can't carry the %s yet. Build the %s at Nell's workbench." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()])
