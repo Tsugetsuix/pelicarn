@@ -45,13 +45,20 @@ func reset() -> void:
 func _process(_delta: float) -> void:
 	# Photo mode lives with the world: added once a ship exists, gone with it.
 	if _photo_mode == null or not is_instance_valid(_photo_mode):
-		if get_tree().get_first_node_in_group("ship") != null:
-			_photo_mode = load("res://scripts/ui/photo_mode.gd").new()
-			_photo_mode.name = "PhotoMode"
-			get_tree().current_scene.add_child(_photo_mode)
-			_screen = load("res://scripts/ui/livery_screen.gd").new()
-			_screen.name = "LiveryScreen"
-			get_tree().current_scene.add_child(_screen)
+		var ship := get_tree().get_first_node_in_group("ship")
+		if ship == null:
+			return
+		var world: Node = get_tree().current_scene
+		if world == null or not world.is_ancestor_of(ship):
+			world = ship.get_parent()
+		_photo_mode = load("res://scripts/ui/photo_mode.gd").new()
+		_photo_mode.name = "PhotoMode"
+		world.add_child(_photo_mode)
+		if _screen and is_instance_valid(_screen):
+			_screen.queue_free()
+		_screen = load("res://scripts/ui/livery_screen.gd").new()
+		_screen.name = "LiveryScreen"
+		world.add_child(_screen)
 
 
 # --- What is unlocked -------------------------------------------------------------

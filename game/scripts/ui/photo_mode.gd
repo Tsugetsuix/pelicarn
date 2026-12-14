@@ -151,7 +151,7 @@ func start() -> void:
 	_cam.near = pc.near
 	_fov = clampf(pc.fov, FOV_MIN, FOV_MAX)
 	_cam.fov = _fov
-	get_tree().current_scene.add_child(_cam)
+	get_parent().add_child(_cam)
 	_cam.global_transform = pc.global_transform
 	_cam.make_current()
 	_hide_hud(true)

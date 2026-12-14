@@ -2,7 +2,7 @@ class_name ShipLook
 extends Node3D
 ## Paints the Pelicarn from the crew's picks (Livery autoload, options in
 ## LiveryDB): hull paint, feather colour, a pattern on the canvas gasbag,
-## a brass figurehead on the chest and strings of deck lights that glow at night.
+## a brass figurehead on the beak and strings of deck lights that glow at night.
 ## Looks only: every machine works it out from Livery (synced), nothing here is
 ## shared or saved. Added by pelicarn_ship.gd (`ShipLook.attach(ship)`).
 ##
@@ -12,6 +12,8 @@ extends Node3D
 ## (LiveryDB.*_MATERIALS), so a re-exported ship keeps working if the names stay.
 
 const PATTERN_SHADER := preload("res://shaders/balloon_pattern.gdshader")
+const HULL_SHADER := preload("res://shaders/hull_paint.gdshader")
+const BULB_SHADER := preload("res://shaders/deck_bulb.gdshader")
 const BRASS := Color(0.86, 0.66, 0.3)
 
 ## Deck light strings: ship-space supports (x, z); a string runs between
@@ -33,9 +35,10 @@ var _hull: Array = []
 var _feathers: Array = []
 var _balloon: Array = []
 var _pattern: ShaderMaterial
+var _hull_paint: ShaderMaterial
 var _figure_kind := "?"
 var _lights_kind := "?"
-var _bulb_mat: StandardMaterial3D
+var _bulb_mat: ShaderMaterial
 var _glows: Array[OmniLight3D] = []
 var _night := -1.0
 
@@ -71,9 +74,9 @@ func _find_surfaces() -> void:
 			if src == null:
 				continue
 			var rn := src.resource_name
-			if rn in LiveryDB.HULL_MATERIALS:
+			if rn in LiveryDB.HULL_MATERIALS and mi.name == "Pelicarn_mesh":
 				_hull.append([mi, s, src])
-			elif rn in LiveryDB.FEATHER_MATERIALS and not mi.name.begins_with("Envelope"):
+			if rn in LiveryDB.FEATHER_MATERIALS and not mi.name.begins_with("Envelope"):
 				_feathers.append([mi, s, src])
 			elif rn in LiveryDB.BALLOON_MATERIALS and mi.name == LiveryDB.BALLOON_MESH:
 				_balloon.append([mi, s, src])
@@ -84,8 +87,8 @@ func refresh() -> void:
 	var lv := get_node_or_null("/root/Livery")
 	if lv == null:
 		return
-	_paint(_hull, lv.value("hull"))
 	_paint(_feathers, lv.value("feathers"))
+	_paint_hull(lv.value("hull"))
 	_paint_balloon(int(lv.value("balloon")), lv.value("balloon_paint"))
 	var fig := str(lv.value("figurehead"))
 	if fig != _figure_kind:
@@ -120,6 +123,39 @@ func _paint(list: Array, col: Variant) -> void:
 		var m := recolour(e[2], col)
 		if m:
 			mi.set_surface_override_material(e[1], m)
+
+
+## Hull paint: a second pass over the feather material, aft of the chest only.
+func _paint_hull(col: Variant) -> void:
+	for e in _hull:
+		var mi: MeshInstance3D = e[0]
+		var base := mi.get_surface_override_material(e[1])
+		if base == null:
+			continue
+		if col == null:
+			if base.next_pass == _hull_paint and _hull_paint != null:
+				var own := base.duplicate() as Material
+				own.next_pass = null
+				mi.set_surface_override_material(e[1], own)
+			continue
+		if _hull_paint == null:
+			_hull_paint = ShaderMaterial.new()
+			_hull_paint.shader = HULL_SHADER
+			_hull_paint.render_priority = 1
+			# Ship-space limits into the mesh's own space.
+			var to_mesh := _ship_to_mesh(mi)
+			var p := to_mesh * Vector3(0.0, LiveryDB.HULL_BELOW_Y, LiveryDB.HULL_FROM_Z)
+			_hull_paint.set_shader_parameter("from_z", p.z)
+			_hull_paint.set_shader_parameter("below_y", p.y)
+		_hull_paint.set_shader_parameter("paint", col)
+		if base.next_pass != _hull_paint:
+			var own := base.duplicate() as Material
+			own.next_pass = _hull_paint
+			mi.set_surface_override_material(e[1], own)
+
+
+func _ship_to_mesh(mi: MeshInstance3D) -> Transform3D:
+	return _rel(ship, mi).affine_inverse()
 
 
 func _paint_balloon(pattern: int, paints: Variant) -> void:
@@ -372,14 +408,8 @@ func _build_lights(kind: String) -> void:
 			b.rings = 4
 			mesh = b
 			cols = [Color(1.0, 0.82, 0.5)]
-	_bulb_mat = StandardMaterial3D.new()
-	_bulb_mat.vertex_color_use_as_albedo = true
-	_bulb_mat.emission_enabled = true
-	_bulb_mat.emission = Color(1.0, 0.8, 0.5)
-	_bulb_mat.roughness = 0.4
-	if kind == "floats":
-		_bulb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_bulb_mat.albedo_color = Color(1, 1, 1, 0.8)
+	_bulb_mat = ShaderMaterial.new()
+	_bulb_mat.shader = BULB_SHADER
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -446,7 +476,7 @@ func _update_glow() -> void:
 		return
 	_night = n
 	if _bulb_mat:
-		_bulb_mat.emission_energy_multiplier = lerpf(0.15, 2.2, n)
+		_bulb_mat.set_shader_parameter("glow", lerpf(0.1, 2.0, n))
 	for o in _glows:
 		o.light_energy = 0.9 * n
 		o.visible = n > 0.02

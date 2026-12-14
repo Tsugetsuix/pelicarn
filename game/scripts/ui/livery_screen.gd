@@ -16,7 +16,7 @@ const VIEWS := {
 	"feathers": [Vector3(-46, 24, -64), Vector3(0, 17, -20)],
 	"balloon": [Vector3(-84, 44, -18), Vector3(0, 30, 10)],
 	"balloon_paint": [Vector3(-84, 44, -18), Vector3(0, 30, 10)],
-	"figurehead": [Vector3(-9, 17, -44), Vector3(0, 15, -27.6)],
+	"figurehead": [Vector3(-13, 27, -50), Vector3(0, 23, -37.6)],
 	"lights": [Vector3(-14, 26, -26), Vector3(0, 10, 12)],
 }
 const SWATCH := Vector2i(112, 64)

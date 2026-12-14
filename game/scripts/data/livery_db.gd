@@ -17,7 +17,7 @@ const PARTS := {
 	"feathers": ["Feathers", "The pelican's own plumage: head, neck and chest."],
 	"balloon": ["Balloon pattern", "Painted onto the canvas gasbag."],
 	"balloon_paint": ["Balloon colours", "The colours of the balloon pattern."],
-	"figurehead": ["Figurehead", "A brass figure on the pelican's chest."],
+	"figurehead": ["Figurehead", "A brass figure riding on the beak."],
 	"lights": ["Deck lights", "Strung over the deck. They glow at night."],
 }
 const PART_KEYS := ["hull", "feathers", "balloon", "balloon_paint", "figurehead", "lights"]
@@ -81,14 +81,19 @@ const FIGUREHEADS := [
 	["Compass star", "star", 2],
 ]
 
-## Where the figurehead stands, in ship space (on the chest, above the doors),
-## and how tall a brass animal is made.
-const FIGURE_SPOT := Vector3(0.0, 14.2, -27.6)
+## Where the figurehead stands, in ship space (on top of the beak, a little
+## back from the tip, like a hood ornament), and how tall a brass animal is made.
+const FIGURE_SPOT := Vector3(0.0, 22.6, -37.6)
 const FIGURE_HEIGHT := 2.6
 
 ## Ship model materials each part paints (resource names in pelicarn.glb).
-const HULL_MATERIALS := ["ship_whitewall"]
-const FEATHER_MATERIALS := ["ship_feather", "ship_feather2"]
+## One white material covers the pelican's body and the hull sides: feathers
+## recolour all of it, hull paint goes over the part aft of HULL_FROM_Z and below
+## HULL_BELOW_Y (ship space; shaders/hull_paint.gdshader).
+const HULL_MATERIALS := ["ship_feather"]
+const HULL_FROM_Z := -7.5
+const HULL_BELOW_Y := 9.6
+const FEATHER_MATERIALS := ["ship_feather"]
 const BALLOON_MATERIALS := ["ship_envcanvas", "ship_envcanvas2", "ship_canvas"]
 const BALLOON_MESH := "Envelope_mesh"
 

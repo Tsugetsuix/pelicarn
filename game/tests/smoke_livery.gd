@@ -35,6 +35,13 @@ func frames(n):
 	for i in n: await physics_frame
 	await process_frame
 
+## The hull paint over a surface (black if none).
+func hull_paint(mi: MeshInstance3D, s: int) -> Color:
+	var m = mi.get_surface_override_material(s)
+	if m and m.next_pass is ShaderMaterial:
+		return Color(m.next_pass.get_shader_parameter("paint"))
+	return Color.BLACK
+
 func surface_colour(mi: MeshInstance3D, s: int) -> Color:
 	var m = mi.get_surface_override_material(s)
 	if m is ShaderMaterial:
@@ -78,17 +85,19 @@ func run():
 	# --- Hull paint.
 	var e = look._hull[0]
 	var before := surface_colour(e[0], e[1])
+	check(hull_paint(e[0], e[1]) == Color.BLACK, "no hull paint to start with")
 	screen._pick("hull", 1)
 	await frames(2)
 	check(Lv.current("hull") == 1, "picked Sea teal")
-	var after := surface_colour(e[0], e[1])
-	check(after.is_equal_approx(LiveryDB.HULLS[1][1]), "the hull is painted teal (%s -> %s)" % [before, after])
+	var after := hull_paint(e[0], e[1])
+	check(after.is_equal_approx(LiveryDB.HULLS[1][1]), "the hull is painted teal (%s)" % after)
+	check(surface_colour(e[0], e[1]).is_equal_approx(before), "the pelican itself keeps its white")
 	Lv.choose("hull", 4)
 	await frames(2)
 	check(Lv.current("hull") == 1, "a locked paint can't be picked")
 	Lv.choose("hull", 0)
 	await frames(2)
-	check(surface_colour(e[0], e[1]).is_equal_approx(before), "back to white restores the model's own colour")
+	check(hull_paint(e[0], e[1]) == Color.BLACK and surface_colour(e[0], e[1]).is_equal_approx(before), "back to white takes the paint off")
 
 	# --- Feathers.
 	Lv.choose("feathers", 1)

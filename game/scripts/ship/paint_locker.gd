@@ -7,7 +7,7 @@ extends StaticBody3D
 ## in code (nodes `Cabinet`, `Doors`, `Pots`, `Sign`), the art pass can restyle it.
 
 ## Ship-local spot and turn (the open front faces local -x: the deck's middle).
-const SPOT := Vector3(7.2, 8.0, 10.0)
+const SPOT := Vector3(7.2, 8.0, 11.1)
 const YAW := PI / 2.0
 
 

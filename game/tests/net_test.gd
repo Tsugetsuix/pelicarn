@@ -1130,7 +1130,7 @@ func host_livery_check():
 	var look = ship.get_node("ShipLook")
 	var e = look._hull[0]
 	var m = e[0].get_surface_override_material(e[1])
-	check(m is ShaderMaterial and Color(m.get_shader_parameter("albedo")).is_equal_approx(LiveryDB.HULLS[2][1]), "the host's ship is painted blue")
+	check(m != null and m.next_pass != null and Color(m.next_pass.get_shader_parameter("paint")).is_equal_approx(LiveryDB.HULLS[2][1]), "the host's ship is painted blue")
 	var pinned := await wait_for(func(): return lv.cabin_photos.has("Crewmate1"), 20.0)
 	check(pinned, "client 1's photo is pinned in its cabin (host)")
 	net.push_now()
@@ -1183,7 +1183,7 @@ func client_livery_check():
 	var look = ship.get_node("ShipLook")
 	var e = look._hull[0]
 	var m = e[0].get_surface_override_material(e[1])
-	check(m is ShaderMaterial and Color(m.get_shader_parameter("albedo")).is_equal_approx(LiveryDB.HULLS[2][1]), "client %d: our ship is painted blue" % index)
+	check(m != null and m.next_pass != null and Color(m.next_pass.get_shader_parameter("paint")).is_equal_approx(LiveryDB.HULLS[2][1]), "client %d: our ship is painted blue" % index)
 	var b = look._balloon[0]
 	var bm = b[0].get_surface_override_material(b[1])
 	check(bm != null and bm.next_pass != null, "client %d: the balloon has its stripes here" % index)

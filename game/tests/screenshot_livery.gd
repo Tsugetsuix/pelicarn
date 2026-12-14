@@ -12,9 +12,9 @@ var only: Array = []
 const VIEWS := {
 	"side": [Vector3(-100, 22, 8), Vector3(0, 18, 8)],
 	"three": [Vector3(-70, 34, -62), Vector3(0, 14, 6)],
-	"figure": [Vector3(-8, 17, -42), Vector3(0, 15, -27.6)],
+	"figure": [Vector3(-11, 26, -47), Vector3(0, 23.4, -37.6)],
 	"deck": [Vector3(3, 15, 40), Vector3(0, 11, -6)],
-	"locker": [Vector3(1.5, 10.6, 10.0), Vector3(7.2, 9.2, 10.0)],
+	"locker": [Vector3(1.5, 10.6, 11.1), Vector3(7.2, 9.2, 11.1)],
 }
 
 ## Paint jobs: [suffix, picks]. Index numbers as in LiveryDB.
@@ -113,7 +113,7 @@ func go():
 		apply(JOBS[1][1])
 		if hud:
 			hud.visible = true
-		player.global_position = ship.to_global(Vector3(5.2, 8.4, 10.0))
+		player.global_position = ship.to_global(Vector3(5.2, 8.4, 11.1))
 		await frames(4)
 		var locker = ship.get_node("PaintLocker")
 		locker.interact(player)
