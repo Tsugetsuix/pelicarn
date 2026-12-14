@@ -188,6 +188,22 @@ func patient() -> Node3D:
 	return null
 
 
+## True while another patient that lived here is carried or being treated:
+## the pen is kept for it, so nobody settles a new patient in meanwhile.
+func held_for_other(other: Node = null) -> bool:
+	for c in get_tree().get_nodes_in_group("creature"):
+		if c == other or c.get("pen_home") != self or c.enclosure != null:
+			continue
+		if c.carrier != null or c.in_treatment:
+			return true
+	return false
+
+
+## Free for a new patient: nobody in it and nobody it is kept for.
+func is_free() -> bool:
+	return patient() == null and not held_for_other()
+
+
 func meets(setting: String, value: String) -> bool:
 	return settings.get(setting, "") == value
 
