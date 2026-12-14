@@ -29,8 +29,13 @@ const EMOTE_CLIPS := {"sit": "sit_ground"}
 ## Seconds a looping emote plays (one-shots play their clip once; absent = until moving).
 const EMOTE_TIME := {"wave": 2.0, "cheer": 2.25, "clap": 2.5}
 const CrewLook := preload("res://scripts/art/crew_look.gd")
+## Quaternius bone names (art round 7) -> the names this script looks up.
+const BONE_ALIAS := {"Head": "head", "neck_01": "neck", "spine_03": "chest", "spine_01": "spine", "pelvis": "hips",
+	"foot_l": "foot_L", "foot_r": "foot_R", "hand_l": "hand_L", "hand_r": "hand_R"}
 ## Ground speed (m/s) at playback speed 1 for each gait clip (stride per cycle / cycle time).
-const GAIT_SPEED := {"walk": 1.05, "carry_walk": 1.05, "run": 3.0, "sprint": 4.8}
+## Quaternius UAL clips (2026-12-14): walk measured from the root-motion file (1.22 m/s); jog and sprint
+## from their cycle length with an ordinary stride (guesses, tune by eye).
+const GAIT_SPEED := {"walk": 1.22, "carry_walk": 1.22, "run": 3.0, "sprint": 5.5}
 ## Speeds where the gaits change over.
 const RUN_FROM := 3.2
 const SPRINT_FROM := 7.2
@@ -92,12 +97,7 @@ func _ready() -> void:
 	# Deferred: switching materials inside _ready upset co-op sync timing in tests.
 	CrewLook.use_vertex_colors.call_deferred(self)
 	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
-	var skels := find_children("*", "Skeleton3D", true, false)
-	_skel = skels[0] as Skeleton3D if skels.size() > 0 else null
-	if _skel:
-		for i in _skel.get_bone_count():
-			_bone[_skel.get_bone_name(i)] = i
-		_eye_axis = _up_axis("eye_L")
+	refresh_skeleton()
 	if _anim:
 		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		for clip in _anim.get_animation_list():
@@ -111,6 +111,7 @@ func _ready() -> void:
 	_has_looks = CrewLook.has_looks(self)
 	if _has_looks:
 		CrewLook.apply(self, _crew_look)
+		refresh_skeleton()
 	_setup()
 	if _anim:
 		_play("idle", 1.0)
@@ -125,6 +126,42 @@ func apply_look(look: Dictionary, palettes: Dictionary) -> void:
 		return
 	_crew_look = wrapi(int(look.get("hat", 0)), 0, CrewLook.count())
 	CrewLook.apply_profile(self, look, palettes)
+	refresh_skeleton()
+
+
+## The skeleton the procedural touches work on: the one under the shown rig
+## (art round 7: a model holds a RigM and a RigF, see crew_look.gd / npc_look.gd).
+## Call after showing or hiding a rig. Bones get our names too (BONE_ALIAS).
+func refresh_skeleton() -> void:
+	var skels := find_children("*", "Skeleton3D", true, false)
+	var pick: Skeleton3D = null
+	for s in skels:
+		if _shown_here(s as Node3D):
+			pick = s as Skeleton3D
+			break
+	if pick == null and skels.size() > 0:
+		pick = skels[0] as Skeleton3D
+	if pick == _skel and not _bone.is_empty():
+		return
+	_skel = pick
+	_bone = {}
+	if _skel:
+		for i in _skel.get_bone_count():
+			var n := _skel.get_bone_name(i)
+			_bone[n] = i
+			if BONE_ALIAS.has(n):
+				_bone[BONE_ALIAS[n]] = i
+		_eye_axis = _up_axis("eye_L")
+
+
+## True when `n` and its parents up to this node are all visible.
+func _shown_here(n: Node3D) -> bool:
+	var c: Node = n
+	while c and c != self:
+		if c is Node3D and not (c as Node3D).visible:
+			return false
+		c = c.get_parent()
+	return true
 
 
 func set_crew_look(i: int) -> void:
@@ -134,6 +171,7 @@ func set_crew_look(i: int) -> void:
 	_crew_look = i
 	if is_node_ready() and _has_looks:
 		CrewLook.apply(self, i)
+		refresh_skeleton()
 
 
 func get_crew_look() -> int:

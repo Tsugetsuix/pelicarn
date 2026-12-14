@@ -9,6 +9,7 @@ Mesh names (= Godot node names under Armature/Skeleton3D):
   Hair_Short Hair_Bun Hair_Braid Hair_Bald Hair_Curly Hair_Pony Hair_Long Hair_Bob
   Hat_Brim Hat_Cap Hat_Top Hat_Beanie Hat_Bandana Hat_Souwester
   Beard Moustache Glasses Pipe Flower Apron Scarf Bag ToolBelt LongCoat Vest Hammer
+  Jumper Kerchief Shawl         (round 6: neck options that fill the jacket's V)
 Tinted materials: npc_coat npc_trim npc_trousers npc_skin npc_nose npc_hair
   npc_hat npc_scarf npc_accent (brows use npc_hair, so they go grey with the hair).
 """
@@ -56,7 +57,7 @@ def body(p):
     sleeves(p, cuff=True)
     for s, sx in SIDES:
         hand(p, s, sx, p["skin"], tris=820)
-    trousers(p, bottom=0.3, under=0.84)
+    trousers(p, bottom=0.3, under=0.84, top=0.94)
     boots(p, shaft_top=0.3)
 
 
@@ -394,6 +395,7 @@ def body_extras(p):
         yb = _surface_y(base, 0.012, z) + 0.0085
         prim(blob("vest_button_%d" % i, p["brass"], loc=(0.012, yb, z), size=(0.006, 0.003, 0.006), segs=8), TORSO_W,
              group="Vest")
+    neck_extras(p, base)
     # Hammer, held in the right hand.
     x = SH_X - 0.004
     hm = S.capsule((x, -0.04, 0.80), (x, 0.17, 0.775), 0.0085)
@@ -402,6 +404,62 @@ def body_extras(p):
     hh = S.rbox((x, 0.17, 0.79), (0.012, 0.014, 0.042), 0.004)
     part("hammer_head", p["iron"], hh, (x - 0.02, 0.15, 0.74), (x + 0.02, 0.19, 0.84), h=0.0014, tris=200,
          weights="hand_R", group="Hammer")
+
+
+def neck_extras(p, base):
+    """Round 6: three ways to fill the jacket's V, so people stop looking uniformed.
+
+    Jumper    a knitted roll neck + a ribbed front in the accent colour (hides the shirt)
+    Kerchief  a knotted neckerchief with two points hanging over the shirt (accent)
+    Shawl     a knitted capelet over the shoulders, pointed at the front (scarf colour)"""
+    wedge = lambda P: np.maximum((1.3 + 2.3 * np.abs(P[..., 0]) - P[..., 2]) / math.sqrt(1 + 2.3 ** 2), 0.02 - P[..., 1])  # noqa: E731
+    neck_w = by_z([(1.42, "chest"), (1.49, "neck")])
+    # Jumper: a ribbed panel filling the V, plus a thick roll around the neck.
+    fill = S.inter(S.offset(base, -0.002), S.offset(wedge, 0.004))
+    rib = lambda P: 0.0005 * np.sin(P[..., 0] * 260.0)  # noqa: E731
+    roll = S.union(S.torus((0, -0.006, 1.476), 0.066, 0.021, deg=(-10, 0, 0), sy=0.95),
+                   S.torus((0, -0.008, 1.506), 0.06, 0.017, deg=(-10, 0, 0), sy=0.95), k=0.01)
+
+    def jumper(P):
+        d = S.smin(S.displace(fill, rib)(P), roll(P), 0.012)
+        return d + 0.0008 * np.sin(angle(P, -0.008) * 46) * S.smoothstep(1.45, 1.47, P[..., 2])
+    part("jumper", p["accent"], jumper, (-0.12, -0.1, 1.27), (0.12, 0.16, 1.53), h=0.0022, tris=2200,
+         weights=neck_w, group="Jumper", paint=_fabric_paint(0.04))
+    # Kerchief: a band round the neck, a knot at the throat, two points below it.
+    shirt_y = lambda z: _surface_y(base, 0.0, z) - 0.008  # noqa: E731
+    band = S.torus((0, -0.004, 1.468), 0.064, 0.011, deg=(-14, 0, 0), sy=0.95)
+    knot = S.ellip((0.0, shirt_y(1.43) + 0.017, 1.434), (0.018, 0.012, 0.015))
+    pts = [S.rbox((sx * 0.016, shirt_y(1.39) + 0.013, 1.39), (0.018, 0.0055, 0.04), 0.0035, deg=(-14, 0, sx * 22))
+           for sx in (-1, 1)]
+
+    def kerchief(P):
+        d = S.smin(band(P), knot(P), 0.008)
+        for q in pts:
+            d = S.smin(d, q(P), 0.006)
+        tip = P[..., 2] - (1.35 + 0.5 * np.abs(P[..., 0]))  # cut the points into triangles
+        d = S.smax(d, np.where(P[..., 2] < 1.41, -tip, -1.0), 0.002)
+        return d + 0.0006 * np.sin(angle(P, 0.0) * 30)
+    part("kerchief", p["accent"], kerchief, (-0.1, -0.09, 1.33), (0.1, 0.1, 1.49), h=0.0016, tris=1400,
+         weights=neck_w, group="Kerchief")
+    # Shawl: a knitted capelet over the shoulders, pointed at the front.
+    def edge(P):
+        # Lower edge: 1.34 at the sides and back, a point down to 1.24 at the front.
+        front = S.smoothstep(-0.02, 0.06, P[..., 1])
+        return 1.34 - 0.1 * front * np.maximum(0.0, 1.0 - np.abs(P[..., 0]) / 0.1)
+    sh = S.inter(S.shell(S.offset(base, 0.0075), 0.0056), lambda P: np.maximum(edge(P) - P[..., 2], P[..., 2] - 1.49))
+
+    def shawl(P):
+        # Soft vertical folds where it hangs, a knit ridge along the edge.
+        k = S.smoothstep(1.43, 1.33, P[..., 2])
+        return sh(P) + 0.0012 * k * np.sin(angle(P, -0.01) * 16) + 0.0008 * np.exp(-((P[..., 2] - edge(P) - 0.004) / 0.004) ** 2)
+    def shw(co):
+        # Over the shoulder points it follows the upper arm a little (arms poke through otherwise).
+        k = 0.45 * smooth(0.12, 0.2, abs(co.x))
+        out = {kk: v * (1 - k) for kk, v in TORSO_W(co).items()}
+        out["upper_arm_" + ("L" if co.x < 0 else "R")] = k
+        return out
+    part("shawl", p["scarf"], shawl, (-0.27, -0.17, 1.2), (0.27, 0.16, 1.52), h=0.0018, tris=5000,
+         weights=shw, group="Shawl", paint=_fabric_paint(0.04))
 
 
 def build(p):
@@ -430,6 +488,18 @@ def preview(p, what):
     elif what == "npc_extras":
         face_extras(p)
         groups = ["Beard", "Moustache", "Glasses", "Pipe"]
+    elif what.startswith("npc_wear:"):
+        # npc_wear:Jumper,Bag  -> body + Head_A + only those extras (close up on the chest).
+        import bpy
+        keep = set(what.split(":", 1)[1].split(",")) | {"Body", "Head_A"}
+        body(p)
+        face(p, name="Head_A", group="Head_A", tris=2500, small=True, **HEADS["Head_A"])
+        body_extras(p)
+        for obj, g, _w in list(rig._parts):
+            if g not in keep:
+                obj.hide_render = True
+        del bpy
+        return (0, 0, 1.36), 1.5, 60
     else:
         body(p)
         body_extras(p)

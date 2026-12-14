@@ -83,7 +83,7 @@ func _studio() -> void:
 	sun.rotation_degrees = Vector3(-40, -32, 0)
 	sun.light_energy = 1.0
 	sun.light_color = Color(1.0, 0.94, 0.84)
-	sun.shadow_enabled = true
+	sun.shadow_enabled = OS.get_environment("SHOT_NO_SHADOW") == ""
 	world.add_child(sun)
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()

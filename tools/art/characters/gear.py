@@ -95,7 +95,7 @@ def player_body(p):
     sleeves(p)
     for s, sx in SIDES:
         hand(p, s, sx, p["glove"], cuff_m=p["leather"])
-    trousers(p, bottom=0.3, under=0.88)
+    trousers(p, bottom=0.3, under=0.88, top=0.94)
     boots(p)
     scarf(p)
     satchel(p)

@@ -9,6 +9,7 @@ Built by build.py (player: gear.py, NPCs: npcs_grounded.py).
 Coordinates: metres, z up, the character faces +Y, its LEFT is -X ("_L").
 """
 import math
+import os
 
 import numpy as np
 from mathutils import Vector
@@ -111,10 +112,10 @@ def _skeleton():
 
 # Triangle budget scale (style test target ~15-20k for body + one hat). Faces and
 # hands keep more of their budget, they carry the "grounded" read.
-TRI_SCALE = 0.3
-TRI_KEEP = ("hand_",)
+TRI_SCALE = float(os.environ.get("CHAR_TRI_SCALE", "0.45"))
+TRI_KEEP = ("hand_", "shawl", "jumper", "kerchief")  # thin neck pieces tear when decimated hard
 TRI_FULL = ("head", "brow_", "lash_", "Head_")
-TRI_FLOOR = 150
+TRI_FLOOR = 400
 
 
 def part(name, m, f, lo, hi, h, tris, weights, group="Body", paint=None, smooth_iter=2):
@@ -394,7 +395,7 @@ def coat(p, long_tails=True):
         # Waist pinch where the belt goes.
         d = d + 0.003 * np.exp(-((P[..., 2] - 1.0) / 0.02) ** 2)
         return S.smax(d, 0.836 - P[..., 2], 0.002)
-    part("coat", p["coat"], f, (-0.24, -0.17, 0.82), (0.24, 0.17, 1.5), h=0.0036, tris=4200, weights=TORSO_W,
+    part("coat", p["coat"], f, (-0.24, -0.17, 0.82), (0.24, 0.17, 1.5), h=0.0032, tris=6000, weights=TORSO_W,
          paint=_fabric_paint(0.06))
     # Shirt in the V.
     shirt = S.inter(S.offset(base, -0.008), S.offset(wedge, -0.004))
@@ -409,7 +410,7 @@ def coat(p, long_tails=True):
     # Hem band and belt.
     hem = S.inter(S.offset(base, 0.0028), slab(0.83, 0.85))
     part("coat_hem", p["coat_dark"], S.displace(hem, drape(0.9, 0.83, 0.0032, 9, 1)), (-0.22, -0.16, 0.82), (0.22, 0.16, 0.86),
-         h=0.003, tris=700, weights="hips")
+         h=0.0026, tris=1400, weights="hips")
     belt = S.inter(S.offset(base, 0.0045), slab(0.985, 1.015))
     part("belt", p["leather"], belt, (-0.2, -0.15, 0.97), (0.2, 0.15, 1.03), h=0.0025, tris=700, weights="hips",
          paint=_leather_paint)
@@ -473,7 +474,8 @@ def sleeves(p, cuff=True, rolled=False, m=None):
                  tris=500, weights="forearm_" + s)
 
 
-def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0):
+def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0, top=1.03):
+    """top: cut the waist off under a coat (round 6: the seat poked through the coat's back)."""
     m = m or p["trousers"]
     seat = S.ellip((0, -0.012, 0.95), (0.158 * under, 0.118 * under, 0.105))
     legs = [S.chain([(LEG_X * sx, 0.0, 0.95, 0.088 * under), (LEG_X * sx * 1.01, 0.006, KNEE_Z, 0.058),
@@ -490,7 +492,7 @@ def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0):
         ax = np.abs(np.abs(P[..., 0]) - LEG_X)
         d = d + 0.0012 * np.exp(-((P[..., 1] + 0.0) / 0.004) ** 2) * (ax > 0.04) * (P[..., 2] < 0.85)
         return d
-    ff = S.inter(f, lambda P: bottom - P[..., 2])
+    ff = S.inter(f, lambda P: np.maximum(bottom - P[..., 2], P[..., 2] - top))
 
     def w(co):
         s = "L" if co.x < 0 else "R"
@@ -500,7 +502,7 @@ def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0):
         out = {b: v * k for b, v in lw.items()}
         out["hips"] = out.get("hips", 0) + (1 - k)
         return out
-    part("trousers", m, ff, (-0.2, -0.15, bottom - 0.01), (0.2, 0.14, 1.03), h=0.0036, tris=2600, weights=w,
+    part("trousers", m, ff, (-0.2, -0.15, bottom - 0.01), (0.2, 0.14, top + 0.01), h=0.0036, tris=2600, weights=w,
          paint=_fabric_paint(0.05))
     if cuffs:
         for s, sx in SIDES:
