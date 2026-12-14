@@ -4,7 +4,7 @@ extends SceneTree
 # gameplay spots still stand on their ground, and the landing stays open.
 # Round 4: the colony slope's top ramps onto the high clifftop, a swimmer can
 # climb out at the north landing and walk the cliff path up, and no sea stack
-# stands on land.
+# stands on land. v1 art pass: the dressed home ground (shore_checks).
 #   godot --headless --path . --script res://tests/smoke_puffin_cliffs.gd
 var scene
 var failures := 0
@@ -211,5 +211,52 @@ func run() -> void:
 		check(g != null and absf(float(g) - 1.5) < 0.6, "landing at %s is flat beach (%s)" % [v, g])
 	check(float(cliffs._height_at(Vector3(46, 0, -22))) < 0.0, "the bathing puffins' water east stays open sea")
 	check(float(cliffs._height_at(Vector3(0, 0, 60))) < 0.0, "no cliff land south by the ship")
+	await shore_checks(space, player)
 	print("FAILURES ", failures)
 	quit()
+
+
+## v1 art pass (2026-12-14): the home ground inside the cliffs (puffin_shore.gd):
+## Maren's hut stands and is solid, a swimmer walks up the beach, the path from
+## the ramp to the colony slope can be walked, and no boulder sits on a
+## gameplay spot.
+func shore_checks(space: PhysicsDirectSpaceState3D, player: CharacterBody3D) -> void:
+	var shore = scene.get_node_or_null("Island/PuffinShore")
+	check(shore != null, "Puffin Isle has its dressed home ground")
+	if shore == null:
+		return
+	var hut := shore.get_node_or_null("MarenHut") as Node3D
+	check(hut != null and hut.get_node_or_null("HutBody") != null, "Maren's hut stands with collision")
+	if hut:
+		var g: Variant = ray_y(space, hut.global_position.x, hut.global_position.z, 20.0)
+		check(g != null and float(g) > hut.global_position.y + 2.0, "the hut's walls are solid (ray hits %s)" % [g])
+	# The beach shelves into the sea: walk out of the water onto the sand.
+	var a := deg_to_rad(-25.0)
+	var start := Vector3(sin(a) * 56.0, -0.6, cos(a) * 56.0)
+	var goal := Vector3(sin(a) * 41.0, 1.5, cos(a) * 41.0)
+	player.global_position = start
+	player.velocity = Vector3.ZERO
+	await frames(20)
+	var out_ok := await walk_to(player, goal, 12.0, true)
+	check(out_ok and player.global_position.y > 1.2, "a swimmer walks up the beach (at %s)" % player.global_position)
+	# Walk the dirt path from the ramp foot up the colony slope.
+	var pts: Array = shore.PATH
+	player.global_position = Vector3(pts[1].x, 2.0, pts[1].y)
+	player.velocity = Vector3.ZERO
+	await frames(20)
+	var walked := true
+	for k in range(2, pts.size() - 1):
+		var q := Vector3(pts[k].x, 0, pts[k].y)
+		if not await walk_to(player, q, 10.0):
+			walked = false
+			print("   stuck on the path at ", player.global_position, " heading for ", q)
+			break
+	check(walked and player.global_position.y > 12.0, "walked the path from the ramp up the colony slope (%.1f m)" % player.global_position.y)
+	# Boulders keep off the gameplay spots.
+	var hits := 0
+	for c in shore.CLEAR:
+		var q := Vector3(float(c[0]), 6.0, float(c[1]))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(q, q + Vector3.DOWN * 8.0))
+		if not hit.is_empty() and (hit.position as Vector3).y > 3.6:
+			hits += 1
+	check(hits == 0, "nothing solid stands on the gameplay spots (%d)" % hits)

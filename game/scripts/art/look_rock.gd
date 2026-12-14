@@ -19,6 +19,9 @@ extends Node
 const PALETTES := {
 	# Hearthwater sea cliffs (Puffin Isle, Gullrock): warm cream limestone, sea-green moss.
 	"cliffs": ["c2b59a", "8e8574", 0.9, 0.95, "6f9a3e", 0.5, 0.72, 1.0, 1.0, 1.25],
+	# Puffin Isle (v1 art pass, toward the concept pictures): soft grey stone with a
+	# warm cast, bright turf growing on the ledges. Guesses.
+	"puffin": ["aca8a0", "7e7a73", 0.9, 0.45, "79ad45", 0.28, 0.45, 1.0, 1.4, 1.8],
 	# Saltmere: honey sandstone, a little moss.
 	"harbour": ["bfa47f", "8c7a66", 0.85, 0.8, "6c8f3e", 0.38, 0.9, 1.0, 1.0, 1.0],
 	# Hollowwood / Bramble: dark mossy stone.
@@ -35,7 +38,7 @@ const PALETTES := {
 	"sky": ["a898c8", "75689a", 0.9, 0.9, "7cc68c", 0.45, 0.8, 0.0, 1.0, 1.1],
 }
 ## Hand-made islands under the world root: node name -> theme.
-const HAND := {"Island": "cliffs", "BrambleIsle": "woodland", "ShellCay": "reef", "Redrock": "badlands",
+const HAND := {"Island": "puffin", "BrambleIsle": "woodland", "ShellCay": "reef", "Redrock": "badlands",
 	"Frostbell": "peaks"}
 
 static var enabled := true
