@@ -709,6 +709,15 @@ func _fill_workshop() -> void:
 	var columns := 3 if vp.x >= 1400 else 2
 	var section := ""
 	var grid: GridContainer = null
+	# Round 4 (B2): when any card waits on reputation, say how it is earned.
+	var rep_locked := UpgradesDB.UPGRADES.any(func(x: Dictionary) -> bool:
+		return Progress.why_not(str(x.id)).begins_with("Needs reputation"))
+	if rep_locked:
+		var how := HudStyle.ink_label(Progress.reputation_sources(), 15, false, HudStyle.INK)
+		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		how.custom_minimum_size = Vector2(maxf(vp.x - 400, 300), 0)
+		how.set_meta("reputation_help", true)
+		_workshop_list.add_child(how)
 	for u in UpgradesDB.UPGRADES:
 		var this_section: String = "Rescue tools" if u.get("kind", "") == "tool" else "The ship"
 		if this_section != section:
@@ -754,6 +763,8 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 	var ordered := Progress.is_ordered(str(u.id))
 	var overnight := UpgradesDB.is_overnight(str(u.id))
 	var cost_line := "%d supplies" % int(u.supplies) + ("  ·  ready next morning" if overnight else "")
+	if why.begins_with("Needs reputation"):
+		why += " (you have %d)" % Progress.reputation
 	var status := HudStyle.ink_label("Built" if built else (cost_line if ready else why), 15, true,
 		HudStyle.VERDIGRIS if built or ordered else (HudStyle.BRASS_INK if ready else HudStyle.SIGNAL))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL

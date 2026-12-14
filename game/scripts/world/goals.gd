@@ -181,6 +181,11 @@ static func _progress_goals(progress: Node, tree: SceneTree, ship: Node) -> Arra
 		var verb := "Order" if UpgradesDB.is_overnight(str(u.id)) else "Build"
 		goals.append([8, "You can afford the %s. %s it at Nell's workbench." % [u.name.to_lower(), verb],
 			_ship_node(ship, "Workbench")])
+	elif progress.has_method("next_reputation_line"):
+		# Supplies piling up but every card wants more reputation: name the step.
+		var rep_line: String = progress.next_reputation_line()
+		if rep_line != "":
+			goals.append([8, rep_line, null])
 	if str(progress.order) != "":
 		var o: Dictionary = UpgradesDB.upgrade(str(progress.order))
 		goals.append([9, "Nell is building the %s tonight. It'll be ready in the morning." % str(o.get("name", "")).to_lower(), null])
