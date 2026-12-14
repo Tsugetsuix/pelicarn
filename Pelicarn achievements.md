@@ -1,6 +1,6 @@
 # Pelicarn achievements
 
-Built 2026-12-13 (thread "Add achievements system"). Romke asked for the base now: at least 25 good achievements, 3 to 5 of them hidden; the rest can be added closer to launch. There are 39, 5 of them hidden. On 2026-12-14 the legends and island-mending work added 8 more, and the creature natures work 3 (50 in all, still 5 hidden).
+Built 2026-12-13 (thread "Add achievements system"). Romke asked for the base now: at least 25 good achievements, 3 to 5 of them hidden; the rest can be added closer to launch. There are 39, 5 of them hidden. On 2026-12-14 the legends and island-mending work added 8 more, and the creature natures work 3, and ship upgrades 3 (53 in all, still 5 hidden).
 
 ## How it works
 
@@ -62,6 +62,9 @@ Each achievement already has a Steam "API name" (the second column). When the ga
 | Shipwright | Build your first upgrade at Nell's workbench. | crew | `ACH_SHIPWRIGHT` |
 | Fully Fitted | Build every upgrade and tool for the Pelicarn. | crew | `ACH_FULLY_FITTED` |
 | Open Skies | Open the way into all five seas. | crew | `ACH_OPEN_SKIES` |
+| Through the Weather | Fly the Pelicarn through a sea barrier for the first time. | crew | `ACH_THROUGH_THE_WEATHER` |
+| Full Steam Ahead | Push the throttle past Full ahead to Full steam. | you | `ACH_FULL_STEAM` |
+| Overnight Delivery | Wake up to a ship part Nell built for you overnight. | crew | `ACH_OVERNIGHT_DELIVERY` |
 | Warden | Earn the rank of Warden. | crew | `ACH_WARDEN` |
 | Legend of the Pelicarn | Earn the highest rank there is. | crew | `ACH_LEGEND_OF_THE_PELICARN` |
 | Hands on the Wheel | Take the helm and fly the Pelicarn yourself. | you | `ACH_HANDS_ON_THE_WHEEL` |

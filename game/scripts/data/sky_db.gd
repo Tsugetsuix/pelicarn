@@ -37,16 +37,23 @@ const REEL_SECONDS := 2.0
 
 ## Sea barriers: around every island of a sea you can't enter yet there is a
 ## wall of weather (radius in metres around the island centre). Flying into
-## it pushes Pelicarn back with a message.
+## it pushes Pelicarn back with a message. Once the sea's upgrade is built
+## the wall stays up but lets the ship through; the first time she flies
+## into it (by hand or on the autopilot) the `crossed` line shows and every
+## wall of that sea parts (Progress.crossed).
 const BARRIER_RADIUS := 230.0
 const BARRIERS := {
 	"greenmantle": {"text": "The Mistbank is too thick to fly through. Pelicarn turns back. (Needs the fog lantern.)",
+		"crossed": "The fog lantern cuts a bright path through the Mistbank. Green islands appear out of the haze: the Greenmantle Sea!",
 		"color": Color(0.86, 0.9, 0.92, 0.55)},
 	"sunspill": {"text": "The Stillwater: not a breath of wind, the propellers just flap. (Needs the steam boiler.)",
+		"crossed": "The boiler roars and the propellers bite. Pelicarn chugs out of the Stillwater into the warm Sunspill Sea!",
 		"color": Color(0.98, 0.88, 0.62, 0.45)},
 	"frostcrown": {"text": "The Ice Gate is all drifting ice. Pelicarn bumps off it. (Needs the brass hull plating.)",
+		"crossed": "Ice scrapes and clinks off the brass plates, and Pelicarn noses through the Ice Gate into the Frostcrown Sea!",
 		"color": Color(0.72, 0.88, 1.0, 0.55)},
 	"skyreach": {"text": "The Cloudwall storm front is too rough. Pelicarn is blown back. (Needs the storm sails.)",
+		"crossed": "The storm sails snap taut and the big gasbag lifts her up through the Cloudwall. Above the clouds: the Skyreach!",
 		"color": Color(0.62, 0.6, 0.78, 0.6)},
 }
 

@@ -42,6 +42,7 @@ var helm_control: Node
 const WinchLine := preload("res://scripts/ship/winch_line.gd")
 const Gangway := preload("res://scripts/ship/gangway.gd")
 const CrewCabins := preload("res://scripts/ship/crew_cabins.gd")
+const ShipParts := preload("res://scripts/ship/ship_parts.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
@@ -54,6 +55,7 @@ func _ready() -> void:
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	_build_flight()
+	ShipParts.attach(self)  # sea upgrades as real parts (boiler, plating, storm rig, lantern beam) + Nell's scaffolding
 	Progress.changed.connect(_apply_upgrades)
 	_apply_upgrades()
 	await get_tree().process_frame

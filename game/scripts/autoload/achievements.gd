@@ -302,6 +302,10 @@ func _value(def: Dictionary) -> int:
 			return prog.built.filter(func(u): return not UpgradesDB.upgrade(u).is_empty()).size()
 		"seas_open":
 			return prog.seas_open()
+		"crossed":
+			return prog.crossed.size()
+		"overnight":
+			return 1 if str(prog.finished) != "" else 0
 		"reputation":
 			return prog.reputation
 		"completed":

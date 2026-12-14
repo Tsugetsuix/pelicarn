@@ -896,10 +896,18 @@ func request_build(id: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _request_build(id: String) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	# Only a player who is in the game can build (Progress.build checks the cost).
-	if is_host() and player_for_peer(sender) != null:
-		run_for_peer(sender, func() -> void: Progress.build(id))
-		push_now()
+	# Only a player who is in the game can build (Progress checks the cost;
+	# ship parts become Nell's overnight order, tools are handed over).
+	var p := player_for_peer(sender)
+	if not is_host() or p == null or UpgradesDB.upgrade(id).is_empty():
+		return
+	# Only from the workbench (the panel opens there and freezes the player).
+	var bench := get_tree().get_first_node_in_group("ship")
+	bench = bench.get_node_or_null("Workbench") if bench else null
+	if bench is Node3D and (bench as Node3D).global_position.distance_to(p.global_position) > 12.0:
+		return
+	run_for_peer(sender, func() -> void: Progress.order_upgrade(id))
+	push_now()
 
 
 ## Client: ask the host to change an enclosure setting (option picker).
