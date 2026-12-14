@@ -36,11 +36,18 @@ func seconds(s: float):
 	await physics(int(s * 60.0))
 
 func press(a: String):
+	# Input events are handled on idle frames: under load several physics
+	# frames can pass in one, so wait for idle frames too (the press would be
+	# released before anyone saw it).
 	var e := InputEventAction.new(); e.action = a; e.pressed = true
 	Input.parse_input_event(e)
+	await process_frame
+	await process_frame
 	await physics(2)
 	var e2 := InputEventAction.new(); e2.action = a; e2.pressed = false
 	Input.parse_input_event(e2)
+	await process_frame
+	await process_frame
 	await physics(2)
 
 func release_all():
