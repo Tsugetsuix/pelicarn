@@ -22,6 +22,9 @@ static func lines(tree: SceneTree) -> Array:
 	var progress: Node = tree.root.get_node_or_null("Progress")
 	var archive: Node = tree.root.get_node_or_null("Archive")
 	var spotted := 0
+	# Supplies piling up but nothing to order: the next reputation step takes
+	# the rumour's place (the note shows the last line, so it is always seen).
+	var rep_line := ""
 	for c in tree.get_nodes_in_group("creature"):
 		var name: String = c.species_short_name()
 		if c.state == 0:
@@ -56,6 +59,8 @@ static func lines(tree: SceneTree) -> Array:
 		var u: Dictionary = progress.affordable_upgrade()
 		if not u.is_empty():
 			out.append(["upgrade", "You can afford the %s at Nell's workbench." % u.name.to_lower()])
+		elif progress.has_method("next_reputation_line"):
+			rep_line = progress.next_reputation_line()
 	# Daily happenings: the weather news and a rare sighting (which replaces
 	# the usual rumour). Never a job: no markers, no goals.
 	var hap: Node = tree.root.get_node_or_null("Happenings")
@@ -67,6 +72,8 @@ static func lines(tree: SceneTree) -> Array:
 	out = news.filter(func(l): return l[0] == "weather") + out
 	if has_sighting:
 		out.append(news.filter(func(l): return l[0] == "rumour")[0])
+	elif rep_line != "":
+		out.append(["reputation", rep_line])
 	else:
 		out.append(["rumour", rumour(tree, ship, archive)])
 	return out

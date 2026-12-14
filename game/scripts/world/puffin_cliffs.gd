@@ -15,7 +15,10 @@ extends "res://scripts/world/expedition_terrain.gd"
 ## - from the beach a steep rocky inner bank climbs to the clifftop; in the
 ##   SLOPE sector it is a walkable turf slope instead (the puffin colony, burrows);
 ## - the clifftop rolls gently and rises a little towards the edge;
-## - the sea face steps down in LEDGES (narrow shelves) into the sea.
+## - the sea face steps down in LEDGES (narrow shelves) into the sea;
+## - round 4: west of the colony slope the clifftop ramps up gently from the
+##   slope's top (RAMP_DEG), and on the north face a cliff path climbs from a
+##   low sea landing (PATH_*) to the clifftop, so a swimmer can get back up.
 ## One heightmapped mesh with matching trimesh collision (like IslandTerrain);
 ## the rock look comes from LookRock (Puffin Isle = "cliffs" palette).
 
@@ -38,6 +41,23 @@ const SLOPES := [[166.0, 13.0], [-74.0, 9.0]]
 const SLOPE_LEN := 36.0
 ## The clifftop is never higher than this (m) where a slope climbs to it.
 const SLOPE_TOP := 17.0
+## The colony slope's top joins the high clifftop to its west (playtest round 4,
+## B1): over RAMP_DEG degrees past the slope's west edge the clifftop rises
+## gently from SLOPE_TOP to its full height, and the clifftop there is kept wide
+## (out to the slope top's coast) so the turf runs on without a wall. A guess.
+const RAMP_DEG := 34.0
+## The cliff path out of the sea (round 4, B3) on the north face: a narrow
+## shelf that starts SHELF_H above the water at PATH_BOTTOM (degrees) and climbs
+## along the sea face to the clifftop at PATH_TOP. PATH_W = shelf width (m);
+## the low end (the first PATH_LANDING of the way) is a flat landing SHELF_EXTRA
+## wider, low enough to climb onto from swimming. Guesses.
+const PATH_BOTTOM := 216.0
+const PATH_TOP := 186.0
+const PATH_W := 3.2
+const SHELF_EXTRA := 3.0
+const SHELF_H := 0.7
+const PATH_LANDING := 0.12
+const SLIPWAY := 7.0
 ## Sea face: [fraction of the top height where a ledge sits, ledge width (m)].
 const LEDGES := [[0.72, 2.2], [0.46, 2.0], [0.22, 2.4]]
 ## Horizontal width (m) of each near-vertical step between ledges.
@@ -60,6 +80,8 @@ var _gc := PackedColorArray()
 var _noise := FastNoiseLite.new()
 var _noise2 := FastNoiseLite.new()
 var _built := false
+## Where the sea stacks stand (island-local), for tests.
+var stack_spots: Array[Vector3] = []
 
 
 func _ready() -> void:
@@ -104,6 +126,23 @@ func slope_weight(a_deg: float) -> float:
 	return w
 
 
+## 0..1: how much the colony slope's west ramp lowers the clifftop here.
+func ramp_weight(a_deg: float) -> float:
+	var half := float(SLOPES[0][1])
+	var sd := wrapf(a_deg - float(SLOPES[0][0]), -180.0, 180.0)  # + = west of the slope, past north
+	if sd <= 0.0:
+		return 0.0
+	return 1.0 - smoothstep(half, half + RAMP_DEG, sd)
+
+
+## 0..1 along the cliff path from the sea shelf (0) to the clifftop (1), or -1
+## where there is no path.
+func path_t(a_deg: float) -> float:
+	var span := fposmod(PATH_BOTTOM - PATH_TOP, 360.0)
+	var into := fposmod(PATH_BOTTOM - a_deg, 360.0)
+	return into / span if into <= span else -1.0
+
+
 func _angle_noise(a: float, k: float) -> float:
 	# Smooth noise round the island (sampled on a circle so it wraps).
 	return _noise.get_noise_2d(cos(a) * k, sin(a) * k)
@@ -137,9 +176,12 @@ func _profile(x: float, z: float) -> Vector2:
 	var slope_w := slope_weight(a_deg)
 	bank = lerpf(bank, SLOPE_LEN, slope_w)
 	var b0 := RIM + 1.6
-	top = lerpf(top, minf(top, SLOPE_TOP), slope_w)
-	# The clifftop above a slope runs on a while before the sea face.
+	var ramp_w := ramp_weight(a_deg)
+	top = lerpf(top, minf(top, SLOPE_TOP), maxf(slope_w, ramp_w))
+	# The clifftop above a slope runs on a while before the sea face, and on
+	# along the ramp west of the colony slope.
 	coast = lerpf(coast, maxf(coast, b0 + bank + 9.0), slope_w)
+	coast = lerpf(coast, maxf(coast, b0 + SLOPE_LEN + 9.0), ramp_w * w)
 	var h: float
 	if r < b0:
 		h = TOP
@@ -154,8 +196,48 @@ func _profile(x: float, z: float) -> Vector2:
 		var t2 := (r - b0 - bank) / maxf(coast - b0 - bank, 1.0)
 		h = top + _noise2.get_noise_2d(x, z) * 1.4 * w + smoothstep(0.4, 1.0, t2) * 1.2 * w
 	else:
-		h = _sea_face(r - coast, top, a)
+		# The clifftop's own height at its brink, so the face starts there.
+		var edge := top + _noise2.get_noise_2d(sin(a) * coast, cos(a) * coast) * 1.4 * w + 1.2 * w
+		var pt := path_t(a_deg) if w >= 0.999 else -1.0
+		if pt >= 0.0:
+			h = _path_face(r - coast, edge, pt)
+		else:
+			h = _sea_face(r - coast, top, a)
 	return Vector2(h, w)
+
+
+## Island-local point on the cliff path at `t` (0 = the sea landing, 1 = the
+## clifftop end), on the ground, half a path width out from the cliff.
+func path_point(t: float) -> Vector3:
+	var span := fposmod(PATH_BOTTOM - PATH_TOP, 360.0)
+	var a_deg := PATH_BOTTOM - clampf(t, 0.0, 1.0) * span
+	var a := deg_to_rad(a_deg)
+	var coast := lerpf(_coast_r(a), maxf(_coast_r(a), RIM + 1.6 + SLOPE_LEN + 9.0), ramp_weight(a_deg))
+	var r := coast + STEP + PATH_W * 0.5
+	var p := Vector3(sin(a) * r, 0, cos(a) * r)
+	p.y = _height_at(p)
+	return p
+
+
+## The sea face where the cliff path runs: brink, a short drop to the path
+## shelf (low at the sea end, level with the brink at the top end), the shelf,
+## then straight down into the sea.
+func _path_face(d: float, edge: float, t: float) -> float:
+	var ph := lerpf(SHELF_H, edge, clampf((t - PATH_LANDING) / (1.0 - PATH_LANDING), 0.0, 1.0))
+	var width := PATH_W + SHELF_EXTRA * (1.0 - smoothstep(PATH_LANDING, PATH_LANDING + 0.1, t))
+	if d < STEP:
+		return lerpf(edge, ph, smoothstep(0.0, 1.0, d / STEP))
+	if d < STEP + width:
+		return ph - (d - STEP) * 0.04
+	var x := STEP + width
+	# At the landing the rock shelves gently into the sea (SLIPWAY m) so a
+	# swimmer can climb out; further up it is a sheer drop.
+	var land_k := 1.0 - smoothstep(PATH_LANDING, PATH_LANDING + 0.1, t)
+	var drop := lerpf(STEP * 1.6, SLIPWAY, land_k)
+	if d < x + drop:
+		var f := (d - x) / drop
+		return lerpf(ph - width * 0.04, SEA_FLOOR, lerpf(smoothstep(0.0, 1.0, f), f, land_k))
+	return SEA_FLOOR
 
 
 ## Stepped sea face: near-vertical walls between narrow ledges, into the sea.
@@ -397,18 +479,54 @@ func _dress() -> void:
 		var p := Vector3(sin(a) * r, 0, cos(a) * r)
 		if _height_at(p) < 2.2:
 			_place(["rock_medium_a", "rock_small_a", "rock_medium_b"][k % 3], p, rng.randf_range(0.6, 1.0))
-	# Sea stacks standing off the cliffs, and rocks awash at the foot.
-	for k in 6:
+	# The cliff path's sea landing: a mooring post and a lobster pot by the
+	# cliff, so a swimmer can see where to climb out.
+	var land := path_point(PATH_LANDING * 0.4)
+	var out := Vector3(land.x, 0, land.z).normalized()
+	var side := out.cross(Vector3.UP)
+	_place("mooring_post", land - out * 1.6 + side * 1.2, 1.0, atan2(out.x, out.z))
+	_place("lobster_pot", land - out * 1.4 - side * 1.0, 0.9, atan2(out.x, out.z) + 0.4, [])
+	# Sea stacks standing off the cliffs, and rocks awash at the foot. Only
+	# where there is open sea all round (round 4, B11: the coast juts out by
+	# the colony slope and the ramp, so _coast_r alone isn't enough).
+	var stacks := 0
+	for k in 40:
+		if stacks >= 6:
+			break
 		var a := _rand_cliff_angle(0.15)
 		var r := _coast_r(a) + rng.randf_range(14.0, 30.0)
 		var p := Vector3(sin(a) * r, SEA_FLOOR + 0.5, cos(a) * r)
 		var s := rng.randf_range(1.3, 2.1)
-		_place("sea_stack", p, Vector3(s, s * rng.randf_range(1.1, 1.6), s))
+		var tall := s * rng.randf_range(1.1, 1.6)
+		if not is_open_sea(p, 4.0 * s + 2.0):
+			continue
+		stacks += 1
+		stack_spots.append(p)
+		_place("sea_stack", p, Vector3(s, tall, s))
 	for k in 30:
 		var a := _rand_cliff_angle(0.1)
 		var r := _coast_r(a) + rng.randf_range(9.5, 13.0)
-		_place(["rock_large_a", "rock_large_b", "rock_medium_a"][k % 3], Vector3(sin(a) * r, SEA_FLOOR + 3.4, cos(a) * r),
-				rng.randf_range(1.0, 1.8))
+		var sz := rng.randf_range(1.0, 1.8)
+		var p := Vector3(sin(a) * r, SEA_FLOOR + 3.4, cos(a) * r)
+		if _height_at(p) > SEA_FLOOR + 0.5:
+			continue  # on a jutting shelf: not in the sea
+		var ad := rad_to_deg(a)
+		if path_t(ad) >= 0.0 or path_t(ad - 6.0) >= 0.0:
+			continue  # keep the water below the cliff path and its landing clear
+		_place(["rock_large_a", "rock_large_b", "rock_medium_a"][k % 3], p, sz)
+
+
+## True when the sea floor is all that is within `clear` metres of `p`
+## (island-local): no land, ledge or shelf.
+func is_open_sea(p: Vector3, clear: float) -> bool:
+	if _height_at(p) > SEA_FLOOR + 0.5:
+		return false
+	for k in 12:
+		var a := TAU * k / 12.0
+		for f in [0.5, 1.0]:
+			if _height_at(p + Vector3(sin(a), 0, cos(a)) * clear * f) > -1.0:
+				return false
+	return true
 
 
 ## A random angle well inside the cliff range (margin: fraction of the range kept clear at each end).

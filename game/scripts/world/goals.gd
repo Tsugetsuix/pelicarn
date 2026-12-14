@@ -78,8 +78,17 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 			return [1, "The %s is ready! Carry it off the ship and set it free on its island." % name, c]
 		return [1, "The %s is ready to go home. Fly to %s from the helm." % [name, island_name], helm]
 
+	# On the treatment table: say so (everyone, the player treating included).
+	if c.get("in_treatment"):
+		return [2, "The %s is being treated at the table." % name, _treat_table(c.get_tree())]
+
 	if c.state == Creature.State.WILD:
 		if c.carrier != null and not c.registered:
+			# While Wren walks the opening, every machine says the same (her
+			# puppet exists on clients too): playtest round 4, B13.
+			var guide: Node = c.get_tree().get_first_node_in_group("wren_guide")
+			if guide and not guide.is_queued_for_deletion():
+				return [2, "Carry the %s aboard with Wren." % name, guide]
 			return [2, "Carry the %s up Pelicarn's beak to Wren." % name, _ship_node(ship, "Archivist")]
 		var pens := c.get_tree().get_nodes_in_group("enclosure")
 		var free: Array = pens.filter(func(pen): return pen.patient() == null)
@@ -181,6 +190,11 @@ static func _progress_goals(progress: Node, tree: SceneTree, ship: Node) -> Arra
 		var verb := "Order" if UpgradesDB.is_overnight(str(u.id)) else "Build"
 		goals.append([8, "You can afford the %s. %s it at Nell's workbench." % [u.name.to_lower(), verb],
 			_ship_node(ship, "Workbench")])
+	elif progress.has_method("next_reputation_line"):
+		# Supplies piling up but every card wants more reputation: name the step.
+		var rep_line: String = progress.next_reputation_line()
+		if rep_line != "":
+			goals.append([8, rep_line, null])
 	if str(progress.order) != "":
 		var o: Dictionary = UpgradesDB.upgrade(str(progress.order))
 		goals.append([9, "Nell is building the %s tonight. It'll be ready in the morning." % str(o.get("name", "")).to_lower(), null])

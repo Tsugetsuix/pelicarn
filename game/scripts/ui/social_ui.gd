@@ -3,7 +3,8 @@ extends Control
 ##
 ## Chat (Enter): a line box opens bottom-left; Enter sends, Esc cancels.
 ## Emotes: hold G (or LB) for the wheel, point with the mouse or stick, let
-## go to send; a quick tap repeats the last emote.
+## go to send; a quick tap repeats the last emote. While it is up this player
+## stands still (Events.ui_open), and it sits below a big island title.
 
 const LOG_LINES := 7
 const LINE_SECONDS := 12.0
@@ -20,6 +21,9 @@ var _wheel_items := {}
 var _last_emote := "wave"
 var _mouse_was_captured := false
 var _held_ui := false
+var _wheel_hint: Label
+## The wheel holds Events.ui_open while it is up (the left stick doesn't walk).
+var _wheel_held_ui := false
 
 
 func _ready() -> void:
@@ -88,14 +92,15 @@ func _build_wheel() -> void:
 	for i in ids.size():
 		var id: String = ids[i]
 		var a := -PI / 2.0 + TAU * i / ids.size()
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", _style(0.88))
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var l := Label.new()
-		l.text = Social.EMOTES[id][0]
+		# Paper slips with ink words and a stripe of the emote's colour, so
+		# they read on any sky (playtest round 4, B5).
+		var p := HudStyle.chip(8, 8)
+		var sb := HudStyle.chip_style(8, 8)
+		sb.border_color = (Social.EMOTES[id][2] as Color).darkened(0.25)
+		sb.border_width_left = 6
+		p.add_theme_stylebox_override("panel", sb)
+		var l := HudStyle.ink_label(str(Social.EMOTES[id][0]), 22, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", 22)
-		l.add_theme_color_override("font_color", Social.EMOTES[id][2])
 		p.add_child(l)
 		_wheel.add_child(p)
 		p.reset_size()
@@ -104,15 +109,19 @@ func _build_wheel() -> void:
 		p.position = Vector2(cos(a), sin(a)) * WHEEL_RADIUS - Vector2(85, 22)
 		p.set_meta("angle", a)
 		_wheel_items[id] = p
-	var hint := Label.new()
-	hint.text = "Point and let go"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 18)
-	hint.add_theme_color_override("font_outline_color", Color.BLACK)
-	hint.add_theme_constant_override("outline_size", 6)
-	hint.position = Vector2(-90, -12)
-	hint.custom_minimum_size = Vector2(180, 0)
-	_wheel.add_child(hint)
+	var hint_box := HudStyle.chip(8, 6)
+	hint_box.custom_minimum_size = Vector2(190, 0)
+	_wheel_hint = HudStyle.ink_label("Point and let go", 18, false, HudStyle.INK_MUTED)
+	_wheel_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_box.add_child(_wheel_hint)
+	hint_box.reset_size()
+	hint_box.position = -hint_box.get_combined_minimum_size() * 0.5
+	_wheel.add_child(hint_box)
+
+
+## The wheel's hint in the words of the device in hand.
+func wheel_hint() -> String:
+	return "Tilt and let go" if HudStyle.using_gamepad() else "Point and let go"
 
 
 # --- Input ------------------------------------------------------------------------------
@@ -219,7 +228,12 @@ func _open_wheel() -> void:
 	_wheel_choice = ""
 	_wheel_pressed_at = Time.get_ticks_msec() / 1000.0
 	_wheel.visible = true
-	_wheel.position = get_viewport_rect().size * 0.5
+	_wheel_hint.text = wheel_hint()
+	_wheel.position = wheel_centre()
+	# While it is up this player stands still (the stick picks, it doesn't walk).
+	if not Events.ui_open:
+		Events.ui_open = true
+		_wheel_held_ui = true
 	_wheel.modulate.a = 0.0
 	_wheel.create_tween().tween_property(_wheel, "modulate:a", 1.0, 0.12)
 	_mouse_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -231,6 +245,9 @@ func _open_wheel() -> void:
 func _close_wheel(send: bool) -> void:
 	_wheel_open = false
 	_wheel.visible = false
+	if _wheel_held_ui:
+		_wheel_held_ui = false
+		Events.ui_open = false
 	if _mouse_was_captured:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not send:
@@ -242,6 +259,18 @@ func _close_wheel(send: bool) -> void:
 	if choice != "":
 		_last_emote = choice
 		Social.send_emote(choice)
+
+
+## Where the wheel sits: the middle of the screen, or lower down while a big
+## island title is showing, so it never covers it.
+func wheel_centre() -> Vector2:
+	var vp := get_viewport_rect().size
+	var c := vp * 0.5
+	var hud := get_tree().get_first_node_in_group("hud")
+	var title: Rect2 = hud.call("title_rect") if hud and hud.has_method("title_rect") else Rect2()
+	if title.has_area():
+		c.y = minf(maxf(c.y, title.end.y + WHEEL_RADIUS + 34.0), vp.y - WHEEL_RADIUS - 30.0)
+	return c
 
 
 func _update_wheel_choice() -> void:

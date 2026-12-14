@@ -66,6 +66,8 @@ var _was_quiet := false
 var _last_card_at := -100.0
 ## Cards sit below the status chips (top right), never over them.
 const CARD_TOP := 88.0
+## Unlocked within this many seconds of each other = one card (round 4, B8).
+const MERGE_SECONDS := 1.5
 
 
 func _ready() -> void:
@@ -575,7 +577,9 @@ func _build_card() -> void:
 func _show_card(def: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		print("ACHIEVEMENT: ", def.title)
-	_card_queue.append(def)
+	var d := def.duplicate()
+	d["_at"] = _now()
+	_card_queue.append(d)
 
 
 ## True while Wren's guided opening is on (any machine: clients have her puppet).
@@ -603,14 +607,29 @@ func _tick_card(delta: float) -> void:
 	elif not _held.is_empty():
 		_card_queue.push_front(_merged(_held))
 		_held.clear()
+	var note := _morning_note()
 	if _card.visible:
 		_card_left -= delta
+		if note.has_area():
+			# The morning note came up while a card shows: step below it.
+			_card.position.y = maxf(_card.position.y, note.end.y + 12.0)
 		if _card_left > 0.0:
 			return
 		_card.visible = false
 	if _card_queue.is_empty():
 		return
+	# Never over the morning note or the wake-up fade (round 4, B8): wait.
+	if note.has_area() or _hud_moment():
+		return
+	# Unlocked at the same moment (e.g. Shipwright and Overnight Delivery for
+	# one finished part): one card for all of them.
 	var def: Dictionary = _card_queue.pop_front()
+	if def.has("_at"):
+		var same: Array = [def]
+		while not _card_queue.is_empty() and _card_queue[0].has("_at") \
+				and absf(float(_card_queue[0]._at) - float(def._at)) <= MERGE_SECONDS:
+			same.append(_card_queue.pop_front())
+		def = _merged(same)
 	var n := int(def.get("count", 1))
 	if n > 1:
 		_card_title.text = "%d ACHIEVEMENTS UNLOCKED" % n
@@ -627,9 +646,26 @@ func _tick_card(delta: float) -> void:
 		_quiet_shown += 1
 
 
-## One card for several held ones: "Gently Does It +2 more".
+## One card for several held ones: "Shipwright and Overnight Delivery",
+## "Gently Does It +2 more".
 func _merged(defs: Array) -> Dictionary:
 	if defs.size() == 1:
 		return defs[0]
 	var first: Dictionary = defs[0]
-	return {"title": "%s +%d more" % [first.title, defs.size() - 1], "count": defs.size(), "hidden": false}
+	var n := 0
+	for d in defs:
+		n += int(d.get("count", 1))
+	if defs.size() == 2 and n == 2:
+		return {"title": "%s and %s" % [first.title, defs[1].title], "count": 2, "hidden": false}
+	return {"title": "%s +%d more" % [first.title, n - 1], "count": n, "hidden": false}
+
+
+## The HUD's morning note on screen (empty when it isn't up, or no HUD).
+func _morning_note() -> Rect2:
+	var hud := get_tree().get_first_node_in_group("hud") if is_inside_tree() else null
+	return hud.call("morning_note_rect") if hud and hud.has_method("morning_note_rect") else Rect2()
+
+
+func _hud_moment() -> bool:
+	var hud := get_tree().get_first_node_in_group("hud") if is_inside_tree() else null
+	return hud != null and hud.has_method("moment_showing") and bool(hud.call("moment_showing"))

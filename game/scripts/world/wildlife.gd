@@ -15,6 +15,9 @@ extends Node
 ##     sleeps at its bedtime writes a field note about that need
 ##     (Archive.add_note), the same as finding a habitat clue. Not while
 ##     Wren still leads the first rescue.
+##   - Only what a player is looking at counts: nothing while their panel or
+##     mini-game is open, and the animal must be in front of their camera
+##     (synced player.busy / look_yaw, so the host decides for every player).
 ##   - Seeing a hurt animal marks it "spotted": only then does the goal line
 ##     name it and the objective marker point at it.
 ##
@@ -47,6 +50,14 @@ const SIGHT_TIME := 1.0
 const WATCH_RANGE := 11.0
 const WATCH_TIME := 4.0
 const WATCH_STILL := 1.5
+## Watching means looking (playtest round 4, B7): nothing is seen or noted
+## while that player has a panel or mini-game open (synced `busy`), and the
+## animal must be within these many degrees of where the player's camera looks
+## (synced `look_yaw`): SIGHT_CONE to discover it, WATCH_CONE to write a note.
+## Within NOTICE_NEAR m an animal is seen whatever the view. Guesses.
+const SIGHT_CONE := 75.0
+const WATCH_CONE := 50.0
+const NOTICE_NEAR := 3.0
 ## Binoculars (a tool upgrade) let you see and watch from further away.
 const BINOCULAR_MULT := 1.8
 ## Wild groups (see CreatureNatures.SOCIAL): once a second the host looks for
@@ -434,6 +445,11 @@ func _watch(dt: float) -> void:
 			var d := player.global_position.distance_to(animal.global_position)
 			# At night you can't make animals out from as far (a lantern helps).
 			var night := _sight_mult(player)
+			if _busy(player):
+				continue  # a panel or mini-game is open: not looking about
+			var off := _view_angle(player, animal)
+			if d > NOTICE_NEAR and off > SIGHT_CONE:
+				continue
 			if d > SIGHT_RANGE * far * night or not _in_view(player, animal):
 				continue
 			var iid := animal.get_instance_id()
@@ -441,7 +457,7 @@ func _watch(dt: float) -> void:
 			_seen_t[iid] = float(_seen_t.get(iid, 0.0)) + dt
 			if float(_seen_t[iid]) >= SIGHT_TIME:
 				_on_seen(animal, sid)
-			var still := _is_still(player)
+			var still := _is_still(player) and off <= WATCH_CONE
 			if notes_ok and still:
 				_watch_social(player, animal, d, far, dt)
 			if notes_ok and still and setting != "" and d <= WATCH_RANGE * far * maxf(night, 0.7):
@@ -459,6 +475,23 @@ func _watch(dt: float) -> void:
 	for k in _watch_t.keys():
 		if not watched_now.has(k) and float(_watch_t[k]) > -1.0:
 			_watch_t.erase(k)
+
+
+## This player has a panel or mini-game open on their machine (synced).
+func _busy(player: Node3D) -> bool:
+	return bool(player.get("busy"))
+
+
+## Degrees between where the player's camera looks (synced look_yaw) and the
+## animal; 0 for players without one.
+func _view_angle(player: Node3D, animal: Node3D) -> float:
+	if not player.has_method("look_dir"):
+		return 0.0
+	var to := animal.global_position - player.global_position
+	to.y = 0.0
+	if to.length() < 0.01:
+		return 0.0
+	return rad_to_deg((player.call("look_dir") as Vector3).angle_to(to.normalized()))
 
 
 ## Standing (nearly) still: watching, not walking past.

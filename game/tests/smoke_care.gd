@@ -133,10 +133,12 @@ func run():
 	pump.pick_for(player, "basin", "sea")
 	await use(basin)
 	check(enc.settings.basin == "sea", "seawater poured in")
-	await goto(enc.global_position + Vector3(1.0, 0.2, -1.0))
-	player.drop()
+	# Round 4, B12: the empty bucket goes back at the pump.
+	check(pump.can_interact(player), "the pump takes the empty bucket")
+	await use(pump)
 	await frames(3)
-	check(player.carried == null, "bucket put down")
+	check(player.carried == null and not hud._options_panel.visible, "E at the pump put the empty bucket back")
+	hud.close_options()
 
 	print("5. nook kit from Nell's store")
 	var store = ship.get_node("NookStore")

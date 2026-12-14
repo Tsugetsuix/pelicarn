@@ -15,6 +15,11 @@ const VIEWS := {
 	"clifftop": [Vector3(-30, 24, -70), Vector3(20, 10, -60)],
 	"ledges": [Vector3(30, 6, -118), Vector3(0, 10, -82)],
 	"beach": [Vector3(-8, 3.2, 26), Vector3(-30, 8, -30)],
+	# Round 4: the ramp west from the colony slope's top, and the cliff path
+	# up from the north sea landing.
+	"ramp": [Vector3(26, 21, -86), Vector3(-20, 20, -76)],
+	"landing": [Vector3(-80, 9, -108), Vector3(-40, 5, -78)],
+	"path": [Vector3(-60, 30, -150), Vector3(-30, 8, -85)],
 }
 
 

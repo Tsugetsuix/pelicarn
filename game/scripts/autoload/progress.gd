@@ -248,6 +248,41 @@ func affordable_upgrade() -> Dictionary:
 	return {}
 
 
+## How reputation is earned, in one short line for the workshop (read from
+## the real sources: on_release with REPUTATION_FOR, and Restoration._mend
+## with RestoreDB.REP_PER_PATCH / REP_PER_ISLAND).
+static func reputation_sources() -> String:
+	return "Reputation: +%d for each animal you help home (rarer ones +%d to +%d), +%d for each mended patch of island, +%d more when a whole island thrives." % [
+		int(REPUTATION_FOR.common), int(REPUTATION_FOR.uncommon), int(REPUTATION_FOR.legendary),
+		RestoreDB.REP_PER_PATCH, RestoreDB.REP_PER_ISLAND]
+
+
+## The next thing only reputation stands in the way of, while supplies are
+## piling up: nothing can be ordered now, and the upgrade with the lowest
+## reputation still needed is already paid for. {} otherwise.
+func next_reputation_step() -> Dictionary:
+	if not affordable_upgrade().is_empty() or order != "":
+		return {}
+	var best: Dictionary = {}
+	for u in UpgradesDB.UPGRADES:
+		if is_built(u.id) or u.get("future", false) or reputation >= int(u.reputation):
+			continue
+		if best.is_empty() or int(u.reputation) < int(best.reputation):
+			best = u
+	if best.is_empty() or supplies < int(best.supplies):
+		return {}
+	return best
+
+
+## One short line naming the next reputation step (goal line, morning note),
+## or "" when there is none.
+func next_reputation_line() -> String:
+	var u := next_reputation_step()
+	if u.is_empty():
+		return ""
+	return "Reputation %d opens the %s: help an animal home or mend an island." % [int(u.reputation), str(u.name).to_lower()]
+
+
 ## Whether Pelicarn can sail into a sea.
 func can_enter_sea(sea_id: String) -> bool:
 	var up: String = UpgradesDB.SEAS.get(sea_id, {}).get("upgrade", "")

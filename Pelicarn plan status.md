@@ -2,7 +2,7 @@
 
 Working notes that continue "Pelicarn game plan.md". That file stays the main pitch; this one tracks what is decided, what is open, and the answers Romke gives as we go.
 
-Last updated: 2026-12-12
+Last updated: 2026-12-14
 
 ## Decided so far
 
@@ -40,6 +40,8 @@ Last updated: 2026-12-12
 - **Guided opening (2026-12-14).** Romke after playing: the start had Wren talking from the boat while you stood on the island; the opening should walk you through the basics before letting you go. Now a new game starts at the foot of the beak ramp with Archivist Wren beside you. She says hello, walks you to the hurt puffin (waiting when you fall behind), crouches and whispers how to creep up (C), toss a treat (F) and give first aid (E), walks back up the ramp with you, adds the puffin to the archive, shows you a free pen and the food crate, then says "from here it's your call" and goes back to her desk in the head room. Lines are short subtitles, input is never blocked, F1 skips. Works in co-op (the host runs her, friends see her). Lines and numbers in `scripts/data/opening_db.gd` are guesses until a playtest.
 
 - **Round 3 playtest fixes (2026-12-14, report `playtests/round3_fable.md`).** The opening keeps its length; Wren now adds one short stop at the treatment table aboard (one line and the marker) before the pen. First-aid and table games are fairer: the first key only starts the clock, mashing costs a little, and the splint warns before each flinch (it tenses up, amber) so letting go wins. Field notes need you to stop and watch (about 4 s, standing still) and never come while Wren is still leading; a daytime nap no longer counts as bedtime. The hammock only works from 18:00 until dawn (a gentle "not sleepy yet" otherwise). E no longer reaches things far above or below you (no helm from the sand). At most one achievement card during the opening (the rest come as one "+N more" card after). The first dark night teaches the lantern key. All numbers are guesses until the next playtest.
+
+- **Round 4 playtest fixes (2026-12-14, report `playtests/round4_fable.md`).** A ladder for the middle days: the fog lantern now needs reputation 1 (was 2), so the first barrier crossing can come right after the first release (about day 3-4); the workshop says how reputation is earned (+1 per animal helped home, rarer +2 to +5, +1 per mended patch, +2 more for a thriving island), and when supplies pile up with nothing to order the goal line and the morning note name the next reputation step. Puffin Isle: the colony slope's top now ramps gently onto the high clifftop, a cliff path climbs the north face from a low sandy landing (a way out of the sea), and sea stacks only stand in the sea. Field notes and discoveries only come while you look (not with a panel or mini-game open, and the animal in front of your camera; per player in co-op). Achievement cards wait for the morning note and come as one card when unlocked together. A locked sea barrier stops the ship and turns her away, with its message at most every 20 s. The wait key works three times a day. Smaller fixes: emote wheel (pad wording, paper labels, below the island title, no walking), achievements list scrolls on a pad, toasts above the helm panel, the empty bucket goes back at the pump, the goal line matches in co-op and says "being treated" on the table, the net test imports first. All numbers are guesses until the next playtest.
 
 ## World map
 

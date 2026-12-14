@@ -63,6 +63,7 @@ var _dim: ColorRect
 
 
 func _ready() -> void:
+	add_to_group("hud")
 	for n in [clock_label, prompt_label, location_label, get_node_or_null("Controls")]:
 		if n:
 			n.visible = false
@@ -144,7 +145,10 @@ func _process(delta: float) -> void:
 	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Discovered: %d of %d    Helped home: %d" % [
 		Progress.supplies, Progress.reputation, UpgradesDB.rank_for(Progress.reputation),
 		Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()]
-	feed.set("bottom_gap", 0.0)
+	# Toasts and subtitles sit above the helm panel while someone here steers.
+	var ship_node := get_tree().get_first_node_in_group("ship")
+	var helm_ui: Node = ship_node.get_node_or_null("HelmControl") if ship_node else null
+	feed.set("bottom_gap", float(helm_ui.call("screen_gap")) if helm_ui and helm_ui.has_method("screen_gap") else 0.0)
 	_update_dialogue(delta)
 	_layout_morning()
 	if _morning_panel.visible and not _morning_panel.has_meta("sliding"):
@@ -320,6 +324,25 @@ func show_morning_summary(delay := 0.0) -> void:
 
 func morning_summary_visible() -> bool:
 	return _morning_panel.visible
+
+
+## Where the morning note is on screen, or an empty rect when it isn't up
+## (Achievements keeps its cards off it: playtest round 4, B8).
+func morning_note_rect() -> Rect2:
+	if not _morning_panel.visible:
+		return Rect2()
+	return Rect2(_morning_panel.position, _morning_panel.size)
+
+
+## The big island/day title on screen, or an empty rect (the emote wheel
+## stays below it).
+func title_rect() -> Rect2:
+	return _moments.title_rect() if _moments != null else Rect2()
+
+
+## True while the sleep fade or a big title is on screen.
+func moment_showing() -> bool:
+	return _moments != null and _moments.is_busy()
 
 
 func _fade_out(p: Control, by: Vector2) -> void:
@@ -709,6 +732,15 @@ func _fill_workshop() -> void:
 	var columns := 3 if vp.x >= 1400 else 2
 	var section := ""
 	var grid: GridContainer = null
+	# Round 4 (B2): when any card waits on reputation, say how it is earned.
+	var rep_locked := UpgradesDB.UPGRADES.any(func(x: Dictionary) -> bool:
+		return Progress.why_not(str(x.id)).begins_with("Needs reputation"))
+	if rep_locked:
+		var how := HudStyle.ink_label(Progress.reputation_sources(), 15, false, HudStyle.INK)
+		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		how.custom_minimum_size = Vector2(maxf(vp.x - 400, 300), 0)
+		how.set_meta("reputation_help", true)
+		_workshop_list.add_child(how)
 	for u in UpgradesDB.UPGRADES:
 		var this_section: String = "Rescue tools" if u.get("kind", "") == "tool" else "The ship"
 		if this_section != section:
@@ -754,6 +786,8 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 	var ordered := Progress.is_ordered(str(u.id))
 	var overnight := UpgradesDB.is_overnight(str(u.id))
 	var cost_line := "%d supplies" % int(u.supplies) + ("  ·  ready next morning" if overnight else "")
+	if why.begins_with("Needs reputation"):
+		why += " (you have %d)" % Progress.reputation
 	var status := HudStyle.ink_label("Built" if built else (cost_line if ready else why), 15, true,
 		HudStyle.VERDIGRIS if built or ordered else (HudStyle.BRASS_INK if ready else HudStyle.SIGNAL))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL

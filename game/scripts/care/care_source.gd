@@ -3,6 +3,7 @@ extends StaticBody3D
 ## Where hands-on care things come from (placeholder looks built in code):
 ##
 ##   kind "pump":       fill a bucket (or get a filled one). Pick the fill.
+##                      An empty bucket in hand is put back instead.
 ##   kind "nook_store": Nell's store of nook kits. Pick one to carry.
 ##   kind "broom_rack": take a broom, or hang it back.
 ##   kind "pantry":     a crate of food. Pick a food to carry to a bowl.
@@ -62,6 +63,8 @@ func get_prompt() -> String:
 	var held := _local_held() as CareItem
 	match kind:
 		"pump":
+			if held and str(held.value) == "":
+				return "E: Put the empty bucket back"
 			if held:
 				return "E: Fill the bucket (pick the water)"
 			return "E: Fill a bucket at the pump"
@@ -79,7 +82,9 @@ func interact(player: Node3D) -> void:
 	var held := Held.of(player) as CareItem
 	match kind:
 		"pump", "nook_store", "pantry":
-			if held and kind != "pump":
+			# An empty bucket goes back on its hook at the pump (round 4, B12);
+			# E again with free hands gives a fresh, filled one.
+			if held and (kind != "pump" or (held.kind == "bucket" and str(held.value) == "")):
 				held.consume()
 				InteractFX.float_text(self, "Put back", 1.4)
 				return

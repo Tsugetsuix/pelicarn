@@ -283,6 +283,30 @@ func check_world():
 	check(owner is BaseButton and hud._workshop_panel.is_ancestor_of(owner), "the workshop opens with a button focused")
 	hud._input(_pad(JOY_BUTTON_B))
 	check(not hud._workshop_panel.visible, "B closes the workshop")
+	# Emote wheel (round 4, B5): pad words, the player stands still, and it
+	# stays clear of a big island title.
+	var sui = root.find_child("SocialUI", true, false)
+	check(sui != null, "the social UI is there")
+	if sui:
+		var ev: Node = root.get_node("Events")
+		sui._open_wheel()
+		check(sui._wheel_hint.text == "Tilt and let go", "on a pad the wheel says 'Tilt and let go' (%s)" % sui._wheel_hint.text)
+		check(ev.ui_open, "the left stick doesn't walk while the wheel is up (ui_open)")
+		sui._close_wheel(false)
+		check(not ev.ui_open, "closing the wheel frees the player again")
+		hud._moments.title("ARRIVING AT", "Puffin Isle", "", 3.0)
+		await frames(2)
+		var title_rect: Rect2 = hud.title_rect()
+		sui._open_wheel()
+		var top_item := INF
+		for p in sui._wheel_items.values():
+			top_item = minf(top_item, sui._wheel.position.y + (p as Control).position.y)
+		check(title_rect.has_area() and top_item > title_rect.end.y, "the wheel sits below the island title (item top %.0f, title bottom %.0f)" % [top_item, title_rect.end.y])
+		sui._close_wheel(false)
+		settings.using_gamepad = false
+		sui._open_wheel()
+		check(sui._wheel_hint.text == "Point and let go", "with mouse and keys it says 'Point and let go'")
+		sui._close_wheel(false)
 	settings.using_gamepad = false
 	await frames(2)
 

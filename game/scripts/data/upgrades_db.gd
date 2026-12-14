@@ -10,7 +10,9 @@ const UPGRADES := [
 		"text": "A little kitchen cabin. Bo the cook joins the crew, has a daily job for you, and feeds any patient you forgot by 10:00."},
 	{"id": "crows_nest", "name": "Crow's nest", "supplies": 3, "reputation": 1,
 		"text": "A lookout post on the mast. The world map shows where injured creatures are."},
-	{"id": "fog_lantern", "name": "Fog lantern", "supplies": 4, "reputation": 2,
+	# Reputation 1 (playtest round 4, B2): within reach after the first release,
+	# so the first barrier crossing comes around day 3-4. A guess.
+	{"id": "fog_lantern", "name": "Fog lantern", "supplies": 4, "reputation": 1,
 		"text": "A bright lantern on the beak to find the way through the Mistbank into the Greenmantle Sea. Its beam lights the way ahead when you fly."},
 	{"id": "steam_boiler", "name": "Steam boiler", "supplies": 8, "reputation": 6,
 		"text": "Drives the propellers through the windless Stillwater into the Sunspill Sea, and adds a Full steam notch to the throttle."},

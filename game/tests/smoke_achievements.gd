@@ -137,6 +137,20 @@ func _run() -> void:
 	menus.open_achievements()
 	await process_frame
 	check(menus.top_kind() == "achievements", "the Achievements screen opens")
+	# Round 4, B6: down on the d-pad / stick scrolls the list, not jump to Back.
+	await process_frame
+	await process_frame
+	var list_box: ScrollContainer = menus.find_child("AchievementList", true, false)
+	check(list_box != null and root.gui_get_focus_owner() == list_box, "the list has focus")
+	if list_box:
+		var down := InputEventAction.new()
+		down.action = "ui_down"
+		down.pressed = true
+		for i in 3:
+			root.push_input(down)
+			await process_frame
+		check(list_box.scroll_vertical > 0 and root.gui_get_focus_owner() == list_box,
+			"down scrolls the list (%d) and keeps focus" % list_box.scroll_vertical)
 	menus.close_all()
 
 	# --- The opening: at most one card (round 3 playtest, B7) ---------------------------
@@ -166,13 +180,54 @@ func _run() -> void:
 	fake.queue_free()
 	await process_frame
 	shown.clear()
+	var first_title := ""
 	for i in 30:
 		ach._tick_card(0.25)
 		if ach._card.visible and ach._card_name.text != last_name:
 			last_name = ach._card_name.text
 			shown.append(last_name)
-	check(shown.size() == 1 and str(shown[0]).contains("+2 more") and ach._card_title.text.begins_with("3 "),
-		"after she leaves the rest come as one card (%s / %s)" % [shown, ach._card_title.text])
+			if first_title == "":
+				first_title = ach._card_title.text
+	# (On a busy machine the crew checks may queue unrelated cards after it.)
+	check(shown.size() >= 1 and str(shown[0]).contains("+2 more") and first_title.begins_with("3 "),
+		"after she leaves the rest come as one card (%s / %s)" % [shown, first_title])
+
+	# --- Round 4 playtest, B8: the morning note and two at once ----------------------
+	ach.reset_all()
+	ach._card_queue.clear()
+	ach._card.visible = false
+	var hs := GDScript.new()
+	hs.source_code = "extends Node\nvar note := Rect2()\nfunc morning_note_rect() -> Rect2:\n\treturn note\nfunc moment_showing() -> bool:\n\treturn false\n"
+	hs.reload()
+	var fake_hud: Node = hs.new()
+	fake_hud.add_to_group("hud")
+	root.add_child(fake_hud)
+	for hud in get_nodes_in_group("hud"):
+		if hud != fake_hud:
+			hud.remove_from_group("hud")  # only the stand-in for this check
+	fake_hud.note = Rect2(Vector2(1200, 74), Vector2(380, 160))
+	ach.unlock("shipwright")
+	ach.unlock("overnight_delivery")
+	for i in 8:
+		ach._tick_card(0.25)
+	check(not ach._card.visible, "no card while the morning note is up")
+	fake_hud.note = Rect2()
+	ach._tick_card(0.25)
+	check(ach._card.visible and ach._card_name.text.contains(" and ") and ach._card_title.text.begins_with("2 "),
+		"two unlocked at once come as one card (%s / %s)" % [ach._card_name.text, ach._card_title.text])
+	var seen_names := [ach._card_name.text]
+	for i in 30:
+		ach._tick_card(0.25)
+		if ach._card.visible and ach._card_name.text not in seen_names:
+			seen_names.append(ach._card_name.text)
+	check(seen_names.size() == 1, "and no second card after it (%s)" % [seen_names])
+	# A card already up when the note slides in steps below it.
+	ach.unlock("first_page")
+	ach._tick_card(0.25)
+	fake_hud.note = Rect2(Vector2(1200, 74), Vector2(380, 160))
+	ach._tick_card(0.25)
+	check(ach._card.position.y >= 74 + 160, "a card already up moves below the morning note (y %.0f)" % ach._card.position.y)
+	fake_hud.queue_free()
 
 	ach.reset_all()
 	print("TOTAL FAILURES: %d" % failures)

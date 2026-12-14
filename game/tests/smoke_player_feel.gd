@@ -50,9 +50,10 @@ func run():
 	var beach_y := 1.5
 
 	print("1. walk into the sea")
-	await place(Vector3(-38, 1.7, 0))
+	# East beach: the west and north now rise into Puffin Isle's cliffs.
+	await place(Vector3(38, 1.7, 0))
 	check(player.is_on_floor() and not player.is_swimming, "starts on the beach, dry")
-	face(PI / 2) # forward = -x, out to sea
+	face(-PI / 2) # forward = +x, out to sea
 	Input.action_press("move_forward")
 	var t := 0
 	while not player.is_swimming and t < 400:
@@ -70,7 +71,7 @@ func run():
 	Input.action_press("move_forward")
 	await physics(60)
 	Input.action_release("move_forward")
-	var swum: float = sx - player.global_position.x
+	var swum: float = player.global_position.x - sx
 	print("   swam %.2f m in 1 s" % swum)
 	check(swum > 1.5 and swum < player.walk_speed, "swims slower than walking")
 	var before_strokes: int = counts.swim_stroke
@@ -79,7 +80,7 @@ func run():
 	check(counts.swim_stroke == before_strokes + 1, "space in the water does a stroke")
 
 	print("2. swim back and climb out")
-	face(-PI / 2) # forward = +x, back to the beach
+	face(PI / 2) # forward = -x, back to the beach
 	Input.action_press("move_forward")
 	t = 0
 	while player.is_swimming and t < 900:
@@ -132,8 +133,8 @@ func run():
 	check(counts.jumped == jumps and player.is_on_floor(), "early press is forgotten")
 
 	print("6. coyote time: jump just after running off the edge")
-	await place(Vector3(-40, 1.7, 0))
-	face(PI / 2)
+	await place(Vector3(40, 1.7, 0))
+	face(-PI / 2)
 	jumps = counts.jumped
 	Input.action_press("move_forward")
 	t = 0
@@ -147,8 +148,8 @@ func run():
 	await physics(200)
 
 	print("7. no coyote jump long after the edge")
-	await place(Vector3(-40, 1.7, 0))
-	face(PI / 2)
+	await place(Vector3(40, 1.7, 0))
+	face(-PI / 2)
 	jumps = counts.jumped
 	Input.action_press("move_forward")
 	t = 0

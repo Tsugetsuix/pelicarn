@@ -238,6 +238,12 @@ var net_on_ship: bool = false
 ## Body facing (yaw), relative to the ship while aboard.
 var net_yaw: float = 0.0
 var net_on_floor: bool = true
+## This machine's player has a panel or mini-game open (Events.ui_open), and
+## the world yaw its camera looks along (forward = -z turned by it, snapped so
+## it only sends when the view turns). Synced so the host's Wildlife can tell,
+## per player, whether they are watching (playtest round 4, B7).
+var busy: bool = false
+var look_yaw: float = 0.0
 # Standing on the deck of a moving ship: the ship's transform last frame.
 var _deck_on: bool = false
 var _deck_last: Transform3D
@@ -288,7 +294,7 @@ func _setup_net_sync() -> void:
 	net.add_sync(self, [["net_pos", true, true], ["net_on_ship", true, true], ["net_yaw", true, true],
 		["velocity", true, false], ["net_on_floor", false, false], ["_swimming", false, false],
 		["riding", false, false], ["first_person", false, false], ["crouching", false, false],
-		["gliding", false, false], ["lantern_on", false, true]])
+		["gliding", false, false], ["lantern_on", false, true], ["busy", false, false], ["look_yaw", false, false]])
 
 
 ## Local player or someone else's? Sets up the camera, and in co-op a name
@@ -387,6 +393,16 @@ func _write_net_state() -> void:
 		net_pos = global_position
 		net_yaw = visual.global_rotation.y
 	net_on_floor = is_on_floor()
+	busy = Events.ui_open
+	var cam := get_viewport().get_camera_3d()
+	var fwd := -(cam if cam else camera).global_basis.z
+	if Vector2(fwd.x, fwd.z).length() > 0.05:
+		look_yaw = snappedf(atan2(-fwd.x, -fwd.z), 0.05)
+
+
+## Flat unit direction this player looks along (its camera; synced as look_yaw).
+func look_dir() -> Vector3:
+	return Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 
 
 ## Standing on the deck while the ship moves (co-op voyages, where players

@@ -26,6 +26,9 @@ const PILOT_SPOT := Vector3(5.0, 8.35, -1.6)
 var piloting: bool = false
 var camera: Camera3D
 var _throttle: int = 0
+## The flight's throttle_serial last seen: when the host stops her (a sea
+## barrier), the telegraph here follows.
+var _throttle_serial: int = 0
 var _turn: float = 0.0
 var _lift: float = 0.0
 var _orbit := Vector2.ZERO  # x = yaw offset, y = pitch offset
@@ -96,6 +99,7 @@ func _enter() -> void:
 	piloting = true
 	var flight := _flight()
 	_throttle = int(flight.throttle)
+	_throttle_serial = int(flight.throttle_serial)
 	_turn = 0.0
 	_lift = 0.0
 	_orbit = Vector2.ZERO
@@ -184,6 +188,10 @@ func _set_throttle(v: int) -> void:
 func _physics_process(delta: float) -> void:
 	if not piloting:
 		return
+	var fl := _flight()
+	if fl and int(fl.throttle_serial) != _throttle_serial:
+		_throttle_serial = int(fl.throttle_serial)
+		_throttle = int(fl.throttle)
 	if _hud_busy():
 		_turn = 0.0
 		_lift = 0.0
@@ -270,6 +278,14 @@ func _update_camera(delta: float) -> void:
 
 
 # --- Helm HUD ------------------------------------------------------------------------
+
+## Screen pixels the helm panel takes at the bottom while it shows, so the
+## HUD's toasts and subtitles sit above it (playtest round 4, B15).
+func screen_gap() -> float:
+	if _panel == null or not _panel.visible:
+		return 0.0
+	return _panel.size.y + 30.0
+
 
 func _build_hud() -> void:
 	_hud = CanvasLayer.new()

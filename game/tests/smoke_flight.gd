@@ -121,6 +121,10 @@ func run():
 	check(helm.piloting and helm.camera != null and helm.camera.current, "chase camera on while piloting")
 	check(Ev.ui_open, "our player stands still at the wheel")
 	check(helm._panel.visible, "helm HUD shows: " + helm._top.text)
+	await frames(3)
+	var hud_feed: Control = scene.get_node("HUD").feed
+	check(helm.screen_gap() > 40.0 and is_equal_approx(float(hud_feed.bottom_gap), helm.screen_gap()),
+		"toasts sit above the helm panel (gap %.0f)" % float(hud_feed.bottom_gap))
 	check(ship.get_node("Helm").get_prompt() == "", "no helm prompt for the pilot")
 
 	print("2. take off and throttle")
@@ -196,12 +200,24 @@ func run():
 	check(not bramble.is_reachable(), "Greenmantle is locked")
 	var centre: Vector3 = bramble.global_transform * Vector3(0, 0, -80)
 	await put_ship(Vector3(centre.x, 60, centre.z + 330), 0.0)
+	var msgs_before := msgs.size()
 	await set_throttle(3)
 	await seconds(9.0)
 	var dist := Vector2(ship.global_position.x - centre.x, ship.global_position.z - centre.z).length()
 	print("   distance from Bramble Isle ", dist)
 	check(dist >= 265.0, "can't fly into the Mistbank")
 	check(heard("Mistbank"), "the barrier says why")
+	# Round 4, B9: she stops and turns to face out, and says it once.
+	var out_dir: Vector3 = Vector3(ship.global_position.x - centre.x, 0, ship.global_position.z - centre.z).normalized()
+	var fwd: Vector3 = -ship.global_basis.z
+	fwd.y = 0.0
+	check(flight.throttle == 0 and helm._throttle == 0, "the barrier stops the engines (throttle %d, telegraph %d)" % [flight.throttle, helm._throttle])
+	check(fwd.normalized().dot(out_dir) > 0.7, "and turns her away from the wall (%.2f)" % fwd.normalized().dot(out_dir))
+	var mist_msgs: Array = msgs.slice(msgs_before).filter(func(t): return String(t).contains("Mistbank"))
+	await set_throttle(3)
+	await seconds(1.0)
+	await set_throttle(0)
+	check(mist_msgs.size() == 1, "the Mistbank message comes once (%d)" % mist_msgs.size())
 	var wall: Node3D = sky.get_node_or_null("Barriers/Barrier_bramble_isle")
 	check(wall != null and wall.visible, "the barrier is visible")
 	await set_throttle(0)

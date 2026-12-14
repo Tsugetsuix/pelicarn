@@ -19,6 +19,11 @@ var time_of_day: float = 8.0
 var paused: bool = false
 
 var _last_hour: int = -1
+## The wait key (time_skip) waits one hour, at most WAIT_HOURS_PER_DAY times a
+## day, so feed, wait x10, sleep stops being the loop (playtest round 4, B4).
+## A guess. Sleeping and skip_to_hour are not limited.
+const WAIT_HOURS_PER_DAY := 3
+var waited_today: int = 0
 
 
 func _ready() -> void:
@@ -34,9 +39,27 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Debug helper: skip ahead one hour.
+	# The wait key: one hour ahead, a few times a day (host only).
 	if event.is_action_pressed("time_skip") and multiplayer.is_server():
-		advance_hours(1.0)
+		wait_hour()
+
+
+## Waits one hour if today's waits aren't used up; false (with a gentle
+## message) when they are.
+func wait_hour() -> bool:
+	var ev := get_node_or_null("/root/Events")
+	if waited_today >= WAIT_HOURS_PER_DAY:
+		if ev:
+			var msg := "You've waited enough for one day. The rest of it is yours; the hammock is for after 18:00."
+			var net := get_node_or_null("/root/Net")
+			if net != null and net.has_method("run_for_peer"):
+				net.run_for_peer(1, func() -> void: ev.notify(msg))
+			else:
+				ev.notify(msg)
+		return false
+	waited_today += 1
+	advance_hours(1.0)
+	return true
 
 
 ## Moves the clock forward one hour boundary at a time, so every hour and
@@ -50,6 +73,7 @@ func advance_hours(hours: float) -> void:
 		if time_of_day >= 24.0 - 0.00001:
 			time_of_day = 0.0
 			day += 1
+			waited_today = 0
 			day_started.emit(day)
 		var hour := int(time_of_day + 0.00001)
 		if hour != _last_hour:

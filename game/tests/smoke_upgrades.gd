@@ -174,6 +174,43 @@ func run():
 	check(Pr.has_crossed("greenmantle") and Pr.has_crossed("sunspill") and Pr.has_crossed("frostcrown"), "open seas crossed")
 	check(not Pr.has_crossed("skyreach") or Pr.is_built("storm_sails"), "only open ones")
 
+	print("9. the reputation ladder (round 4, B2)")
+	Pr.reset()
+	check(int(UpgradesDB.upgrade("fog_lantern").reputation) <= 1, "the fog lantern is in reach after the first release")
+	Pr.reputation = 1
+	Pr.supplies = 4
+	check(Pr.why_not("fog_lantern") == "", "reputation 1 and 4 supplies can order the fog lantern")
+	check(Pr.reputation_sources().contains("help home") and Pr.reputation_sources().contains("mended"), "the workshop can say how reputation is earned: " + Pr.reputation_sources())
+	for id in ["enclosure_2", "galley", "crows_nest", "fog_lantern", "binoculars", "carry_crate"]:
+		Pr.built.append(id)
+	Pr.supplies = 7
+	check(Pr.affordable_upgrade().is_empty(), "nothing left to order at reputation 1")
+	var step: Dictionary = Pr.next_reputation_step()
+	check(not step.is_empty() and int(step.reputation) > 1, "the next reputation step is named: " + Pr.next_reputation_line())
+	var rep_goal := false
+	for g in goals_script._progress_goals(Pr, self, ship):
+		if String(g[1]) == Pr.next_reputation_line():
+			rep_goal = true
+	check(rep_goal, "the goal list offers the reputation step")
+	root.get_node("Happenings").today.erase("sighting")  # a rare sighting would take the line's place
+	print("   morning note: ", report.lines(self))
+	check(report.lines(self).any(func(l): return String(l[1]) == Pr.next_reputation_line()), "the morning note names the next reputation step")
+	Pr.supplies = 1
+	check(Pr.next_reputation_line() == "", "no reputation line while supplies are short")
+
+	print("10. the wait key, a few times a day (round 4, B4)")
+	Clock.skip_to_hour(9.0)
+	Clock.waited_today = 0
+	var h0: float = Clock.time_of_day
+	var waits := 0
+	for i in Clock.WAIT_HOURS_PER_DAY:
+		if Clock.wait_hour():
+			waits += 1
+	check(waits == Clock.WAIT_HOURS_PER_DAY and absf(Clock.time_of_day - h0 - waits) < 0.01, "waits %d hours" % waits)
+	check(not Clock.wait_hour() and heard("waited enough"), "then says the day is yours")
+	Clock.skip_to_hour(8.0)
+	check(Clock.waited_today == 0 and Clock.wait_hour(), "a new day, new waits")
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
 	print("TOTAL FAILURES: ", failures)
 	quit(1 if failures > 0 else 0)

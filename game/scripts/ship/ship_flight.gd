@@ -60,6 +60,12 @@ var _pitch: float = 0.0
 var _dock_t: float = 0.0
 var _dock_from: Transform3D
 var _stun: float = 0.0
+## Turning away from a locked sea's wall: seconds left and the heading out.
+var _turn_away: float = 0.0
+var _away_yaw: float = 0.0
+## Counts the host's own throttle changes (a barrier stopping her); the pilot's
+## HelmControl takes the new setting when it changes. Synced.
+var throttle_serial: int = 0
 var _note_cooldown: Dictionary = {}
 var _self_rids: Array[RID] = []
 
@@ -139,6 +145,10 @@ func leave_helm() -> void:
 func set_input(peer: int, new_throttle: int, new_turn: float, new_lift: float) -> void:
 	if peer != pilot_peer:
 		return
+	# While a barrier turns her away, the host's Stop wins over a friend's
+	# packets that were sent before they heard about it.
+	if _turn_away > 0.0:
+		new_throttle = throttle
 	throttle = clampi(new_throttle, -1, max_throttle())
 	turn = clampf(new_turn, -1.0, 1.0)
 	lift = clampf(new_lift, -1.0, 1.0)
@@ -281,6 +291,11 @@ func _fly(delta: float) -> void:
 	in_stream = want_wind.length() > 1.0
 	wind = wind.lerp(want_wind, 1.0 - exp(-0.9 * delta))
 
+	if _turn_away > 0.0:
+		# Pushed back by a sea barrier: she swings round to face out herself.
+		_turn_away -= delta
+		yaw_rate = 0.0
+		_yaw = lerp_angle(_yaw, _away_yaw, 1.0 - exp(-2.0 * delta))
 	_yaw += yaw_rate * delta
 	var fwd := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 	var vel := fwd * speed + Vector3.UP * vspeed + wind
@@ -403,8 +418,14 @@ func _barriers(pos: Vector3) -> Vector3:
 	if fwd.dot(out) * speed < 0.0:
 		speed = -signf(speed) * 2.0
 		_stun = 1.2
+		# "Pelicarn turns back": stop the engines and turn her to face out, so
+		# holding the throttle open doesn't creep her back in (round 4, B9).
+		throttle = 0
+		throttle_serial += 1
+		_turn_away = SkyDB.BARRIER_TURN_SECONDS
+		_away_yaw = atan2(-out.x, -out.z)
 	wind = out * 3.0
-	_note("barrier_" + str(zone.sea), str(zone.text), 6.0)
+	_note("barrier_" + str(zone.sea), str(zone.text), SkyDB.BARRIER_NOTE_SECONDS)
 	return pos
 
 
@@ -458,7 +479,7 @@ func heading() -> float:
 
 func net_state() -> Dictionary:
 	return {"pilot": pilot_peer, "throttle": throttle, "free_flight": free_flight, "docking": docking.island_id if docking else "",
-		"speed": snappedf(speed, 0.5), "stream": in_stream}
+		"speed": snappedf(speed, 0.5), "stream": in_stream, "throttle_serial": throttle_serial}
 
 
 func net_apply(d: Dictionary) -> void:
@@ -468,6 +489,7 @@ func net_apply(d: Dictionary) -> void:
 	var was_pilot := pilot_peer
 	pilot_peer = int(d.get("pilot", 0))
 	throttle = int(d.get("throttle", 0))
+	throttle_serial = int(d.get("throttle_serial", throttle_serial))
 	free_flight = bool(d.get("free_flight", false))
 	speed = float(d.get("speed", 0.0))
 	in_stream = bool(d.get("stream", false))
