@@ -139,6 +139,41 @@ func _run() -> void:
 	check(menus.top_kind() == "achievements", "the Achievements screen opens")
 	menus.close_all()
 
+	# --- The opening: at most one card (round 3 playtest, B7) ---------------------------
+	ach.reset_all()
+	ach._card_queue.clear()  # earlier cards from this test
+	ach._card.visible = false
+	ach._last_card_at = -100.0
+	var gs := GDScript.new()
+	gs.source_code = "extends Node3D\nvar beat := 1\nvar _finished := false\nvar puppet := true\n"
+	gs.reload()
+	var fake: Node3D = gs.new()
+	fake.add_to_group("wren_guide")
+	root.add_child(fake)
+	check(ach.opening_quiet(), "Wren walking the opening makes the cards quiet")
+	var shown: Array = []
+	var last_name := ""
+	for id in ["first_page", "nature_watcher", "ruffled_feathers", "gently_does_it"]:
+		ach.unlock(id)
+	for i in 60:
+		ach._tick_card(0.25)
+		if ach._card.visible and ach._card_name.text != last_name:
+			last_name = ach._card_name.text
+			shown.append(last_name)
+	check(shown.size() == 1 and ach.held_cards() == 3, "one card in the opening, the rest wait (%s, %d held)" % [shown, ach.held_cards()])
+	var hud_chips_bottom := 18.0 + 56.0
+	check(ach._card.position.y >= hud_chips_bottom, "the card sits below the status chips (y %.0f)" % ach._card.position.y)
+	fake.queue_free()
+	await process_frame
+	shown.clear()
+	for i in 30:
+		ach._tick_card(0.25)
+		if ach._card.visible and ach._card_name.text != last_name:
+			last_name = ach._card_name.text
+			shown.append(last_name)
+	check(shown.size() == 1 and str(shown[0]).contains("+2 more") and ach._card_title.text.begins_with("3 "),
+		"after she leaves the rest come as one card (%s / %s)" % [shown, ach._card_title.text])
+
 	ach.reset_all()
 	print("TOTAL FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)

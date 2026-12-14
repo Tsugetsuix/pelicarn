@@ -25,6 +25,8 @@ const LINES := {
 	"aid_hurt_leg": ["Its leg's hurt. Calm it first, then lift it."],
 	"aided": ["Well done! Let's get it aboard.", "Up the beak ramp. I'll show you the pens."],
 	"register": ["A %s! I'll add it to the archive."],
+	## Said once aboard, at the treatment table (beat TABLE).
+	"table": ["The treatment table first. Lay it down there and press E: a good bandage helps it heal."],
 	"pen": ["This pen's free. Put it down inside, gently."],
 	"feed": ["Now, dinner. The crate by the pen has food.", "Pick something and put it in the bowl."],
 	"handoff": ["There. It's safe with us now.",

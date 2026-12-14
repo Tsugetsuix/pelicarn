@@ -118,6 +118,13 @@ func run_host():
 	# Each client moves somewhere; its copy here should follow.
 	await wait_for(func(): return sync.count("moved") == clients, 30.0)
 	await seconds(0.3)
+	# (Round 3 B12: with 3 clients on one machine an update can come a moment late.)
+	await wait_for(func():
+		for r in sync.received("moved"):
+			var q = net.player_for_peer(r[0])
+			if q == null or q.global_position.distance_to(r[1]) >= 0.5:
+				return false
+		return true, 3.0)
 	for r in sync.received("moved"):
 		var p = net.player_for_peer(r[0])
 		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
@@ -134,6 +141,8 @@ func run_host():
 	await seconds(1.0)
 	sync.send("walk_start")
 	await seconds(0.3)
+	# A sleepy-natured puffin may be mid-nap, which wins over a walk: wake it first.
+	pf.brain.settle(5.0)
 	pf.brain.force_wander(pf.global_position + Vector3(2.0, 0.0, 0.0))
 	await seconds(3.5)
 	pf.brain.settle()
@@ -150,12 +159,16 @@ func run_host():
 	else:
 		check(false, "client never crouched")
 	if await wait_for(func(): return sync.count("aid_open") > 0, 40.0):
-		await seconds(0.3)
+		# Check at once: the host decided this before the client's game opened.
+		# (With one client nothing held client 1 back, so its result could land
+		# within the old 0.3 s wait and the aid was already over here. Client 1
+		# now waits for "aid_seen" before finishing.)
 		var ac = puffin()
 		var aid_peer: int = sync.received("aid_open")[0][0]
 		check(ac != null and ac.in_aid and ac.field_aid.user_peer == aid_peer and not ac.is_loose(),
 			"host: the client is giving the puffin first aid; it holds still (%s)" % (ac.injury if ac else "?"))
 		check(ac != null and ac.field_aid.open_ui() == null, "host: the client's first-aid game didn't open on the host")
+		sync.send("aid_seen")
 		if clients >= 2:
 			# Watch for the helper here (client 1 finishes soon after it sees one).
 			var helper := [0]
@@ -222,6 +235,9 @@ func run_host():
 		if st.get("kind") == "sleep":
 			hammock = st
 	if hammock:
+		# The hammock works from dusk only (round 3 playtest, B11): evening here.
+		var t_day: float = clock.time_of_day
+		clock.time_of_day = 21.0
 		var t0: float = clock.time_of_day
 		var d0: int = clock.day
 		place(player, hammock.global_position + Vector3(0, 0.2, 0))
@@ -232,6 +248,10 @@ func run_host():
 		place(player, deck(Vector3(-3.5, 8.3, 2.0)))
 		await seconds(0.5)
 		check(not net.sleepers.has(1), "walking away from the hammock gets you up")
+		clock.time_of_day = 10.0
+		net.run_for_peer(1, func(): hammock.interact(player))
+		check(not net.sleepers.has(1) and clock.day == d0, "in the daytime the hammock only says 'not sleepy yet'")
+		clock.time_of_day = t_day
 	# Everyone aboard, then fly.
 	await wait_for(func(): return sync.count("ready_voyage") == clients, 30.0)
 	place(player, deck(Vector3(-3.5, 8.3, 2.0)))
@@ -323,6 +343,9 @@ func run_client():
 	await wait_for(func(): return sync.count("host_at") > 0 and sync.count("clock") > 0, 30.0)
 	await seconds(0.5)
 	var host_at: Vector3 = sync.received("host_at")[0][1]
+	# A friend who joined last can get the host's first position updates a
+	# moment later (seen with 3 clients on one machine): allow a few seconds.
+	await wait_for(func(): return host_player.global_position.distance_to(host_at) < 0.5, 4.0)
 	check(host_player.global_position.distance_to(host_at) < 0.5, "host's movement shows up here (off by %.2f m)" % host_player.global_position.distance_to(host_at))
 	var host_time: float = sync.received("clock")[0][1]
 	check(absf(clock.time_of_day - host_time) < 0.2, "host's clock reached us (%.2f vs %.2f)" % [clock.time_of_day, host_time])
@@ -477,7 +500,14 @@ func client_helm_check():
 	var helm = ship.get_node("HelmControl")
 	await wait_for(func(): return sync.count("landed_checked") > 0, 30.0)
 	if index == 1:
-		await face_and_press(ship.get_node("Helm"))
+		# Round 3 playtest (B3): an E from far below the wheel is refused by the host.
+		var wheel: Node3D = ship.get_node("Helm")
+		place(player, wheel.global_position + Vector3.DOWN * 7.0)
+		await seconds(0.3)
+		net.request_interact(wheel)
+		await seconds(0.8)
+		check(not helm.piloting and flight.pilot_peer == 0, "an E from 7 m below the helm doesn't take it (host refuses)")
+		await face_and_press(wheel)
 		var on := await wait_for(func(): return helm.piloting, 5.0)
 		check(on, "E at the helm makes us the pilot (decided by the host)")
 		check(on and helm.camera.current, "our chase camera is on")
@@ -542,8 +572,22 @@ func host_guide_check():
 
 
 func client_guide_check():
+	# Round 3 playtest (B6): a client never runs a Wren of its own, even with
+	# the guide switched on here, and one started while still offline goes.
+	var tut = root.get_node("Tutorial")
+	tut.guide_enabled = true
 	await wait_for(func(): return sync.count("guide_at") > 0, 40.0)
 	await seconds(0.6)
+	var own_guides := get_nodes_in_group("wren_guide").filter(func(n): return not n.puppet)
+	check(own_guides.is_empty(), "no Wren of our own on a client (%d)" % own_guides.size())
+	var stray: Node3D = load("res://scripts/npc/wren_guide.gd").new()
+	stray.name = "StrayWren"
+	scene.add_child(stray)
+	var stray_id := stray.get_instance_id()
+	var dropped := await wait_for(func(): return not is_instance_id_valid(stray_id) or instance_from_id(stray_id).is_queued_for_deletion(), 3.0)
+	check(dropped, "a Wren started before joining is dropped once we're a client")
+	await frames(3)
+	tut.guide_enabled = false
 	var host_at: Vector3 = sync.received("guide_at")[0][1]
 	var g = root.get_node("Tutorial").guide()
 	check(g != null and g.puppet, "the host's guide Wren shows up here")
@@ -589,6 +633,8 @@ func carry_puffin():
 		await wait_for(func(): return sync.count("helping") > 0, 25.0)
 		var helped := await wait_for(func(): return c.field_aid.helper_peer != 0, 5.0)
 		check(helped and c.field_aid.ease_now() >= 0.4, "another player holds it still: easier for us (ease %.2f)" % c.field_aid.ease_now())
+	# Let the host look at the first aid before it ends.
+	await wait_for(func(): return sync.count("aid_seen") > 0, 10.0)
 	if aiding and c.field_aid.open_ui() != null:
 		c.field_aid.open_ui().simulate(0.85)
 	Input.action_release("crouch")

@@ -109,11 +109,13 @@ func _process(delta: float) -> void:
 func _anchor_point() -> Variant:
 	if player == null or not is_instance_valid(player):
 		return null
+	# Check is_instance_valid before `is`: the focused thing may have been
+	# freed this frame ("is" on a freed instance is a script error).
 	var f: Variant = player.get("_focused")
-	if f is Node3D and is_instance_valid(f) and (f as Node3D).is_inside_tree():
+	if is_instance_valid(f) and f is Node3D and (f as Node3D).is_inside_tree():
 		return (f as Node3D).global_position + Vector3.UP * _height_of(f)
 	var held: Variant = player.get("carried")
-	if held is Node3D and is_instance_valid(held):
+	if is_instance_valid(held) and held is Node3D:
 		return (held as Node3D).global_position + Vector3.UP * 0.9
 	return player.global_position + Vector3.UP * 2.3
 

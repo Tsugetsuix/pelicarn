@@ -46,6 +46,16 @@ func goto(pos: Vector3):
 	await physics_frame
 
 
+## Stands 4 m from `animal` where nothing blocks the view (rocks and bushes
+## around a random gull made the watching checks flaky).
+func goto_watch(animal: Node3D) -> void:
+	for dir in [Vector3(0, 0, 4), Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(0, 0, -4), Vector3(3, 0, 3), Vector3(-3, 0, -3)]:
+		await goto(animal.global_position + dir + Vector3.UP * 0.5)
+		await physics_frame
+		if Wild._in_view(player, animal):
+			return
+
+
 func wild(species: String) -> Array:
 	return get_nodes_in_group("wildlife").filter(func(c): return c.species_id == species)
 
@@ -98,7 +108,7 @@ func run():
 	gull.brain._set_state(gull.brain.S.ROUTINE)
 	gull.brain._timer = 30.0
 	Input.action_press("crouch")
-	await goto(gull.global_position + Vector3(0, 0.5, 4.0))
+	await goto_watch(gull)
 	# Watching counts game time; slow headless frames can fall behind the wall clock.
 	for i in 24:
 		await wait(0.5)
@@ -108,7 +118,61 @@ func run():
 	check(Ar.has_note("herring_gull", nest_need), "watching it nest notes its shelter")
 	Input.action_release("crouch")
 
+	print("4b. watching means stopping to watch (round 3 playtest, B4)")
+	# A daytime nap is not its bedtime.
+	var napper = gull
+	napper.brain.settle(0.0)
+	root.get_node("GameClock").time_of_day = 10.0
+	napper.brain._nap_t = 10.0
+	napper.brain._set_state(napper.brain.S.REST)
+	check(napper.brain.showing_need() == "", "a daytime nap doesn't show the lamp need ('%s')" % napper.brain.showing_need())
+	napper.brain._nap_t = 0.0
+	napper.brain.settle(0.0)
+	player.velocity = Vector3(3.0, 0.0, 0.0)
+	check(not Wild._is_still(player), "walking past is not watching")
+	player.velocity = Vector3.ZERO
+	check(Wild._is_still(player), "standing still is")
+	# While Wren leads the first rescue, notes wait.
+	var bath_need := ""
+	for n in SDB.need_ids("herring_gull"):
+		if SDB.need("herring_gull", n).setting == "basin":
+			bath_need = n
+	if bath_need != "":
+		Ar.data.herring_gull.notes.erase(bath_need)  # the walk so far may have noted it
+		Wild._watch_t.clear()  # (and marked this gull's bath as watched)
+		var gs := GDScript.new()
+		gs.source_code = "extends Node3D\nvar beat := 1\nvar _finished := false\nvar puppet := true\n"
+		gs.reload()
+		var fake: Node3D = gs.new()
+		fake.add_to_group("wren_guide")
+		scene.add_child(fake)
+		check(root.get_node("Tutorial").guide_leading(), "a guide at the LEAD beat counts as leading")
+		gull.brain.settle(0.0)
+		gull.brain.routine = "bathe"
+		gull.brain._set_state(gull.brain.S.ROUTINE)
+		gull.brain._timer = 60.0
+		Input.action_press("crouch")
+		await goto_watch(gull)
+		await wait(6.0)
+		check(not Ar.has_note("herring_gull", bath_need), "no field note while Wren still leads")
+		fake.queue_free()
+		await physics_frame
+		gull.brain._set_state(gull.brain.S.ROUTINE)
+		gull.brain._timer = 60.0
+		for i in 24:
+			await wait(0.5)
+			if i % 4 == 0:
+				print("   gull ", gull.brain.state_name(), " shows '", gull.brain.showing_need(), "' at ", snappedf(player.global_position.distance_to(gull.global_position), 0.1), " m, still ", Wild._is_still(player), " view ", Wild._in_view(player, gull), ", leading ", root.get_node("Tutorial").guide_leading())
+			if i >= 11 and Ar.has_note("herring_gull", bath_need):
+				break
+		check(Ar.has_note("herring_gull", bath_need), "once she's done, watching it bathe writes the note")
+		Input.action_release("crouch")
+	else:
+		check(false, "gulls have a bathing need to watch")
+
 	print("5. hurt animals must be spotted")
+	var spotted_msgs: Array = []
+	root.get_node("Events").message.connect(func(t): spotted_msgs.append(t))
 	var hurt = get_nodes_in_group("creature").filter(func(c): return c.species_id == "puffin")[0]
 	hurt.remove_meta("spotted") if hurt.has_meta("spotted") else null
 	await goto(Vector3(-30, 2.0, 30))
@@ -118,6 +182,8 @@ func run():
 	await goto(hurt.global_position + Vector3(0, 0.6, 5.0))
 	await wait(1.6)
 	check(hurt.has_meta("spotted"), "seeing it marks it spotted")
+	var want_line: String = str(load("res://scripts/data/injury_db.gd").get_case(hurt.injury).get("spotted", "")) % hurt.species_short_name()
+	check(hurt.injury == "" or spotted_msgs.has(want_line), "the spotted message uses its case's words (%s: %s)" % [hurt.injury, want_line])
 	check(Goals.target(self) == hurt, "then the marker points at it (%s)" % Goals.current(self))
 
 	print("6. populations follow the players")
