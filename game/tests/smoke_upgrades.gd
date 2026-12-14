@@ -55,7 +55,10 @@ func take_helm():
 	player.get_node("Visual").global_rotation = Vector3(0, ship.global_rotation.y, 0)
 	await frames(6)
 	flight.take_helm(player)
-	await frames(4)
+	for i in 120:
+		if helm.piloting:
+			break
+		await frames(1)
 
 func run():
 	await frames(30)
