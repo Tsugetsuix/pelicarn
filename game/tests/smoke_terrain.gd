@@ -121,6 +121,12 @@ func run():
 				worst_s = maxf(worst_s, rad_to_deg(atan(t._slope(q))))
 			straight.append("%s %.0f" % [n, worst_s])
 		print("      straight-line steepest (deg): ", ", ".join(straight))
+		# Island rock look (LookRock): a palette for the theme, set on the ground mesh.
+		var LR = load("res://scripts/art/look_rock.gd")
+		check(LR.PALETTES.has(t.theme), "%s: rock palette for theme %s" % [id, t.theme])
+		var gm := t.get_node_or_null("Ground") as GeometryInstance3D
+		var ra: Variant = gm.get_instance_shader_parameter("rock_a") if gm else null
+		check(ra is Vector4 and (ra as Vector4).w > 0.0, "%s: ground has its rock palette" % id)
 	print("FAILURES ", failures)
 	quit()
 
