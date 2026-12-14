@@ -45,7 +45,7 @@ var injury: String = ""
 var calm: float = 0.5
 var patient: Node3D = null
 
-var _started: float = 0.0
+var _started: float = 0.0  # seconds the current session has run (game time: stops while paused)
 var _ui: CanvasLayer = null
 var _opened_session: int = -1
 var _helper_label: Label3D
@@ -152,7 +152,7 @@ func start(player: Node3D, c: Node3D, due: String) -> void:
 	user_peer = player.get_multiplayer_authority()
 	helper_peer = 0
 	session += 1
-	_started = Time.get_ticks_msec() / 1000.0
+	_started = 0.0
 	InteractFX.press(self)
 	var net := get_node_or_null("/root/Net")
 	if net:
@@ -165,7 +165,7 @@ func _calm_of(c: Node3D) -> float:
 	var nature_ease := CreatureNatures.ease(str(c.get("nature")))
 	if int(c.get("state")) == 1:
 		var total := maxi(1, SpeciesDB.need_ids(str(c.get("species_id"))).size())
-		return clampf(0.3 + 0.7 * float(c.call("needs_met").size()) / float(total) + nature_ease, 0.0, 1.0)
+		return clampf(0.3 + 0.7 * float(c.call("needs_met").size() if c.get("enclosure") else int(c.get_meta("needs_met_at_pickup", 0))) / float(total) + nature_ease, 0.0, 1.0)
 	# Fresh from the field: a gentle first aid calms it, a clumsy one less.
 	var aid := 0.0
 	if bool(c.get("aided")):
@@ -180,6 +180,9 @@ func _toggle_helper(player: Node3D) -> void:
 	if helper_peer == peer:
 		helper_peer = 0
 		Events.notify("You let go of the %s." % _short(species))
+	elif helper_peer != 0:
+		Events.notify("Someone is already holding the %s still." % _short(species))
+		return
 	else:
 		helper_peer = peer
 		Events.notify("You hold the %s gently still. That makes it much easier!" % _short(species))
@@ -223,7 +226,7 @@ func finish_for(peer: int, score: float) -> void:
 		net.push_now()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_ui()
 	if _helper_label:
 		_helper_label.visible = is_busy() and helper_peer != 0
@@ -238,8 +241,9 @@ func _process(_delta: float) -> void:
 		if h == null or h.global_position.distance_to(global_position) > HELP_RANGE:
 			helper_peer = 0
 	# The treating player left, or never answered: Ada finishes up.
+	_started += delta
 	var gone: bool = net != null and net.player_for_peer(user_peer) == null
-	if gone or Time.get_ticks_msec() / 1000.0 - _started > TIMEOUT:
+	if gone or _started > TIMEOUT:
 		finish_for(user_peer, 0.4)
 
 

@@ -34,7 +34,7 @@ var session: int = 0
 ## How calm it was when the first aid began (0..1): calmer is easier.
 var calm: float = 0.4
 
-var _started: float = 0.0
+var _started: float = 0.0  # seconds the current session has run (game time: stops while paused)
 var _ui: CanvasLayer = null
 var _opened_session: int = -1
 var _cue: Node3D = null
@@ -101,7 +101,7 @@ func start(player: Node3D) -> void:
 	user_peer = player.get_multiplayer_authority()
 	helper_peer = 0
 	session += 1
-	_started = Time.get_ticks_msec() / 1000.0
+	_started = 0.0
 	creature.set("in_aid", true)
 	# Turn to face the helper; it holds still for you.
 	var to := player.global_position - creature.global_position
@@ -188,7 +188,7 @@ func _push() -> void:
 		net.push_now()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_cue()
 	_update_bandage()
 	_update_ui()
@@ -202,8 +202,9 @@ func _process(_delta: float) -> void:
 		if h == null or h.global_position.distance_to(creature.global_position) > InjuryDB.HELP_RANGE:
 			helper_peer = 0
 	# The player left, or never answered: it's done somehow, a bit roughly.
+	_started += delta
 	var gone: bool = net != null and net.player_for_peer(user_peer) == null
-	if gone or Time.get_ticks_msec() / 1000.0 - _started > InjuryDB.FIELD_TIMEOUT:
+	if gone or _started > InjuryDB.FIELD_TIMEOUT:
 		# Its message goes to that player only (not to the whole crew).
 		var peer := user_peer
 		if net and not gone:
