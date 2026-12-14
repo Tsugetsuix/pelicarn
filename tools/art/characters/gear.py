@@ -85,7 +85,7 @@ def locks(name, m, G, pts_list, tris=600):
 # ---------------------------------------------------------------------------
 
 # The player's face: adult, soft and a little androgynous (all four crew looks share it).
-PLAYER_FACE = dict(fem=0.35, smile=1.0, jaw=0.96, cheek=1.04)
+PLAYER_FACE = dict(fem=0.35, smile=1.5, jaw=0.96, cheek=1.06)
 
 
 def player_body(p):

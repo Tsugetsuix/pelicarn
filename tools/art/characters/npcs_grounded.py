@@ -27,10 +27,10 @@ from rig import along, by_z, smooth
 
 HEADS = {
     # name: face() keywords
-    "Head_A": dict(fem=0.1, jaw=1.06, nose=1.08, cheek=1.0, width=1.02, smile=0.9),
-    "Head_B": dict(fem=1.0, nose=0.92, cheek=1.06, smile=1.1),
-    "Head_C": dict(fem=0.0, age=1.0, jaw=1.04, nose=1.14, cheek=0.96, smile=0.8),
-    "Head_D": dict(fem=0.9, age=0.9, nose=1.04, cheek=1.0, smile=1.0),
+    "Head_A": dict(fem=0.1, jaw=1.06, nose=1.08, cheek=1.0, width=1.02, smile=1.1),
+    "Head_B": dict(fem=1.0, nose=0.92, cheek=1.06, smile=1.25),
+    "Head_C": dict(fem=0.0, age=1.0, jaw=1.04, nose=1.14, cheek=0.96, smile=1.0),
+    "Head_D": dict(fem=0.9, age=0.9, nose=1.04, cheek=1.0, smile=1.15),
 }
 NECK_W = by_z([(1.40, "chest"), (1.5, "neck"), (1.56, "head")])
 
@@ -63,7 +63,7 @@ def body(p):
 
 def heads(p):
     for name, kw in HEADS.items():
-        face(p, name=name, group=name, tris=2200, small=True, **kw)
+        face(p, name=name, group=name, tris=2700, small=True, **kw)
 
 
 # ---------------------------------------------------------------------------

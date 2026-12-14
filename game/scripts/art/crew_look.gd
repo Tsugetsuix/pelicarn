@@ -74,10 +74,42 @@ static func base(src: Material) -> Material:
 		# the faces (round 5 test), so people keep this softer shading.
 		var d := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
 		d.vertex_color_use_as_albedo = true
+		if _is_skin(src):
+			_skin_look(d)
 		out = d
 	_made[out.get_instance_id()] = true
 	_mats[key] = out
 	return out
+
+
+## Skin and nose materials (by glTF material name: skin, nose, npc_skin, npc_nose).
+static func _is_skin(m: Material) -> bool:
+	var n := m.resource_name.to_lower()
+	return n.contains("skin") or n.contains("nose")
+
+
+## Faces (round 6b, Romke: "faces still bad"): matte, a little warmer and rosier,
+## and a soft rim of light on the edges, so skin reads as skin and not as
+## shiny pale plastic. Shadows on the face are lifted by the rim, not by AO.
+const SKIN_WARM := Color(1.0, 0.98, 0.97)
+const SKIN_RIM := 0.32
+const SKIN_RIM_TINT := 0.75
+const SKIN_SPECULAR := 0.22
+## Skin takes no shadows (see _skin_look); false brings them back.
+const SKIN_NO_SHADOWS := true
+
+
+static func _skin_look(d: BaseMaterial3D) -> void:
+	d.albedo_color = d.albedo_color * SKIN_WARM
+	d.roughness = maxf(d.roughness, 0.82)
+	d.metallic = 0.0
+	d.metallic_specular = SKIN_SPECULAR
+	d.rim_enabled = true
+	d.rim = SKIN_RIM
+	d.rim_tint = SKIN_RIM_TINT
+	# Sun shadows on a face are small and hard (nose, brows, sockets) and made
+	# faces look blotchy; skin is lit by the sun and sky but takes no shadows.
+	d.disable_receive_shadows = SKIN_NO_SHADOWS
 
 
 ## Gives every mesh of a person's model its vertex-coloured materials (see base()).
