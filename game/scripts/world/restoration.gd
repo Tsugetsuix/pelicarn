@@ -235,7 +235,7 @@ func _work_out(island_id: String, centre: Vector3) -> Dictionary:
 			geo.post = _vec(land.global)
 	else:
 		for k in 12:
-			var g: Variant = _ground(centre + Vector3(0, 0, 40.0 - k * 3.0), centre.y, 3.0)
+			var g: Variant = _ground(centre + Vector3(7.0, 0, 38.0 - k * 3.0), centre.y, 2.0)
 			if g != null:
 				geo.post = _vec(g)
 				break
