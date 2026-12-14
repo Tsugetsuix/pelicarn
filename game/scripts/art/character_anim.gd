@@ -110,7 +110,7 @@ const KNEEL_FROM := 0.22
 const KNEEL_TO := 0.74
 ## Tending at the table: the upper back leans over the patient (radians) and
 ## the hands rest either side of it (metres apart, and above where it lies).
-const TEND_LEAN := 0.55
+const TEND_LEAN := 1.0
 const TEND_HANDS := Vector2(0.15, 0.18)
 ## Careful carry: where the hands hold a basket, in the carried thing's own
 ## frame (metres from its origin: sideways, up, forward).
@@ -521,8 +521,10 @@ func _tend_hands() -> void:
 		return
 	# A positive pitch bends this rig forward (its skeleton faces +Z; checked
 	# by measuring the head, push 1 part B).
-	_turn_bone("spine_02", 0.0, TEND_LEAN * 0.5)
-	_turn_bone("chest", 0.0, TEND_LEAN * 0.5)
+	# Bend mostly low in the back, so the shoulders come out over the table.
+	_turn_bone("spine", 0.0, TEND_LEAN * 0.45)
+	_turn_bone("spine_02", 0.0, TEND_LEAN * 0.35)
+	_turn_bone("chest", 0.0, TEND_LEAN * 0.2)
 	var right := global_basis.x.normalized()
 	var inv := _skel.global_transform.affine_inverse()
 	# On the near side of the patient, steadying it.

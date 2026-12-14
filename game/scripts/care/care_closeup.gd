@@ -46,8 +46,14 @@ const TURN_TO_CAMERA := 0.5
 const BODY_ROOM := 0.3
 ## Table: how far from the patient the player stands (metres, flat).
 const TABLE_STAND := 0.85
+## Room the camera wants round it (metres): nothing solid this close.
+const CAMERA_ROOM := 0.45
 ## Table: how much of the way the patient turns its bandaged side to the camera.
 const BANDAGE_TURN := 1.0
+## Table: how thick the bandage grows across its thin side while it is wrapped
+## (the models' bandage rings sit almost inside the limb, so at 1 the close
+## shot barely shows them). Only during the close shot; back to 1 after.
+const BANDAGE_PUFF := 3.2
 ## Metres between the animal's side and the kneeling player's origin.
 const KNEEL_GAP := 0.42
 ## The player only steps in when the ground there is within this height.
@@ -92,6 +98,8 @@ var _wrote_scale := Vector3.INF
 var _bandage: Node3D = null
 var _bandage_scale := Vector3.ONE
 var _bandage_grown := false
+## The bandage's thinnest axis (its own frame), the one that puffs up.
+var _bandage_axis := 0
 ## Where the wrap sits on the patient, flat, in its own frame (table only).
 var _bandage_local := Vector3.ZERO
 
@@ -273,7 +281,9 @@ func _find_bandage_side() -> void:
 		if mi.mesh:
 			at_b = mi.global_transform * mi.get_aabb().get_center()
 			break
-	var local := subject.global_transform.affine_inverse() * at_b
+	# In the body's own frame: the patient may still be easing down from the
+	# hands (turned any way), but at rest the body sits square in the creature.
+	var local := body.global_transform.affine_inverse() * at_b
 	local.y = 0.0
 	_bandage_local = local.normalized() if local.length() > 0.02 else Vector3.ZERO
 
@@ -285,8 +295,6 @@ func _plan_kneel() -> void:
 	_move_to = player.global_position
 	if player.get("_swimming") == true:
 		return
-	if OS.has_environment("CLOSEUP_DEBUG"):
-		print("kneel plan from ", player.global_position, " animal ", subject.global_position, " box ", _box)
 	var a := subject.global_position
 	var u := player.global_position - a
 	u.y = 0.0
@@ -302,21 +310,27 @@ func _plan_kneel() -> void:
 	to.y = player.global_position.y
 	var space := player.get_world_3d().direct_space_state
 	var skip := _skip_rids()
+	if mode != "field":
+		# The table is in the way of TABLE_STAND: step up to its edge instead.
+		var hip := Vector3.UP * 0.4
+		var edge := space.intersect_ray(PhysicsRayQueryParameters3D.create(player.global_position + hip, to + hip, 1, skip))
+		if not edge.is_empty():
+			var stop := Vector3(edge.position) + u * (BODY_ROOM + 0.05)
+			var gain := now - Vector2(stop.x - a.x, stop.z - a.z).length()
+			if gain < 0.08:
+				return
+			to = Vector3(stop.x, player.global_position.y, stop.z)
 	# Nothing in the way at knee and chest height (with room for the body).
 	var reach_to := to - u * BODY_ROOM
 	for h in [0.4, 1.0]:
 		var q := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * h, reach_to + Vector3.UP * h, 1, skip)
 		var blocked := space.intersect_ray(q)
 		if not blocked.is_empty():
-			if OS.has_environment("CLOSEUP_DEBUG"):
-				print("kneel blocked by ", blocked.collider, " at ", blocked.position)
 			return
 	# Ground there, at about the same height.
 	var down := PhysicsRayQueryParameters3D.create(to + Vector3.UP * 1.0, to + Vector3.DOWN * 1.0, 1, skip)
 	var hit := space.intersect_ray(down)
 	if hit.is_empty() or absf(float((hit.position as Vector3).y) - player.global_position.y) > KNEEL_STEP:
-		if OS.has_environment("CLOSEUP_DEBUG"):
-			print("kneel: no flat ground ", hit)
 		return
 	_move = true
 	_move_to = Vector3(to.x, maxf(player.global_position.y, float((hit.position as Vector3).y) + 0.03), to.z)
@@ -369,14 +383,53 @@ func _compute_shot(player_pos: Vector3) -> void:
 	_shot_fov = FIELD_FOV if field else TABLE_FOV
 	var dist := clampf(h / (SCREEN_SHARE * 2.0 * tan(deg_to_rad(_shot_fov) * 0.5)), MIN_DIST, MAX_DIST)
 	var orbit := FIELD_ORBIT if field else TABLE_ORBIT
-	var dir := (side * cos(orbit) - u * sin(orbit)).normalized()
 	# Look a little towards the player, so the animal sits off centre with
 	# the helper beside it.
 	var look := mid + u * (h * 0.55)
 	var up := (h * FIELD_EYE + FIELD_EYE_ADD) if field else dist * TABLE_EYE
-	var pos := mid + dir * dist + Vector3.UP * up
-	pos = _clear(look, pos)
-	_shot = Transform3D(Basis.looking_at(look - pos, Vector3.UP), pos)
+	# A few places round the animal; the first with a clear view wins (the
+	# side the camera already looks from first: no long pan).
+	var best := Vector3.ZERO
+	var best_score := INF
+	var i := 0
+	for s in [side, -side]:
+		for o in [orbit, orbit * 0.3, orbit + 0.45]:
+			var dir: Vector3 = (s * cos(o) - u * sin(o)).normalized()
+			var pos: Vector3 = mid + dir * dist + Vector3.UP * up
+			var score := _blocked(look, mid, player_pos, pos) + 0.05 * i
+			i += 1
+			if score < best_score:
+				best_score = score
+				best = pos
+	var at := _clear(look, best)
+	_shot = Transform3D(Basis.looking_at(look - at, Vector3.UP), at)
+
+
+## How much is in the way of a camera at `pos` (0 = a clear view of the
+## animal and its helper, with room round the lens).
+func _blocked(look: Vector3, mid: Vector3, player_pos: Vector3, pos: Vector3) -> float:
+	var space := subject.get_world_3d().direct_space_state
+	var skip := _skip_rids()
+	var score := 0.0
+	for target in [look, mid, player_pos + Vector3.UP * 1.0]:
+		var q := PhysicsRayQueryParameters3D.create(target, pos, 1, skip)
+		if not space.intersect_ray(q).is_empty():
+			score += 2.0 if target == look else 1.0
+	# Something big right beside the lens (a tree, a wall) fills the picture.
+	var ball := SphereShape3D.new()
+	ball.radius = CAMERA_ROOM
+	var shape := PhysicsShapeQueryParameters3D.new()
+	shape.shape = ball
+	shape.transform = Transform3D(Basis(), pos)
+	shape.collision_mask = 1
+	shape.exclude = skip
+	for hit in space.intersect_shape(shape, 4):
+		# The ground under a low camera doesn't count.
+		var body := hit.get("collider") as Node
+		if body and (str(body.name).contains("Ground") or str(body.name).contains("Terrain")):
+			continue
+		score += 1.5
+	return score
 
 
 ## Keeps the camera out of walls, rocks and the ground.
@@ -403,6 +456,10 @@ func screen_rect() -> Rect2:
 		return Rect2()
 	var box := _box
 	box.position += subject.global_position - _box_anchor()
+	# Room for its reactions (a towel sway, pulling away).
+	var g := clampf(_height() * 0.25, 0.05, 0.4)
+	box.position -= Vector3(g, 0.0, g)
+	box.size += Vector3(g, 0.0, g) * 2.0
 	var r := Rect2()
 	var first := true
 	for i in 8:
@@ -520,10 +577,34 @@ func _apply_bandage(body: Node3D, r: Dictionary) -> void:
 			return
 		_bandage_scale = _bandage.scale
 		_bandage_grown = true
+		_bandage_axis = _thin_axis(_bandage)
 	var g := clampf(float(r.get("bandage", 0.0)), 0.0, 1.0)
 	subject.set_meta("bandage_grow", g)
 	_bandage.visible = g > 0.02
-	_bandage.scale = _bandage_scale * lerpf(0.35, 1.0, g)
+	var grow := Vector3.ONE * lerpf(0.8, 1.0, g)
+	grow[_bandage_axis] = lerpf(0.8, BANDAGE_PUFF, g)
+	_bandage.scale = _bandage_scale * grow
+
+
+## The axis (in `node`'s own frame) along which its meshes are thinnest.
+func _thin_axis(node: Node3D) -> int:
+	var inv := node.global_transform.affine_inverse()
+	var box := AABB()
+	var first := true
+	for m in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var b := (inv * mi.global_transform) * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if first:
+		return 0
+	var axis := 0
+	for i in 3:
+		if box.size[i] < box.size[axis]:
+			axis = i
+	return axis
 
 
 ## Takes our offsets off the animal again (and the growing bandage).

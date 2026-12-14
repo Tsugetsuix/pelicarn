@@ -451,7 +451,7 @@ func rub(side: int) -> bool:
 # --- Drawing ------------------------------------------------------------------------
 
 func _draw_board() -> void:
-	var r := _board.get_rect()
+	var r := _board_rect()
 	var c := r.size * 0.5
 	var cream := Color(1.0, 0.96, 0.86)
 	var green := Color(0.45, 0.85, 0.5)

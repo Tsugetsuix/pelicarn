@@ -542,18 +542,20 @@ func check_closeup():
 		var tui = table.open_ui()
 		check(tui != null and CC.current(self) != null and CC.current(self).mode == "table", "table: the close shot frames the patient")
 		check(player.has_meta("care_pose") and player.get_meta("care_pose").pose == "tend", "table: the player leans over it")
+		var rest_scale: Vector3 = bandage.scale
 		if tui and tui.game == "bandage":
 			tui._started = true
 			for i in 6:
 				tui._bandage_key(tui._step % 4)
 				tui._t += 0.3
 			await frames(2)
-			check(bandage.visible and bandage.scale.x < 0.99,
-				"table: the bandage goes on the wing as you wrap (%.2f)" % bandage.scale.x)
+			check(bandage.visible and not bandage.scale.is_equal_approx(rest_scale),
+				"table: the bandage goes on the wing as you wrap (%s)" % bandage.scale)
 		if tui:
 			tui.simulate(0.8)
 		await frames(3)
 		check(c.treatments == 1 and bandage.visible, "table: treated, the bandage stays on")
+		check(bandage.scale.is_equal_approx(rest_scale), "table: the bandage is back to its own size after")
 	if player.carried == c:
 		# Turn away from the table (it's right in front) and put it down.
 		player.get_node("Visual").global_rotation.y += PI

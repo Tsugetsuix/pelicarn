@@ -851,7 +851,7 @@ func _instructions() -> String:
 
 
 func _draw_board() -> void:
-	var r := _board.get_rect()
+	var r := _board_rect()
 	var c := r.size * 0.5
 	var cream := Color(1.0, 0.96, 0.86)
 	var green := Color(0.45, 0.85, 0.5)
@@ -919,11 +919,16 @@ func _draw_board() -> void:
 	_draw_flash()
 
 
+## The drawing's own area (unscaled: the card draws it at BOARD_SCALE).
+func _board_rect() -> Rect2:
+	return Rect2(Vector2.ZERO, _board.size)
+
+
 func _draw_flash() -> void:
 	# The words float over the card now (_flash_label), larger than the drawing.
 	if _flash_label:
 		return
-	var r := _board.get_rect()
+	var r := _board_rect()
 	var font := HudStyle.heading_font()
 	if _flash_t > 0.0:
 		_board.draw_string(font, Vector2(0, 30), _flash, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color(1, 0.9, 0.5, minf(1.0, _flash_t * 2.0)))

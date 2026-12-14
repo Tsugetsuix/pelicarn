@@ -54,13 +54,30 @@ Round 5 video review tier 4 #14 and #15 (`playtests/round5_fix_list.md`), Astra'
   Constants: `BLEND_IN` 0.7, `BLEND_OUT` 0.6, `FIELD_FOV` 50, `TABLE_FOV` 46, `SCREEN_SHARE` 0.33,
   `FIELD_ORBIT` 0.55, `TABLE_ORBIT` 0.4, `FIELD_EYE` 0.7 (+0.12 m), `TABLE_EYE` 0.5,
   `TURN_TO_CAMERA` 0.5, `KNEEL_GAP` 0.42, `KNEEL_STEP` 0.6, `BODY_ROOM` 0.3, `TABLE_STAND` 0.85,
-  `MIN_DIST` 0.8, `MAX_DIST` 7. All guesses tuned on screenshots.
+  `CAMERA_ROOM` 0.45, `BANDAGE_TURN` 1.0, `BANDAGE_PUFF` 3.2, `MIN_DIST` 0.8, `MAX_DIST` 7. All
+  guesses tuned on screenshots.
+  - Camera place: six candidates (either side of the line player-animal, three orbit angles), each
+    scored by rays to the animal's middle, its look point and the player's head plus a sphere query
+    of `CAMERA_ROOM` (ground/terrain ignored); the clearest wins, then it is pulled in front of any
+    hit and kept above the ground. (A tree trunk filled half the splint shot before.)
+  - Table: the patient turns (on its `Animal` node, eased in with the blend) so the side its
+    `Bandage` sits on faces the camera (`BANDAGE_TURN`, measured in the body's own frame so a
+    patient still easing down from the hands doesn't fool it). The player steps up to the table's
+    edge when it stands further back (ray at hip height; never steps back).
+  - The models' bandage rings sit almost inside the limb (the puffin's is 1.5 cm thick in a 4 cm
+    wing), so in the close shot it was invisible. While wrapping, the bandage thickens across its
+    thinnest axis up to `BANDAGE_PUFF` (the other axes 0.8 -> 1); it returns to its own size when
+    the shot ends. Suggestion for the creature art thread: make the bandage rings stand proud of
+    the limb so they read in pens too.
+  - `screen_rect()` adds room for the reactions (a quarter of its height each side).
 - `game/scripts/care/treatment_ui.gd`: new layout (strip + card + floating words), opens the close
   shot (`_subject()`, `_closeup_mode()`; retries 2 s on a client), `react_state()` / `_game_react()`,
   `_relief()` / `_startle()` (also from the sounds in `RELIEF_SOUNDS` / `STARTLE_SOUNDS`),
   `begin_calm(score)` / `is_calm()` / `CALM_HOLD` 1.1, `screen_gap()`, hearts, test hook
   `hold_for_test`. `CALM_HOLD`, `BOARD_SCALE` 0.6, `STRIP_WIDTH` 980, `RELIEF_TIME`, `STARTLE_TIME`.
-  Rules, timing and scoring unchanged (the wash mouse spot scales with the card).
+  Rules, timing and scoring unchanged (the wash mouse spot scales with the card). `_board_rect()`
+  (the card's drawing area without its scale: `Control.get_rect()` includes the scale in Godot 4,
+  which pushed the drawings off-centre); field_aid_ui.gd uses it too.
   `_panel_shift()` removed (also from field_aid_ui.gd).
 - `game/scripts/care/field_aid_ui.gd`: `_subject()`, `_closeup_mode()`, `_game_react()` per game,
   startle/relief on towel misses, rough rubs and lever heaves.
@@ -69,8 +86,10 @@ Round 5 video review tier 4 #14 and #15 (`playtests/round5_fix_list.md`), Astra'
   loops come off).
 - `game/scripts/care/treatment_table.gd`: `patient_node()` (works on clients), `_pose_players()`.
 - `game/scripts/art/character_anim.gd`: care poses (`kneel` = `idle_tend` looped between
-  `KNEEL_FROM` 0.22 and `KNEEL_TO` 0.74 of the clip; `tend` = `carry_idle` + `TEND_LEAN` 0.55 +
-  hands on the patient `TEND_HANDS`), facing `at` (Model yaw, only written while a pose is on),
+  `KNEEL_FROM` 0.22 and `KNEEL_TO` 0.74 of the clip; `tend` = `carry_idle` + `TEND_LEAN` 1.0 spread
+  over spine/spine_02/chest (0.45/0.35/0.2, low in the back so the shoulders come over the table;
+  a positive pitch bends this rig forward) + hands reaching to the patient's near side
+  `TEND_HANDS`), facing `at` (Model yaw, only written while a pose is on),
   careful carry hands (`BASKET_GRIP`, `_reach` two-bone IK, `_aim_bone`), a bend on putting down,
   unhurried blend when getting up.
 - `game/scripts/interaction/carry_feel.gd`: `BASKET_HOLD`, `BASKET_SHAPE`, peeking (`PEEK_*`),
@@ -88,7 +107,8 @@ Round 5 video review tier 4 #14 and #15 (`playtests/round5_fix_list.md`), Astra'
   kneels (meta and clip), steps in, the animal fills 20-60% of the screen height above the strip,
   the card sits beside (not on) it, tense squash and flinch from the UI, the calm moment delays the
   pick-up, the camera and standing pose come back, deeper basket held up and out, table close shot
-  and lean, bandage grows while wrapping and stays, put down restores the basket.
+  and lean, bandage grows while wrapping, stays, and is back to its own size after, put down
+  restores the basket.
 - `tests/smoke_interactions.gd`: expects the basket hold offset and the slower lower (timer instead
   of 30 frames, then settles the animal).
 - `tests/net_test.gd`: host has no close shot and sees the client kneel; client 1 gets the close shot
