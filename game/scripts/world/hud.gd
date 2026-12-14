@@ -63,6 +63,7 @@ var _dim: ColorRect
 
 
 func _ready() -> void:
+	add_to_group("hud")
 	for n in [clock_label, prompt_label, location_label, get_node_or_null("Controls")]:
 		if n:
 			n.visible = false
@@ -320,6 +321,19 @@ func show_morning_summary(delay := 0.0) -> void:
 
 func morning_summary_visible() -> bool:
 	return _morning_panel.visible
+
+
+## Where the morning note is on screen, or an empty rect when it isn't up
+## (Achievements keeps its cards off it: playtest round 4, B8).
+func morning_note_rect() -> Rect2:
+	if not _morning_panel.visible:
+		return Rect2()
+	return Rect2(_morning_panel.position, _morning_panel.size)
+
+
+## True while the sleep fade or a big title is on screen.
+func moment_showing() -> bool:
+	return _moments != null and _moments.is_busy()
 
 
 func _fade_out(p: Control, by: Vector2) -> void:
