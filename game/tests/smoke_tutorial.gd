@@ -172,6 +172,11 @@ func run():
 	check(await reach("find"), "moving completes the first step")
 
 	print("2. Wren leads the way")
+	# Round 5 video review: no free discoveries while she greets and leads.
+	var found_before: Array = SpeciesDB.all_ids().filter(func(id): return Ar.is_discovered(id))
+	var found_order: Array = []
+	root.get_node("Wildlife").discovered.connect(func(id: String) -> void: found_order.append(id))
+	check(Tut.discovery_held("herring_gull") and Tut.discovery_held("puffin"), "nothing can be discovered while Wren greets and leads")
 	c.brain.settle(120.0)
 	var lead_ok = await follow_wren(func(): return guide() != null and guide().beat >= guide().Beat.LEAD, 12.0)
 	check(lead_ok, "after the hello she leads")
@@ -180,6 +185,13 @@ func run():
 	await follow_wren(func(): return false, 3.0)
 	check(g.global_position.distance_to(c.global_position) < d0 - 3.0, "she walks towards the hurt puffin (%.1f -> %.1f m)" % [d0, g.global_position.distance_to(c.global_position)])
 	check(on_ground(g), "walking on the ground, not floating or sunk in (%s)" % g.global_position)
+	# Round 5 video review: she stands and faces you while a line is read.
+	g._queue.append("Mind the rocks here, they're slippery when wet.")
+	await follow_wren(func(): return g._talk_t > 0.0, 6.0)
+	await wait(0.4)
+	check(g._talk_t > 0.0 and g.move_speed == 0.0, "she stands still while her line is read (%.1f s left, speed %.1f)" % [g._talk_t, g.move_speed])
+	var OD = load("res://scripts/data/opening_db.gd")
+	check(is_equal_approx(OD.line_seconds("Shh."), OD.LINE_MIN) and OD.line_seconds("x".repeat(60)) > 3.9, "lines get their reading time")
 	# Fall behind: she waits, turns to you, and the marker shows her.
 	var back: Vector3 = g.global_position + (ship.global_position - g.global_position).normalized() * 18.0
 	await goto(Vector3(back.x, g.global_position.y + 1.0, back.z), 0.0)
@@ -189,6 +201,10 @@ func run():
 	c.brain.settle(120.0)
 	var at_puffin = await follow_wren(func(): return guide().beat >= guide().Beat.SNEAK, 45.0)
 	check(at_puffin, "she leads you to the puffin")
+	var found_lead: Array = SpeciesDB.all_ids().filter(func(id): return Ar.is_discovered(id) and id not in found_before)
+	check(found_lead.is_empty(), "nothing was added to the notebook on the walk (%s)" % [found_lead])
+	check(not Tut.discovery_held("puffin") and (Ar.is_discovered("puffin") or Tut.discovery_held("herring_gull")),
+		"at the puffin only the puffin can be discovered first")
 	print("   Wren at ", g.global_position, " puffin at ", c.global_position)
 	check(g.global_position.distance_to(c.global_position) < 12.0, "and stops near it (%.1f m)" % g.global_position.distance_to(c.global_position))
 	await wait(1.0)
@@ -198,6 +214,7 @@ func run():
 	await goto(c.global_position + Vector3(0, 0.3, 6.0), 0.0)
 	check(await reach("sneak"), "seeing the hurt puffin completes 'find' (%s)" % Tut.current_step().get("id", ""))
 	check(Ar.is_discovered("puffin"), "seeing it discovers the puffin")
+	check(not found_order.is_empty() and found_order[0] == "puffin", "the hurt puffin is the first species discovered (%s)" % [found_order])
 
 	print("3. creep up and toss a treat")
 	c.brain.settle(120.0)

@@ -13,7 +13,7 @@ const MAX_WAITING := 2
 ## A toast that waited longer than this (a screen was open, someone talked) is dropped.
 const STALE_MSEC := 6000
 const STAMP_SECONDS := 3.2
-const SUB_SECONDS := 4.2
+# Subtitles stay for their reading time (OpeningDB.line_seconds) + LINE_HOLD.
 
 var _toast: PanelContainer
 var _toast_label: Label
@@ -240,7 +240,7 @@ func _process(delta: float) -> void:
 					next = _sub_queue.pop_front()
 				_sub_name.text = str(next[0]).to_upper()
 				_sub_text.text = next[1]
-				_sub_left = SUB_SECONDS + str(next[1]).length() * 0.035
+				_sub_left = OpeningDB.line_seconds(str(next[1])) + OpeningDB.LINE_HOLD
 				_sub.reset_size()
 				_fade(_sub, true)
 	else:
