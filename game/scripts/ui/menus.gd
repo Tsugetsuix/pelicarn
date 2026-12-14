@@ -405,10 +405,9 @@ func unstick() -> void:
 	var player := _local_player()
 	var ship := get_tree().get_first_node_in_group("ship") as Node3D
 	if player and ship:
-		if not player.get("riding"):
-			player.global_position = ship.to_global(SHIP_DECK)
-			if "velocity" in player:
-				player.velocity = Vector3.ZERO
+		player.global_position = ship.to_global(SHIP_DECK)
+		if "velocity" in player:
+			player.velocity = Vector3.ZERO
 		Events.notify("Back aboard the Pelicarn.")
 	if top_kind() == "pause":
 		resume()

@@ -83,6 +83,9 @@ func run():
 	player.put_down.connect(func(t): events.append(["put_down", t]))
 	player.interacted.connect(func(t): events.append(["interacted", t]))
 	var c = creature()
+	# Picking up only: no injury case (its first aid is in smoke_injuries.gd).
+	for n in get_nodes_in_group("creature"):
+		n.injury = ""
 	var carry_point = player.get_node("Visual/CarryPoint")
 
 	print("1. focus glow")

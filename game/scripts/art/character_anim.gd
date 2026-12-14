@@ -253,8 +253,9 @@ func _choose(delta: float) -> Array:
 	if _talking and (events == null or not events.get("ui_open")):
 		_talking = false
 	var swimming := _is_swimming()
-	var riding: bool = b.get("riding") == true
-	if riding or swimming:
+	# Riders walk the deck like anyone else now (Romke's playtest), so a
+	# voyage no longer forces the idle pose.
+	if swimming:
 		on_floor = true
 
 	# Landing: squash and a short knee bend.
@@ -288,8 +289,6 @@ func _choose(delta: float) -> Array:
 	if emote_clip != "":
 		return [emote_clip, 1.0]
 
-	if riding:
-		return ["carry_idle" if carrying else _idle_clip(delta), 1.0]
 	if swimming:
 		if speed > 0.6:
 			return ["swim", clampf(speed / 2.2, 0.7, 2.2)]
