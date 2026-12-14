@@ -10,7 +10,8 @@ extends Control
 
 const TOAST_SECONDS := 3.4
 const MAX_WAITING := 2
-const STALE_MSEC := 9000
+## A toast that waited longer than this (a screen was open, someone talked) is dropped.
+const STALE_MSEC := 6000
 const STAMP_SECONDS := 3.2
 const SUB_SECONDS := 4.2
 
@@ -145,6 +146,47 @@ func say(speaker: String, line: String) -> void:
 		_sub_queue.pop_front()
 
 
+var _held_creature: Node = null
+
+
+## Round 5 video review: "Now's your chance!" showed while the puffin was
+## already in the basket. When this machine's player picks up an animal,
+## the toasts that were already waiting are about the chase and out of date:
+## drop them (and fade a "Now's your chance" that is showing).
+func _watch_hands() -> void:
+	var net := get_node_or_null("/root/Net")
+	var me: Node = net.local_player() if net else null
+	var held := Held.of(me)
+	var c: Node = held if held and held.is_in_group("creature") else null
+	if c != _held_creature:
+		_held_creature = c
+		if c == null:
+			return
+		_toast_queue = _toast_queue.filter(func(q: Array) -> bool: return Time.get_ticks_msec() - int(q[1]) < 250)
+		if _toast.visible and _toast_text.contains("chance"):
+			_toast_left = minf(_toast_left, 0.6)
+
+
+## Drops the lines from this speaker that are still waiting (not the one showing).
+func forget(speaker: String) -> void:
+	_sub_queue = _sub_queue.filter(func(q: Array) -> bool: return str(q[0]) != speaker)
+
+
+## Drops waiting toasts and the one showing that contain any of these words
+## (a message about something that is no longer true).
+func retract(words: Array) -> void:
+	_toast_queue = _toast_queue.filter(func(q: Array) -> bool: return not _has_any(str(q[0]), words))
+	if _toast.visible and _has_any(_toast_text, words):
+		_toast_left = minf(_toast_left, 0.0)
+
+
+func _has_any(text: String, words: Array) -> bool:
+	for w in words:
+		if text.contains(str(w)):
+			return true
+	return false
+
+
 ## "New species discovered: Common eider! (1 of 56 ...)" -> stamp data.
 func _species_match(text: String) -> Dictionary:
 	var re := RegEx.create_from_string("^New species discovered: (.+?)! \\((\\d+) of (\\d+)")
@@ -181,6 +223,7 @@ func _queue_stamp(m: Dictionary) -> void:
 # --- Every frame ---------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_watch_hands()
 	var vp := get_viewport_rect().size
 	var busy := _ui_open()
 	var hide_all := not is_visible_in_tree()
@@ -205,13 +248,21 @@ func _process(delta: float) -> void:
 	_sub.size.x = 760
 	_sub.position = Vector2((vp.x - 760) * 0.5, vp.y - _sub.size.y - 54 - bottom_gap)
 
-	# Toast (bottom centre, above the subtitle).
-	if not busy and not hide_all:
-		if _toast.visible:
-			_toast_left -= delta
-			if _toast_left <= 0.0 and not _toast.has_meta("fading"):
-				_fade(_toast, false)
-		elif not _toast_queue.is_empty():
+	# Toast (bottom centre, above the subtitle). Round 5 video review: one
+	# message at a time, so a new toast waits while someone is talking, and a
+	# toast's clock keeps running while a screen is open (else an old one
+	# hung on for 20 s at the helm).
+	var talking := _sub.visible and not _sub.has_meta("fading")
+	if _toast.visible:
+		_toast_left -= delta
+		if _toast_left <= 0.0 and not _toast.has_meta("fading"):
+			_fade(_toast, false)
+	elif talking and not busy:
+		# Waiting for a line to finish doesn't make a toast stale.
+		for q in _toast_queue:
+			q[1] = int(q[1]) + int(delta * 1000.0)
+	elif not busy and not hide_all:
+		if not _toast_queue.is_empty():
 			var next: Array = _toast_queue.pop_front()
 			while Time.get_ticks_msec() - int(next[1]) > STALE_MSEC and not _toast_queue.is_empty():
 				next = _toast_queue.pop_front()
@@ -231,7 +282,7 @@ func _process(delta: float) -> void:
 			if _stamp_left <= 0.0:
 				_fade(_stamp, false, Vector2(30, 0))
 				_fade(_corner, false)
-		elif not _stamp.visible and not _stamp_queue.is_empty():
+		elif not _stamp.visible and not _stamp_queue.is_empty() and not talking:
 			_show_stamp(_stamp_queue.pop_front())
 	else:
 		_stamp.visible = false

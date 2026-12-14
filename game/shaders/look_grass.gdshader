@@ -19,7 +19,7 @@ global uniform vec4 pelicarn_push_3;
 uniform vec3 dry_tip : source_color = vec3(0.86, 0.78, 0.48);
 uniform float root_dark : hint_range(0.0, 1.0) = 0.68;
 uniform float tip_light : hint_range(0.5, 2.0) = 1.06;
-uniform float calm : hint_range(0.0, 1.0) = 0.3;   // takes the edge off very saturated ground colours
+uniform float calm : hint_range(0.0, 1.0) = 0.42;  // takes the edge off very saturated ground colours (round 5: was 0.3, the meadow looked fluorescent)
 uniform float sway = 0.09;          // metres at the tip
 uniform float gust_strength = 0.8;
 uniform vec2 wind_dir = vec2(0.93, 0.37);

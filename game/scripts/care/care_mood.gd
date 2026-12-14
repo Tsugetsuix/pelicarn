@@ -267,14 +267,44 @@ func _show_bubble(id: String) -> void:
 			InteractFX.pop(_bubble, 0.25, 0.25)
 	_bubble.visible = icon != ""
 	var small := id == "sleep"
-	# UI overhaul: the picture says it; the words only show up close, and
-	# the bubble fades out with distance instead of bobbing about.
+	# UI overhaul: the picture says it and fades out with distance. Round 5
+	# video review: no floating words (the animal's behaviour and sounds say
+	# it), and the bubble never grows past MAX_SCREEN of the screen height
+	# however close the camera gets; very close it fades.
 	var near := _local_distance()
-	_words.visible = near < 4.0
+	_words.visible = false
 	var fade := clampf((14.0 - near) / 6.0, 0.0, 1.0)
-	_bubble.scale = Vector3.ONE * (0.7 if small else 0.9)
+	var k := (0.7 if small else 0.9) * _screen_cap()
+	_bubble.scale = Vector3.ONE * k
+	var cam_d := _camera_distance()
+	if cam_d > 0.0:
+		fade *= clampf((cam_d - 0.8) / 0.8, 0.0, 1.0)
 	_bubble.modulate.a = (0.75 if small else 1.0) * fade
 	_bubble.position.y = _bubble_y
+
+
+## Largest share of the screen height a need bubble may take (about 56 px at 1080p).
+const MAX_SCREEN := 0.052
+
+
+## Scale factor (<= 1) that keeps the bubble within MAX_SCREEN on this machine's camera.
+func _screen_cap() -> float:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or _bubble.texture == null:
+		return 1.0
+	var d := cam.global_position.distance_to(_bubble.global_position)
+	var world_h := float(_bubble.texture.get_height()) * _bubble.pixel_size
+	var view_h := 2.0 * maxf(d, 0.05) * tan(deg_to_rad(cam.fov) * 0.5)
+	var share := world_h / view_h
+	return minf(1.0, MAX_SCREEN / maxf(share, 0.0001))
+
+
+## Metres from this machine's camera to the bubble (0 when there is none).
+func _camera_distance() -> float:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or not _bubble.is_inside_tree():
+		return 0.0
+	return cam.global_position.distance_to(_bubble.global_position)
 
 
 ## Metres from this machine's player (0 when there is none, e.g. tests).

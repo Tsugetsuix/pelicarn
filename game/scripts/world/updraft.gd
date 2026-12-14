@@ -127,10 +127,39 @@ func _build_look(height: float) -> void:
 	FlightArt.dress_updraft(self, height)  # art: warm column, swirl, lifted leaves
 
 
+## Round 5 video review: the columns looked like tornadoes beside the
+## animals. Walking near one, it hides; it shows while this machine's player
+## glides (or is in the air), and from further than QUIET_NEAR, so distant
+## columns still mark where to glide.
+const QUIET_NEAR := 45.0
+var _quiet_t := 0.0
+
+
 func _process(delta: float) -> void:
 	var swirl := get_node_or_null("Swirl") as Node3D
 	if swirl:
 		swirl.rotate_y(delta * 0.6)
+	_quiet_t -= delta
+	if _quiet_t <= 0.0:
+		_quiet_t = 0.25
+		var show := _wanted_visible()
+		for n in ["Column", "Swirl", "Wisps", "Motes"]:
+			var c := get_node_or_null(n) as Node3D
+			if c:
+				c.visible = show
+
+
+func _wanted_visible() -> bool:
+	var net := get_node_or_null("/root/Net")
+	var me: Node3D = net.local_player() if net else null
+	if me == null:
+		return true
+	if me.get("gliding") == true or me.get("riding") == true:
+		return true
+	if me.has_method("is_on_floor") and not me.is_on_floor() and me.global_position.y > global_position.y + 6.0:
+		return true
+	var flat := Vector2(me.global_position.x - global_position.x, me.global_position.z - global_position.z)
+	return flat.length() > QUIET_NEAR + radius
 
 
 ## The art kit's soft wisp sprite when it exists, else a plain soft quad.

@@ -4,7 +4,7 @@ Visual only (no colliders): it stands just outside the pen's fences
 (enclosure.tscn: fences at x +-5, back z +5, gate gap x -2..2 at the front,
 Godot z -5). Local Blender coords: X +-5.4, Y +-5.3 (front/gate at +Y), Z up
 from the deck. Teal-painted iron ribs, thin brass purlins, pale glass, a
-doorway over the gate, a ridge vent and two hanging planters.
+doorway over the gate, a ridge vent and two potted plants in the back corners.
 """
 import math
 
@@ -114,15 +114,15 @@ def greenhouse():
     for y in (-L, L):
         cylinder_between("Finial", M("brass"), (0, y, top_z), (0, y, top_z + 0.7), 0.05, r, verts=6)
         sphere("FinialBall", M("brass"), (0, y, top_z + 0.75), 0.14, r, segs=10)
-    # two hanging planters inside, high up
-    for x in (-2.8, 2.8):
-        z0 = WALL + RISE * math.sin(math.acos(abs(x) / W)) - 0.05
-        cylinder_between("PlanterChain", M("brass"), (x, 0, z0), (x, 0, 3.25), 0.02, r, verts=4)
-        cylinder_between("Planter", M("terracotta"), (x, 0, 2.85), (x, 0, 3.25), 0.3, r, verts=10, r2=0.22)
+    # two potted plants standing in the back corners (round 5 video review:
+    # the old hanging planters at head height swallowed the camera)
+    for x in (-4.45, 4.45):
+        y = -L + 0.85
+        cylinder_between("Planter", M("terracotta"), (x, y, 0.0), (x, y, 0.55), 0.3, r, verts=10, r2=0.36)
         for k in range(5):
             a = 2 * math.pi * k / 5
-            sphere("Leaves", M("leaf" if k % 2 else "leafdark"), (x + 0.25 * math.cos(a), 0.25 * math.sin(a), 3.2 - 0.25 * (k % 2)),
-                   (0.22, 0.22, 0.32), r, segs=8)
+            sphere("Leaves", M("leaf" if k % 2 else "leafdark"), (x + 0.22 * math.cos(a), y + 0.22 * math.sin(a), 0.75 + 0.2 * (k % 2)),
+                   (0.24, 0.24, 0.34), r, segs=8)
     return r
 
 

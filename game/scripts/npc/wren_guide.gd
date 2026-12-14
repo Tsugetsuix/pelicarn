@@ -37,6 +37,8 @@ signal beat_changed(beat: int)
 signal handed_off
 
 enum Beat { GREET, LEAD, SNEAK, TREAT, AID, RETURN, TABLE, PEN, HANDOFF }
+## Beats that start because the player just finished something (see _forget_old_lines).
+const DONE_BEATS := [Beat.AID, Beat.RETURN, Beat.PEN, Beat.HANDOFF]
 
 const NPC_MODEL := preload("res://assets/characters/npc/npc.glb")
 const LOOK_SCRIPT := preload("res://scripts/npc/wren_guide_look.gd")
@@ -266,6 +268,8 @@ func _implied_beat() -> int:
 func _set_beat(b: int) -> void:
 	if b == beat:
 		return
+	if b in DONE_BEATS:
+		_forget_old_lines()
 	beat = b
 	_beat_time = 0.0
 	_path.clear()
@@ -382,6 +386,19 @@ func _hear() -> void:
 	var tut := get_node_or_null("/root/Tutorial")
 	if tut:
 		tut.chatter.emit(SPEAKER, say_line)
+
+
+## Round 5 video review: a line about the last beat ("put it down inside")
+## must not show after the player already did it. When a beat starts because
+## the player just did the thing (DONE_BEATS: first aid started, the patient
+## is in a pen, it has eaten), this machine's subtitle queue drops her lines
+## still waiting (the one showing finishes). Other beats keep them, so "walk
+## with me" still shows after the hello.
+func _forget_old_lines() -> void:
+	var hud := get_tree().get_first_node_in_group("hud") if is_inside_tree() else null
+	var feed: Variant = hud.get("feed") if hud else null
+	if feed is Object and (feed as Object).has_method("forget"):
+		(feed as Object).call("forget", SPEAKER)
 
 
 ## True while lines are still waiting to be said (or the last one shows).
@@ -974,7 +991,10 @@ func net_apply_state(d: Dictionary) -> void:
 	_net_has = true
 	anim = str(d.get("a", "idle"))
 	move_speed = float(d.get("v", 0.0))
-	beat = int(d.get("b", 0))
+	var new_beat := int(d.get("b", 0))
+	if new_beat != beat and new_beat in DONE_BEATS:
+		_forget_old_lines()
+	beat = new_beat
 	waiting = bool(d.get("w", false))
 	say_line = str(d.get("l", ""))
 	say_serial = int(d.get("s", 0))
