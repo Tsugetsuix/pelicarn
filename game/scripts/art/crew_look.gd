@@ -1,24 +1,31 @@
 extends RefCounted
 ## The four pickable crew looks for the player model (assets/characters/player/player.glb).
 ##
-## Each look = one headgear node in the model (`Look0_Hat` .. `Look3_Hat`, the
-## others are hidden) + colours for the shared body materials (jacket, trim,
-## scarf, hair, skin...). Used by character_anim.gd `set_crew_look(i)`.
+## Each look = a body (`RigM` / `RigF`, art round 7: the model holds both
+## Quaternius bodies, the other one is hidden), one headgear node (`Look0_Hat` ..
+## `Look3_Hat`, the others are hidden; every rig has its own copy) + colours for
+## the shared body materials (coat, trousers, scarf, hair, skin...). Used by
+## character_anim.gd `set_crew_look(i)`.
 ##
 ## Performance: recoloured materials are made once per look and material and
 ## shared by every player wearing that look (static cache); nothing is made per
 ## frame. Materials keep the model's painted vertex colours (see base()).
 
 
-## name, then colours per material name in the glb. Look 0 is the original.
+## name, body rig, headgear, then colours per material name in the glb.
 const LOOKS: Array[Dictionary] = [
 	{
 		"name": "Aviator",
+		"body": "RigM",
 		"hat": "Look0_Hat",
-		"colors": {},
+		"colors": {
+			"coat": Color("2c6f74"), "coat_trim": Color("1d4a4d"),
+			"hair": Color("6b3c22"), "skin": Color("d69474"), "trousers": Color("6a5644"),
+		},
 	},
 	{
 		"name": "Bobble",
+		"body": "RigF",
 		"hat": "Look1_Hat",
 		"colors": {
 			"coat": Color("e2a12d"), "coat_trim": Color("9a6516"),
@@ -29,6 +36,7 @@ const LOOKS: Array[Dictionary] = [
 	},
 	{
 		"name": "Explorer",
+		"body": "RigM",
 		"hat": "Look2_Hat",
 		"colors": {
 			"coat": Color("7d4fa6"), "coat_trim": Color("4b2c68"),
@@ -39,6 +47,7 @@ const LOOKS: Array[Dictionary] = [
 	},
 	{
 		"name": "Headscarf",
+		"body": "RigF",
 		"hat": "Look3_Hat",
 		"colors": {
 			"coat": Color("d24b3c"), "coat_trim": Color("7f2a22"),
@@ -118,10 +127,13 @@ static func has_looks(model: Node) -> bool:
 static func apply(model: Node, i: int) -> void:
 	i = wrapi(i, 0, LOOKS.size())
 	var look: Dictionary = LOOKS[i]
+	for rig in ["RigM", "RigF"]:
+		var r := model.find_child(rig, true, false) as Node3D
+		if r:
+			r.visible = rig == str(look.get("body", "RigM"))
 	for k in LOOKS.size():
-		var hat := model.find_child(str(LOOKS[k]["hat"]), true, false) as Node3D
-		if hat:
-			hat.visible = k == i
+		for hat in model.find_children(str(LOOKS[k]["hat"]), "Node3D", true, false):
+			(hat as Node3D).visible = k == i
 	var colors: Dictionary = look["colors"]
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D

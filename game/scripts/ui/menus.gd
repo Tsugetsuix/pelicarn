@@ -985,6 +985,7 @@ func _credits_bbcode() -> String:
 	t += "[color=#%s]A flying rescue for wild things[/color]\n\n" % muted
 	t += "[b]A game by Romke[/b]\n\n"
 	t += "[color=#%s][b]Creature and world art[/b][/color]\nOriginal, made for Pelicarn\n\n" % gold
+	t += "[color=#%s][b]Character bodies, outfits, hair and animations[/b][/color]\nQuaternius (quaternius.com), CC0\n\n" % gold
 	t += "[color=#%s][b]Music and sound[/b][/color]\nOriginal, made for Pelicarn\n\n" % gold
 	t += "[color=#%s][b]Fonts[/b][/color]\nFredoka and Nunito, SIL Open Font License 1.1\n\n" % gold
 	t += "[color=#%s][b]Built with Godot Engine[/b][/color]\ngodotengine.org\n\n" % gold

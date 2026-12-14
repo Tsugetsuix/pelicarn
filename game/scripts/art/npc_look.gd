@@ -65,6 +65,11 @@ const MEN := ["pim", "ossian", "fitz", "bertil", "clem"]
 const HAIR_STYLES := ["Hair_Short", "Hair_Bun", "Hair_Braid", "Hair_Bald", "Hair_Curly", "Hair_Pony", "Hair_Long", "Hair_Bob"]
 ## Styles that fit under a hat.
 const HAT_HAIR := ["Hair_Short", "Hair_Braid", "Hair_Bald", "Hair_Pony", "Hair_Long", "Hair_Bob"]
+## The Quaternius bodies (2026-12-14) have four hair styles: the others map onto them.
+const HAIR_ALIAS := {"Hair_Bob": "Hair_Long", "Hair_Braid": "Hair_Long", "Hair_Pony": "Hair_Long", "Hair_Curly": "Hair_Short"}
+## Under a hat only close-cropped hair fits, except long hair, which hangs below the brim.
+const HAT_HAIR_ALIAS := {"Hair_Long": "Hair_Long", "Hair_Bob": "Hair_Long", "Hair_Braid": "Hair_Long", "Hair_Pony": "Hair_Long"}
+const HEAD_ALIAS := {"Head_C": "Head_A", "Head_D": "Head_B"}
 const HAT_STYLES := ["Hat_Brim", "Hat_Cap", "Hat_Top", "Hat_Beanie", "Hat_Bandana"]
 const EXTRAS := ["Beard", "Moustache", "Glasses", "Pipe", "Flower", "Apron", "Scarf", "Bag", "ToolBelt", "LongCoat", "Vest", "Hammer",
 	"Jumper", "Kerchief", "Shawl"]
@@ -218,6 +223,14 @@ func _apply() -> void:
 	if hair_style == "Hair_Bald" and not _elder and person.is_empty() and r.randf() < 0.6:
 		hair_style = "Hair_Short"
 
+	# One body per sex (RigM / RigF), each with one head: C and D are the older A and B.
+	var fem_head := head_name == "Head_B" or head_name == "Head_D"
+	_show("RigM", not fem_head)
+	_show("RigF", fem_head)
+	head_name = HEAD_ALIAS.get(head_name, head_name)
+	if has_hat:
+		hair_style = HAT_HAIR_ALIAS.get(hair_style, "Hair_Bald")
+	hair_style = HAIR_ALIAS.get(hair_style, hair_style)
 	for s in HAIR_STYLES:
 		_show(s, s == hair_style)
 	for s in HAT_STYLES + SPECIAL_HATS:
@@ -260,6 +273,9 @@ func _apply() -> void:
 					dup.albedo_color = tints[src.resource_name]
 				made[src.resource_name] = CrewLook.base(dup) if dup else src
 			mi.set_surface_override_material(s, made[src.resource_name])
+	refresh_skeleton()
+	if _skel:
+		_head_up = _up_axis("head")
 	_idle_now = _base_idle
 	_idle_swap = 8.0 + float(h % 100) / 10.0
 	if _anim:
@@ -269,9 +285,8 @@ func _apply() -> void:
 
 
 func _show(node_name: String, visible_now: bool) -> void:
-	var n := find_child(node_name, true, false) as Node3D
-	if n:
-		n.visible = visible_now
+	for n in find_children(node_name, "Node3D", true, false):
+		(n as Node3D).visible = visible_now
 
 
 func _on_dialogue(speaker: String, _lines: Array) -> void:

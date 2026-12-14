@@ -9,6 +9,8 @@ const NPC_GLB := "res://assets/characters/npc/npc.glb"
 const LOOK := "res://scripts/art/npc_look.gd"
 
 var failures := 0
+## Parts npc_look may switch that the Quaternius build leaves out (a held hammer doesn't follow the new hands).
+const OPTIONAL_PARTS := ["Hammer"]
 
 
 func _initialize() -> void:
@@ -33,7 +35,11 @@ func go() -> void:
 	# Every switchable part is in the model, and the third talk clip is there.
 	var model: Node = (load(NPC_GLB) as PackedScene).instantiate()
 	for e in extras + necks:
+		if str(e) in OPTIONAL_PARTS:
+			continue
 		check(model.find_child(str(e), true, false) != null, "npc.glb has " + str(e))
+	for r in ["RigM", "RigF"]:
+		check(model.find_child(r, true, false) != null, "npc.glb has body " + r)
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	for c in ["talk", "talk2", "talk3"]:
 		check(ap != null and ap.has_animation(c), "npc.glb has clip " + c)
@@ -70,13 +76,12 @@ func go() -> void:
 	for n in npcs:
 		var shown := 0
 		for x in necks:
-			var part := n.find_child(str(x), true, false) as Node3D
-			if part and part.is_visible_in_tree():
+			if _shown(n, str(x)):
 				shown += 1
-		var scarf := n.find_child("Scarf", true, false) as Node3D
-		var scarf_on := scarf != null and scarf.is_visible_in_tree()
+		var scarf_on := _shown(n, "Scarf")
 		check(shown <= 1 and not (shown == 1 and scarf_on), "%s shows at most one neck option" % n.get("display_name"))
 		any_neck = any_neck or shown == 1
+		check(int(_shown(n, "RigM")) + int(_shown(n, "RigF")) == 1, "%s shows one body" % n.get("display_name"))
 	check(any_neck, "some of the crowd wear a jumper, neckerchief or shawl")
 
 	# Talk clips take turns.
@@ -94,3 +99,11 @@ func go() -> void:
 	await process_frame
 	print("FAILURES ", failures)
 	quit(1 if failures > 0 else 0)
+
+
+## True when a part of this name shows on the NPC (each body has its own copy).
+func _shown(n: Node, part: String) -> bool:
+	for p in n.find_children(part, "Node3D", true, false):
+		if (p as Node3D).is_visible_in_tree():
+			return true
+	return false
