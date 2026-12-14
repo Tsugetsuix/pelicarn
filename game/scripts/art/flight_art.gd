@@ -173,7 +173,12 @@ static func dress_barrier(b: Node3D, sea: String, radius: float = 230.0) -> void
 
 ## Writes a barrier bank's puffs back to front as seen from `cam` (world position).
 static func write_bank(bank: Dictionary, cam: Vector3, local := false) -> void:
-	var mmi := bank.node as MultiMeshInstance3D
+	var raw: Variant = bank.get("node")
+	if not is_instance_valid(raw):
+		return
+	var mmi := raw as MultiMeshInstance3D
+	if mmi == null:
+		return
 	var mm := mmi.multimesh
 	var pos: PackedVector3Array = bank.pos
 	var lc: Vector3 = cam if local else mmi.global_transform.affine_inverse() * cam

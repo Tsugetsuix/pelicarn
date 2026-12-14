@@ -316,7 +316,10 @@ func _add_bank(centre: Vector3, rng: RandomNumberGenerator, scenery: bool) -> vo
 ## Writes a bank's puffs back to front as seen from `cam` (transparent puffs in one
 ## MultiMesh are drawn in instance order).
 func _write_bank(bank: Dictionary, cam: Vector3) -> void:
-	var mm: MultiMesh = (bank.node as MultiMeshInstance3D).multimesh
+	var raw: Variant = bank.get("node")
+	if not is_instance_valid(raw):
+		return
+	var mm: MultiMesh = (raw as MultiMeshInstance3D).multimesh
 	var pos: PackedVector3Array = bank.pos
 	var local_cam: Vector3 = cam - bank.centre
 	var order := range(pos.size())

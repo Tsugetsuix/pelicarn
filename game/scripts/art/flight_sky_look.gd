@@ -66,8 +66,13 @@ func _sort() -> void:
 	var at := cam.global_position
 	var keep: Array = []
 	for bank in FlightArt.banks:
-		var node := bank.node as MultiMeshInstance3D
-		if not is_instance_valid(node):
+		# FlightArt.banks is static, so it outlives a world (back to the title and
+		# into a new game): check the node is still alive before casting it.
+		var raw: Variant = bank.get("node")
+		if not is_instance_valid(raw):
+			continue
+		var node := raw as MultiMeshInstance3D
+		if node == null:
 			continue
 		keep.append(bank)
 		if node.is_visible_in_tree() and node.global_position.distance_to(at) < 1400.0:
