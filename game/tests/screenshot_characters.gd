@@ -7,6 +7,8 @@ extends SceneTree
 #   npcs           every named NPC (crew, islanders, guides) and some villagers, two rows,
 #                  through scenes/npc/npc.tscn + npc_look.gd (<prefix>npcs_named.png,
 #                  <prefix>npcs_villagers.png, <prefix>npcs_faces.png).
+#   hats           every NPC hat on both bodies with long and short hair, close up
+#                  (<prefix>hats_<M|F>_<long|short>.png; env SHOT_GLB picks another npc glb): checks hair and heads poking through.
 #   world          in the game: the player with Old Maren on Puffin Isle, and at the
 #                  Saltmere quay with Tam and the townsfolk (<prefix>world_*.png).
 # Uses LookToonify in the studio shots too, so materials look as in the game.
@@ -61,6 +63,8 @@ func go() -> void:
 			await _player_shots(a[3] if a.size() > 3 else "res://assets/characters/player/player.glb")
 		"npcs":
 			await _npc_shots()
+		"hats":
+			await _hat_shots()
 		"world":
 			await _world_shots()
 	quit()
@@ -315,3 +319,46 @@ func _world_shots() -> void:
 		cam.global_position = c + Vector3(3.5, 1.6, 4.5)
 		cam.look_at(c)
 		await _shot("world_saltmere_town", 4)
+
+
+const HATS := ["Hat_Bandana", "Hat_Beanie", "Hat_Brim", "Hat_Cap", "Hat_Souwester", "Hat_Top"]
+
+
+func _hat_shots() -> void:
+	_studio()
+	var glb := OS.get_environment("SHOT_GLB")
+	if glb == "":
+		glb = "res://assets/characters/npc/npc.glb"
+	for sex in ["M", "F"]:
+		for hair_base in ["Hair_Long", "Hair_Bald"]:
+			var nodes := []
+			for i in HATS.size():
+				var m: Node3D = load(glb).instantiate()
+				world.add_child(m)
+				m.position = Vector3((i - 2.5) * 0.6, 0, 0)
+				m.rotation.y = PI - 0.45
+				var hair: String = hair_base
+				if not m.find_children(hair + "Hat", "Node3D", true, false).is_empty():
+					hair += "Hat"
+				var head := "Head_A" if sex == "M" else "Head_B"
+				for c in m.find_children("*", "Node3D", true, false):
+					var nm := str(c.name)
+					if nm == "RigM" or nm == "RigF":
+						c.visible = nm == "Rig" + sex
+					elif nm.begins_with("Hair_"):
+						c.visible = nm == hair
+					elif nm.begins_with("Hat_"):
+						c.visible = nm == HATS[i]
+					elif nm.begins_with("Head_"):
+						c.visible = nm == head
+					elif c is MeshInstance3D and nm != "Body":
+						c.visible = false
+				_pose(m, "idle", 0.4)
+				nodes.append(m)
+			cam.fov = 24.0
+			cam.position = Vector3(0, 1.75, 4.6)
+			cam.look_at(Vector3(0, 1.55, 0))
+			await _shot("hats_%s_%s" % [sex, "long" if hair_base == "Hair_Long" else "short"], 10)
+			for n in nodes:
+				(n as Node3D).queue_free()
+			await process_frame

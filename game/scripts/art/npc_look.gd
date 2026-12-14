@@ -68,6 +68,8 @@ const HAT_HAIR := ["Hair_Short", "Hair_Braid", "Hair_Bald", "Hair_Pony", "Hair_L
 ## The Quaternius bodies (2026-12-14) have four hair styles: the others map onto them.
 const HAIR_ALIAS := {"Hair_Bob": "Hair_Long", "Hair_Braid": "Hair_Long", "Hair_Pony": "Hair_Long", "Hair_Curly": "Hair_Short"}
 ## Under a hat only close-cropped hair fits, except long hair, which hangs below the brim.
+## Hair worn under a hat: copies whose top is pulled in under every hat (build_q.py fit_hats).
+const HAT_HAIR_COPY := {"Hair_Long": "Hair_LongHat", "Hair_Bald": "Hair_BaldHat"}
 const HAT_HAIR_ALIAS := {"Hair_Long": "Hair_Long", "Hair_Bob": "Hair_Long", "Hair_Braid": "Hair_Long", "Hair_Pony": "Hair_Long"}
 const HEAD_ALIAS := {"Head_C": "Head_A", "Head_D": "Head_B"}
 const HAT_STYLES := ["Hat_Brim", "Hat_Cap", "Hat_Top", "Hat_Beanie", "Hat_Bandana"]
@@ -231,7 +233,11 @@ func _apply() -> void:
 	if has_hat:
 		hair_style = HAT_HAIR_ALIAS.get(hair_style, "Hair_Bald")
 	hair_style = HAIR_ALIAS.get(hair_style, hair_style)
-	for s in HAIR_STYLES:
+	# Under a hat, the copy of the hair that is tucked in under the crown (older models lack it).
+	if has_hat and HAT_HAIR_COPY.has(hair_style) \
+			and not find_children(HAT_HAIR_COPY[hair_style], "Node3D", true, false).is_empty():
+		hair_style = HAT_HAIR_COPY[hair_style]
+	for s in HAIR_STYLES + HAT_HAIR_COPY.values():
 		_show(s, s == hair_style)
 	for s in HAT_STYLES + SPECIAL_HATS:
 		_show(s, has_hat and s == hat_style)
