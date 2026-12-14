@@ -145,6 +145,10 @@ func reset_state() -> void:
 	GameClock.paused = false
 	Archive.data = {}
 	Progress.reset()
+	for auto in ["Happenings", "Keepsakes"]:
+		var n := get_node_or_null("/root/" + auto)
+		if n and n.has_method("reset"):
+			n.reset()
 	play_time = 0.0
 	var tutorial := get_node_or_null("/root/Tutorial")
 	if tutorial and tutorial.has_method("reset"):
@@ -237,6 +241,11 @@ func save() -> void:
 	var tutorial := get_node_or_null("/root/Tutorial")
 	if tutorial and tutorial.has_method("to_dict"):
 		data["tutorial"] = tutorial.to_dict()
+	# Daily happenings, cabins, keepsakes and released friends.
+	for pair in [["happenings", "Happenings"], ["keepsakes", "Keepsakes"]]:
+		var n := get_node_or_null("/root/" + pair[1])
+		if n and n.has_method("to_dict"):
+			data[pair[0]] = n.to_dict()
 	for e in get_tree().get_nodes_in_group("enclosure"):
 		data.enclosures.append(e.settings.duplicate())
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
@@ -281,6 +290,13 @@ func load_into(world: Node) -> void:
 	var tutorial := get_node_or_null("/root/Tutorial")
 	if tutorial and tutorial.has_method("from_dict") and data.has("tutorial"):
 		tutorial.from_dict(data.tutorial)
+	for pair in [["happenings", "Happenings"], ["keepsakes", "Keepsakes"]]:
+		var n := get_node_or_null("/root/" + pair[1])
+		if n and n.has_method("from_dict"):
+			if data.has(pair[0]):
+				n.from_dict(data[pair[0]])
+			elif n.has_method("reset"):
+				n.reset()
 	# Progress first: it switches built rooms (like the second enclosure) on.
 	Progress.from_dict(data.get("progress", {}))
 	var ship := get_tree().get_first_node_in_group("ship")

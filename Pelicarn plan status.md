@@ -125,3 +125,14 @@ Answers:
 ## Road to sale (2026-12-12)
 
 Romke asked for the game to become something a 15 to 25 year old would pay for. The prioritised design plan is in "Pelicarn road to sale.md": solid world first, then hands-on rescue and care, then the airship as the star, then sale readiness. No new species, islands or seas until those are in.
+
+## Nights, ship touches, living world (decided 2026-12-13)
+
+Romke answered four design questions:
+
+1. Nights: a mix. Clear nights are moonlit and playable; cloudy nights are dark, and the hand lantern (L / D-pad down) is a real tool: at night you can only make animals out from close by unless it is lit. Night animals notice a lit lantern sooner. (Playtesters found nights too dark, so moonlit nights are now brighter.)
+2. Ship decorating: light personal touches only. Each player has their own small cabin on deck (blanket, pennant, rug, lamp colour, a plant), with a shelf of keepsakes earned from rescues (one per animal set free, for everyone who was there). More choices unlock with keepsakes. No free placement.
+3. Released animals greet you on their island: they recognise you, trot over with hearts, and tag along for a bit. They don't visit the ship.
+4. Daily happenings: weather events (rainbow after a shower, warm rain, sea fog, shooting stars, northern lights) and rare sightings only, told in the morning note. Nothing that acts as a to-do list.
+
+Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all co-op). Numbers (sight ranges, unlock counts, chances) are first guesses to tune after a playtest.

@@ -14,6 +14,7 @@ uniform vec3 cloud_shade : source_color = vec3(0.70, 0.74, 0.88);
 uniform vec3 sun_direction = vec3(0.0, 0.6, 0.8);   // direction towards the sun
 uniform vec3 moon_direction = vec3(0.0, -0.6, -0.8);
 uniform float night : hint_range(0.0, 1.0) = 0.0;
+uniform float star_veil : hint_range(0.0, 1.0) = 0.0;  // cloudy nights hide stars and moon
 uniform float dusk : hint_range(0.0, 1.0) = 0.0;
 uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.48;
 uniform float cloud_scale = 0.55;
@@ -87,7 +88,8 @@ void sky() {
 
 	if (!AT_CUBEMAP_PASS) {
 		// Stars, only at night and away from the horizon; colour and twinkle vary.
-		if (night > 0.01 && up > 0.0) {
+		float starry = night * (1.0 - star_veil);
+		if (starry > 0.01 && up > 0.0) {
 			vec3 p = dir * 170.0;
 			vec3 cell = floor(p);
 			float r = hash13(cell);
@@ -98,11 +100,11 @@ void sky() {
 				float bright = (r - 0.982) / 0.018;
 				float star = smoothstep(0.25, 0.0, d) * twinkle * mix(0.4, 1.2, bright);
 				vec3 sc = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.88, 0.7), hash13(cell + 5.5));
-				col += sc * star * 1.7 * night * smoothstep(0.0, 0.25, up);
+				col += sc * star * 1.7 * starry * smoothstep(0.0, 0.25, up);
 			}
 			// A faint milky band across the sky.
 			float band = exp(-pow(dot(dir, normalize(vec3(0.6, 0.2, -0.75))) / 0.22, 2.0));
-			col += vec3(0.25, 0.28, 0.45) * band * fbm3(dir.xz * 6.0 / (up + 0.3)) * 0.35 * night * smoothstep(0.0, 0.3, up);
+			col += vec3(0.25, 0.28, 0.45) * band * fbm3(dir.xz * 6.0 / (up + 0.3)) * 0.35 * starry * smoothstep(0.0, 0.3, up);
 		}
 
 		// Sun disc (soft edged).
@@ -111,12 +113,12 @@ void sky() {
 		// Moon: halo, disc with soft crescent shading.
 		vec3 mdir = normalize(moon_direction);
 		float md = dot(dir, mdir);
-		col += vec3(0.30, 0.38, 0.62) * (pow(max(md, 0.0), 40.0) * 0.5 + pow(max(md, 0.0), 400.0) * 0.6) * night;
+		col += vec3(0.30, 0.38, 0.62) * (pow(max(md, 0.0), 40.0) * 0.5 + pow(max(md, 0.0), 400.0) * 0.6) * starry;
 		float moon = smoothstep(0.99905, 0.99945, md);
 		vec3 mside = normalize(cross(mdir, vec3(0.0, 1.0, 0.0)) + vec3(0.0001));
 		float shade = smoothstep(-0.02, 0.025, dot(dir - mdir * md, mside) + 0.012);
 		vec3 moon_col = mix(vec3(0.55, 0.62, 0.80), vec3(1.0, 0.98, 0.88), shade) * 1.35;
-		col = mix(col, moon_col, moon * night);
+		col = mix(col, moon_col, moon * starry);
 	}
 
 	// God rays: soft radial streaks around the sun, mostly when it is low.

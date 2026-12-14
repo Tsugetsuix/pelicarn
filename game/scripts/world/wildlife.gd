@@ -145,7 +145,8 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 			var rarity := str(sp.get("rarity", "common"))
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash("%s/%s/%d" % [island_id, species_id, day])
-			if rng.randf() > float(PRESENT.get(rarity, 1.0)):
+			var sighted := _happenings_sighted(island_id, species_id)
+			if rng.randf() > float(PRESENT.get(rarity, 1.0)) and not sighted:
 				continue
 			var count: int = mini(int(COUNT.get(rarity, 2)), int(SIZE_CAP.get(str(sp.get("size", "small")), 4)))
 			# The group's home: somewhere in its zone, the same all day.
@@ -177,7 +178,14 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 				var c := _make(world, species_id, scene_path, spot, island_id)
 				c.found_position = ground_or(home, spot, centre.y, swims)
 				out.append(c)
+	out.append_array(spawn_friends(world, island_id, centre.y))
 	return out
+
+
+## Today's rare sighting (Happenings) is this species on this island.
+func _happenings_sighted(island_id: String, species_id: String) -> bool:
+	var hap := get_node_or_null("/root/Happenings")
+	return hap != null and hap.is_sighted(island_id, species_id)
 
 
 func _make(world: Node, species_id: String, scene_path: String, spot: Vector3, island_id: String) -> Node3D:
@@ -199,11 +207,7 @@ func add_released(species_id: String, scene_path: String, spot: Vector3) -> Node
 	var world := _world()
 	if world == null or not enabled or scene_path == "" or not ResourceLoader.exists(scene_path):
 		return null
-	var centres := island_centres()
-	var island_id := ""
-	for id in centres:
-		if island_id == "" or (centres[id] as Vector3).distance_to(spot) < (centres[island_id] as Vector3).distance_to(spot):
-			island_id = id
+	var island_id := island_at(spot)
 	var home := spot
 	var best := INF
 	for c in animals():
@@ -218,6 +222,39 @@ func add_released(species_id: String, scene_path: String, spot: Vector3) -> Node
 			_pops[island_id] = []
 		(_pops[island_id] as Array).append(animal)
 	return animal
+
+
+## The island whose centre is nearest to a point ("" when there are none).
+func island_at(spot: Vector3) -> String:
+	var centres := island_centres()
+	var island_id := ""
+	for id in centres:
+		if island_id == "" or (centres[id] as Vector3).distance_to(spot) < (centres[island_id] as Vector3).distance_to(spot):
+			island_id = id
+	return island_id
+
+
+## Host: the animals the crew set free on this island come back for each
+## visit (Keepsakes.friends_on), near where they were let go. They know you.
+func spawn_friends(world: Node, island_id: String, base_y: float = 0.0) -> Array:
+	var out: Array = []
+	var keepsakes := get_node_or_null("/root/Keepsakes")
+	if keepsakes == null:
+		return out
+	for f in keepsakes.friends_on(island_id):
+		var sp := SpeciesDB.get_species(str(f.species))
+		var scene_path := str(sp.get("scene", ""))
+		if scene_path == "" or not ResourceLoader.exists(scene_path):
+			continue
+		var at := Vector3(float(f.at[0]), float(f.at[1]), float(f.at[2]))
+		var swims: bool = CreatureFamilies.params(str(f.species)).get("style", "") == "swim"
+		var spot: Variant = ground_near(at, 5.0, base_y, swims)
+		var c := _make(world, str(f.species), scene_path, spot if spot != null else at + Vector3.UP * 0.2, island_id)
+		c.found_position = at
+		c.set_meta("friend_id", int(f.id))
+		c.name = "Friend_%s" % str(f.species)
+		out.append(c)
+	return out
 
 
 func clear_population(island_id: String) -> void:
@@ -293,14 +330,16 @@ func _watch(dt: float) -> void:
 		for pl in players:
 			var player := pl as Node3D
 			var d := player.global_position.distance_to(animal.global_position)
-			if d > SIGHT_RANGE * far or not _in_view(player, animal):
+			# At night you can't make animals out from as far (a lantern helps).
+			var night := _sight_mult(player)
+			if d > SIGHT_RANGE * far * night or not _in_view(player, animal):
 				continue
 			var iid := animal.get_instance_id()
 			seen_now[iid] = true
 			_seen_t[iid] = float(_seen_t.get(iid, 0.0)) + dt
 			if float(_seen_t[iid]) >= SIGHT_TIME:
 				_on_seen(animal, sid)
-			if setting != "" and d <= WATCH_RANGE * far:
+			if setting != "" and d <= WATCH_RANGE * far * maxf(night, 0.7):
 				var key := "%d:%s" % [iid, setting]
 				watched_now[key] = true
 				_watch_t[key] = float(_watch_t.get(key, 0.0)) + dt
@@ -315,6 +354,11 @@ func _watch(dt: float) -> void:
 	for k in _watch_t.keys():
 		if not watched_now.has(k) and float(_watch_t[k]) > -1.0:
 			_watch_t.erase(k)
+
+
+func _sight_mult(player: Node) -> float:
+	var hap := get_node_or_null("/root/Happenings")
+	return hap.sight_mult(player) if hap else 1.0
 
 
 ## A clear line from the player's eyes to the animal.

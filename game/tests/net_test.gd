@@ -250,6 +250,7 @@ func run_host():
 	var freed = root.get_node("Wildlife").add_released("puffin", "res://scenes/props/injured_puffin.tscn", player.global_position + Vector3(2, 0, 2))
 	check(freed != null and freed.is_in_group("wildlife"), "a released puffin rejoins the wildlife")
 	sync.send("freed", player.global_position + Vector3(2, 0, 2))
+	await host_living_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -264,6 +265,7 @@ func run_host():
 		if t and str(t.text).begins_with("Crewmate"):
 			tagged = true
 	check(tagged, "name tags show the chosen names")
+	sync.send("bye")
 	var saves = root.get_node("SaveGame")
 	saves.save()
 	check(saves.has_save(), "the host saves")
@@ -404,8 +406,11 @@ func run_client():
 		var at: Vector3 = sync.received("freed")[0][1]
 		var seen := await wait_for(func(): return get_nodes_in_group("wildlife").any(func(w): return w.species_id == "puffin" and (w as Node3D).global_position.distance_to(at) < 6.0), 10.0)
 		check(seen, "we see the released puffin heading home")
+	await client_living_check()
 	await seconds(1.0)
 	sync.send("done")
+	# Stay until the host has checked everyone's name and chat.
+	await wait_for(func(): return sync.count("bye") > 0, 40.0)
 	await seconds(0.5)
 
 ## Flying by hand: client 1 takes the helm and flies the host's ship.
@@ -640,3 +645,82 @@ func face_and_press(target: Node3D):
 	player.get_node("Visual").look_at(Vector3(target.global_position.x, player.global_position.y, target.global_position.z), Vector3.UP)
 	await seconds(0.4)
 	await press("interact")
+
+
+## Nights, happenings, cabins and friends (host side).
+func host_living_check():
+	var hap = root.get_node("Happenings")
+	var keep = root.get_node("Keepsakes")
+	var wl = root.get_node("Wildlife")
+	hap.today = {"day": clock.day, "night": "cloudy", "event": "aurora", "sighting": {}, "prev_event": ""}
+	net.push_now()
+	sync.send("living")
+	await wait_for(func(): return sync.count("lit") == clients, 30.0)
+	await seconds(0.5)
+	var first_peer := 0
+	for r in sync.received("lit"):
+		var p = net.player_for_peer(r[0])
+		check(p != null and p.lantern_on, "client %s's lantern is lit here too" % r[0])
+		if first_peer == 0 or r[1] == 1:
+			first_peer = r[0]
+	await wait_for(func(): return sync.count("cabin_changed") == clients, 30.0)
+	await seconds(0.3)
+	var cabins_seen := {}
+	for r in sync.received("cabin_changed"):
+		var info: Array = r[1]
+		check(info[0] >= 0 and keep.touch(info[0], "blanket") == info[1], "client %s changed its own cabin's blanket on the host" % r[0])
+		cabins_seen[info[0]] = true
+	check(cabins_seen.size() == clients, "every client has a cabin of its own")
+	# A friend (a released animal) greets client 1.
+	var c1 = net.player_for_peer(first_peer)
+	# Open deck between the cabins, where everyone just changed their blankets.
+	var at: Vector3 = ship.to_global(Vector3(0, 8.1, 38.7))
+	keep.on_release("puffin", at, c1, wl.island_at(at))
+	keep.friends = [keep.friends[-1]]
+	var made: Array = wl.spawn_friends(scene, keep.friends[0].island, at.y)
+	var f = made[0] if made.size() > 0 else null
+	if f:
+		f.global_position = at
+	var greeted := await wait_for(func(): return f != null and f.brain.state == f.brain.S.FOLLOW, 20.0)
+	# It greets whoever is nearest first (they all stand close together).
+	var who: int = f.brain._greet_target.get_multiplayer_authority() if greeted and f.brain._greet_target else 0
+	check(greeted and who > 1, "a released friend walks over to a crewmate (%d) and says hello" % who)
+	sync.send("friend_done", who)
+
+
+## Nights, happenings, cabins and friends (client side).
+func client_living_check():
+	if not await wait_for(func(): return sync.count("living") > 0, 30.0):
+		check(false, "the host never started the living-world check")
+		return
+	var hap = root.get_node("Happenings")
+	var keep = root.get_node("Keepsakes")
+	var got := await wait_for(func(): return hap.today.get("event", "") == "aurora", 5.0)
+	check(got and hap.night_cloud(23.0) == 1.0, "today's happenings reached us (aurora, cloudy night)")
+	await press("lantern")
+	check(player.lantern_on and player.lantern.light.visible, "our lantern is lit")
+	sync.send("lit", index)
+	var me: String = keep.name_of(player)
+	var has_cabin := await wait_for(func(): return keep.cabin_of(me) >= 0, 10.0)
+	check(has_cabin, "we have a cabin ('%s')" % me)
+	var i: int = keep.cabin_of(me)
+	var cab = ship.get_node("CrewCabins/Cabin%d" % i)
+	var plate: String = cab.get_node("NamePlate").text
+	check(plate.begins_with(me), "its name plate shows our name here ('%s')" % plate)
+	var bunk = cab.get_node("Bunk")
+	place(player, cab.to_global(Vector3(-0.25, 0.1, -0.55)))
+	await seconds(0.4)
+	var before: int = keep.touch(i, "blanket")
+	net.request_interact(bunk)
+	var changed := await wait_for(func(): return keep.touch(i, "blanket") != before, 5.0)
+	check(changed, "E on our bunk changed the blanket (through the host)")
+	check(bunk.get_node_or_null("Look/Blanket") != null, "and we see the new blanket")
+	sync.send("cabin_changed", [i, keep.touch(i, "blanket")])
+	await wait_for(func(): return sync.count("friend_done") > 0, 40.0)
+	var greeted_peer: int = sync.received("friend_done")[0][1] if sync.count("friend_done") > 0 else -1
+	var hello_note := func(): return msgs.any(func(m): return "remembers you" in m or "say hello" in m)
+	if greeted_peer == net.local_peer_id():
+		check(await wait_for(hello_note, 5.0), "the friend greeted us and the hello note reached us")
+	else:
+		await seconds(1.0)
+		check(not hello_note.call(), "someone else's hello note stayed with them")

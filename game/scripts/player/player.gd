@@ -46,6 +46,7 @@ signal unstuck(how: String)
 const DropMarker := preload("res://scripts/interaction/drop_marker.gd")
 const TreatScript := preload("res://scripts/creatures/treat.gd")
 const GliderScript := preload("res://scripts/player/glider.gd")
+const LanternScript := preload("res://scripts/player/lantern.gd")
 
 ## How far away the player can reach things to interact with.
 @export var reach: float = 2.2
@@ -163,6 +164,10 @@ var riding: bool = false
 var gliding: bool = false
 ## The glider and winch-line ride helper (child "Glider", glider.gd).
 var glider: GliderScript
+## The hand lantern is lit (L / D-pad down; synced; scripts/player/lantern.gd).
+var lantern_on: bool = false
+## The lantern helper (child "Lantern" of Visual).
+var lantern: Node3D
 ## True while in the sea. Read-only from outside (animation, sound, UI).
 var is_swimming: bool:
 	get:
@@ -253,6 +258,7 @@ func _ready() -> void:
 	glider = GliderScript.new()
 	glider.setup(self)
 	add_child(glider)
+	lantern = LanternScript.attach(self)
 	CameraFeel.attach(self)
 	net_pos = global_position
 	_setup_net_sync()
@@ -273,7 +279,7 @@ func _setup_net_sync() -> void:
 	net.add_sync(self, [["net_pos", true, true], ["net_on_ship", true, true], ["net_yaw", true, true],
 		["velocity", true, false], ["net_on_floor", false, false], ["_swimming", false, false],
 		["riding", false, false], ["first_person", false, false], ["crouching", false, false],
-		["gliding", false, false]])
+		["gliding", false, false], ["lantern_on", false, true]])
 
 
 ## Local player or someone else's? Sets up the camera, and in co-op a name
@@ -438,6 +444,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_interact_pressed()
 	elif InputMap.has_action("toss") and event.is_action_pressed("toss") and not riding:
 		_on_toss_pressed()
+	elif InputMap.has_action("lantern") and event.is_action_pressed("lantern"):
+		lantern.toggle()
 	elif event.is_action_pressed("toggle_camera"):
 		set_first_person(not first_person)
 	elif event.is_action_pressed("ui_release_mouse"):
