@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
 	var open := bool(r.calm_open.get(species_id, false))
 	_ring.global_position = c.global_position + Vector3.UP * 0.3
 	var col := Color(0.55, 0.95, 0.6) if open else Color(1.0, 0.78, 0.35)
-	_ring_mat.albedo_color = Color(col.r, col.g, col.b, 0.18 + 0.6 * v)
+	_ring_mat.albedo_color = Color(col.r, col.g, col.b, 0.4 + 0.5 * v)
 	_tick -= delta
 	if _tick > 0.0:
 		return

@@ -137,9 +137,11 @@ func _build() -> void:
 				dead.add_child(m)
 	# The patch once mended: flowers, grass and a couple of bushes.
 	var names := ["flowers_a", "flowers_b", "grass_tuft_a", "grass_tuft_b", "flowers_a", "grass_tuft_b", "bush_a", "fern"]
+	if kind == "blocked":
+		names = ["flowers_a", "flowers_b", "grass_tuft_a", "grass_tuft_b", "fern"]
 	for i in 12:
 		var ang := rng.randf() * TAU
-		var d := rng.randf_range(0.8, 5.0)
+		var d := rng.randf_range(3.8, 6.5) if kind == "blocked" else rng.randf_range(0.8, 5.0)
 		_prop(_bloom, names[i % names.size()], Vector3(sin(ang) * d, 0, cos(ang) * d), rng.randf() * TAU, rng.randf_range(0.8, 1.3))
 	_bloom.visible = false
 
