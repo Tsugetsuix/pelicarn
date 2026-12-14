@@ -49,6 +49,39 @@ func view(pos: Vector3, yaw_deg: float, pitch_deg: float, hide_player := true):
 	player.get_node("Visual").visible = not hide_player
 
 
+## A fixed camera of our own (pen shots): at `from`, looking at `at`.
+var cam: Camera3D = null
+func fixed_view(from: Vector3, at: Vector3, fov: float = 60.0):
+	if cam == null:
+		cam = Camera3D.new()
+		scene.add_child(cam)
+	cam.fov = fov
+	cam.global_position = from
+	cam.look_at(at, Vector3.UP)
+	cam.make_current()
+	scene.get_node("HUD").visible = false
+
+
+## Close on the patient and its bowl, from the side.
+func close_view(c: Node3D, enc: Node3D):
+	var p: Vector3 = c.body_visual.global_position
+	var b: Vector3 = enc.get_node("FeedingBowl").global_position
+	var mid := (p + b) * 0.5
+	var along := Vector3(b.x - p.x, 0, b.z - p.z).normalized()
+	var side := Vector3(-along.z, 0, along.x)
+	# Pick the side towards the middle of the pen (not the glass).
+	if side.dot(enc.global_position - mid) < 0.0:
+		side = -side
+	fixed_view(mid + side * 1.7 + Vector3.UP * 0.75, mid + Vector3.UP * 0.22, 50.0)
+
+
+func player_view():
+	if cam:
+		cam.clear_current()
+	player.get_node("Camera3D" if player.has_node("Camera3D") else "CameraPivot/SpringArm3D/Camera3D").make_current()
+	scene.get_node("HUD").visible = true
+
+
 func go():
 	player = scene.get_node("Player"); ship = scene.get_node("Pelicarn")
 	clock = root.get_node("GameClock")
@@ -83,10 +116,13 @@ func go():
 		enc.set_option("nook", "none", true)
 		enc.settings.mess = 3
 		enc.refresh()
-		view(door, yaw + 180.0, -24.0)
+		view(enc.to_global(Vector3(0, 0.3, -12.0)), yaw + 180.0, -10.0)
+		fixed_view(enc.to_global(Vector3(0.0, 5.4, -6.9)), enc.to_global(Vector3(0.0, 0.0, 0.4)), 60.0)
 		await frames(36)
 		print("   activity ", c.care_mood.activity, " hunch ", c.care_mood._hunch, " issues ", c.care_mood.issues)
 		await shot("pen_unhappy")
+		close_view(c, enc)
+		await shot("pen_unhappy_close", 4)
 	# Everything right; the meal went in 11 s ago (clock paused: it stays mid-meal).
 	enc.settings.mess = 0
 	enc.settings.swept = true
@@ -99,19 +135,21 @@ func go():
 	c.fed_at = c.care_mood.clock_hours() - 11.6 / per_hour
 	c.care_mood.happy_t = 0.0
 	if wanted("pen_cared"):
-		view(door, yaw + 180.0, -24.0)
+		view(enc.to_global(Vector3(0, 0.3, -12.0)), yaw + 180.0, -10.0)
+		fixed_view(enc.to_global(Vector3(0.0, 5.4, -6.9)), enc.to_global(Vector3(0.0, 0.0, 0.4)), 60.0)
 		await frames(36)
 		print("   activity ", c.care_mood.activity, " meal ", enc.meal_left(), " hunch ", c.care_mood._hunch)
 		await shot("pen_cared")
+		close_view(c, enc)
+		await shot("pen_cared_close", 4)
 	if wanted("pen_bath"):
 		c.fed_at = c.care_mood.clock_hours() - 60.0 / per_hour
 		clock.paused = false
 		clock.skip_to_hour(12.12)
 		clock.paused = true
 		var b: Vector3 = enc.get_node("Basin").global_position
-		var from_b: Vector3 = enc.to_global(Vector3(-1.2, 0.3, 0.2))
-		var d := b - from_b
-		view(from_b, rad_to_deg(atan2(-d.x, -d.z)), -26.0)
+		c.care_mood._off = c.care_mood._activity_spot(enc, "basin")
+		fixed_view(b + enc.global_basis * Vector3(1.6, 1.3, -1.9), b + Vector3(0, 0.3, 0), 50.0)
 		await frames(36)
 		print("   activity ", c.care_mood.activity, " lift ", c.care_mood._bath_lift(enc))
 		await shot("pen_bath")
@@ -122,6 +160,7 @@ func go():
 		clock.paused = true
 		c.state = 2
 		c.recovery = 100.0
+		player_view()
 		player.get_node("Visual").visible = true
 		player.pick_up(c)
 		await frames(3)
@@ -140,7 +179,7 @@ func go():
 			print("   no freed animal (wildlife off?)")
 			quit()
 			return
-		player.crouching = true
+		scene.get_node("HUD").visible = false
 		while freed.brain.release_t < 1.45:
 			await process_frame
 		await shot("release_basket", 0)

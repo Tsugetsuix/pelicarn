@@ -342,7 +342,8 @@ func _show_bubble(id: String) -> void:
 	if cam_d > 0.0:
 		fade *= clampf((cam_d - 0.8) / 0.8, 0.0, 1.0)
 	_bubble.modulate.a = (0.75 if small else 1.0) * fade
-	_bubble.position.y = _bubble_y
+	# Over the animal wherever it has walked to in its pen.
+	_bubble.position = Vector3(_off.x, _bubble_y, _off.z)
 
 
 ## Largest share of the screen height a need bubble may take (about 56 px at 1080p).
@@ -470,6 +471,14 @@ func _behave(delta: float) -> void:
 			sc = idle[2]
 			if idle[3] != null:
 				want_yaw = float(idle[3])
+	if activity == "wait_bowl":
+		# Waiting by the empty bowl: it stays there, eyes on the bowl,
+		# whatever else it shows (shivers, a messy pen...).
+		want_yaw = _yaw_to(_station(pen, "food"))
+		pos.x = _rest_pos.x + _off.x
+		pos.z = _rest_pos.z + _off.z
+		if anim_name == "walk":
+			anim_name = ""
 	_finish_pose(vis, pos, rot, sc, want_yaw, delta)
 
 

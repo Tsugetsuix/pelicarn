@@ -43,13 +43,22 @@ const WINGS_AT := 5.9
 const DONE_AT := 7.6
 ## Every player further than this (m) from the animal: it ends at once.
 const SKIP_RANGE := 14.0
+## The basket is set down this far behind the animal (m), so that once it
+## has tipped forward the animal sits inside it, near the closed end.
+const BASKET_BACK := 0.45
+## How far it creeps towards the open end before stepping out (m).
+const PEEK := 0.3
 ## E / jump presses in the first moment don't count (the press that released it).
 const INPUT_GRACE := 0.6
 ## The basket stays on the grass this long, then shrinks away.
 const BASKET_LINGER := 16.0
 ## Camera: how far the releaser's view turns towards the animal (per second rate).
 const CAM_RATE := 2.2
-const CAM_PITCH_DEG := -12.0
+const CAM_PITCH_DEG := -14.0
+## Looks from the side a little (rad off the line to the animal), so the
+## player isn't in front of it, and comes in closer (m) while it frames.
+const CAM_SIDE := 0.75
+const CAM_CLOSER := 1.5
 
 var creature: Node3D
 var brain: Node
@@ -142,8 +151,10 @@ func _build_basket() -> void:
 	_basket.add_to_group("no_toon")
 	world.add_child(_basket)
 	var spot: Vector3 = brain.get("release_spot")
-	_basket.global_position = spot
-	_basket.global_rotation = Vector3(0.0, float(brain.get("release_dir")), 0.0)
+	var dir := float(brain.get("release_dir"))
+	var out := Vector3(-sin(dir), 0.0, -cos(dir))
+	_basket.global_position = spot - out * BASKET_BACK
+	_basket.global_rotation = Vector3(0.0, dir, 0.0)
 	# Tilts about its front bottom edge (the mouth faces -Z, the way out).
 	var pivot := Node3D.new()
 	pivot.name = "Tilt"
@@ -239,14 +250,18 @@ func _mesh(parent: Node3D, n: String, mesh: Mesh, mat: Material, at: Vector3) ->
 func _animate_basket(t: float) -> void:
 	if _basket_tilt == null or not is_instance_valid(_basket_tilt):
 		return
-	var k := clampf((t - TIP_AT) / (TIP_END - TIP_AT), 0.0, 1.0)
-	# Ease out with a small settle at the end.
-	var e := 1.0 - pow(1.0 - k, 3.0)
+	var e := _tip(t)
 	var settle := sin(clampf((t - TIP_END) / 0.35, 0.0, 1.0) * PI) * 0.08
 	_basket_tilt.rotation.x = -(PI * 0.5) * e + settle
 	# Before tipping: lowered the last few centimetres onto the grass.
 	var drop := clampf(t / TIP_AT, 0.0, 1.0)
 	_basket_tilt.position.y = (1.0 - drop) * 0.12
+
+
+## 0..1 how far the basket has tipped over (eased).
+func _tip(t: float) -> float:
+	var k := clampf((t - TIP_AT) / (TIP_END - TIP_AT), 0.0, 1.0)
+	return 1.0 - pow(1.0 - k, 3.0)
 
 
 ## Leaves the basket behind for a while, then lets it shrink away.
@@ -273,13 +288,19 @@ func _pose_animal(t: float) -> void:
 		return
 	if t < OUT_AT:
 		# Still inside: tucked low and a little small, peeking over the rim.
-		var k := clampf(t / OUT_AT, 0.0, 1.0)
-		vis.position.y -= 0.16 * (1.0 - k * 0.4)
+		# Upright: sunk in the basket (it sits behind us); it tips forward
+		# with the basket and ends up lying in it, by the open end.
+		var e := _tip(t) if _basket else 1.0
+		vis.position.y -= 0.16 * (1.0 - e)
+		# Once on its side, it creeps to the open end and peeks out.
+		var peek := clampf((t - TIP_END) / (OUT_AT - TIP_END), 0.0, 1.0) * PEEK
+		vis.position.z = _rest_z() + (BASKET_BACK * (1.0 - e) - peek if _basket else 0.0)
 		vis.scale = Vector3.ONE * 0.86
-		vis.rotation.x = 0.0
+		vis.rotation.x = -0.5 * sin(e * PI) * 0.5
 	elif t < OUT_AT + 0.6:
 		# Clambering out: a careful stretch upwards.
 		var k := (t - OUT_AT) / 0.6
+		vis.position.z = _rest_z() - (PEEK * (1.0 - k) if _basket else 0.0)
 		vis.scale = Vector3(0.86 + 0.14 * k, 0.86 + 0.18 * sin(k * PI) * 0.6 + 0.14 * k, 0.86 + 0.14 * k)
 		vis.rotation.x = -0.15 * sin(k * PI)
 	elif t >= LOOK_AT and t < WINGS_AT:
@@ -294,6 +315,11 @@ func _pose_animal(t: float) -> void:
 			var s := sin(clampf(k * 1.6, 0.0, 1.0) * PI)
 			vis.scale = Vector3(1.0 + 0.22 * s, 1.0 + 0.08 * s, 1.0)
 			vis.rotation.x = -0.18 * s
+
+
+func _rest_z() -> float:
+	var rest: Variant = creature.get("_rest_pos")
+	return (rest as Vector3).z if rest is Vector3 else 0.0
 
 
 func _stretch_wings() -> void:
@@ -333,12 +359,15 @@ func _frame_camera(delta: float, t: float) -> void:
 	to.y = 0.0
 	if to.length() < 0.3:
 		return
-	var want_yaw := atan2(-to.x, -to.z) + 0.3
+	var want_yaw := atan2(-to.x, -to.z) + CAM_SIDE
 	var rot := pivot.global_rotation
 	var k := 1.0 - exp(-CAM_RATE * delta)
 	rot.y = lerp_angle(rot.y, want_yaw, k)
 	rot.x = lerpf(rot.x, deg_to_rad(CAM_PITCH_DEG), k)
 	pivot.global_rotation = rot
+	# Closer in (CameraFeel sets this every frame; we run after it, and it
+	# goes back by itself once we stop).
+	pl.set("cam_distance_extra", minf(float(pl.get("cam_distance_extra")), -CAM_CLOSER))
 
 
 func _input(event: InputEvent) -> void:

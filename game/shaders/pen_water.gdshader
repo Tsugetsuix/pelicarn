@@ -17,23 +17,32 @@ void vertex() {
 	lp = VERTEX;
 }
 
+// Soft wavy height from a few drifting sine waves in different directions.
+float waves(vec2 p, float t) {
+	float h = sin(dot(p, vec2(9.0, 4.0)) + t * 1.3);
+	h += sin(dot(p, vec2(-5.0, 11.0)) - t * 1.1) * 0.8;
+	h += sin(dot(p, vec2(13.0, -7.0)) + t * 1.7) * 0.5;
+	h += sin(dot(p, vec2(3.0, 17.0)) - t * 0.9) * 0.35;
+	return h / 2.65;
+}
+
 void fragment() {
 	float r = length(lp.xz) / radius;
 	float t = TIME;
-	// Slow cross ripples, plus rings from the middle when stirred.
-	float calm = sin(lp.x * 23.0 + t * 1.7) * sin(lp.z * 19.0 - t * 1.3);
-	float rings = sin(r * 34.0 - t * 7.0) * stir * (1.0 - r);
-	float w = (calm * 0.5 + rings) * wet;
-	vec3 deep = tint.rgb * 0.72;
-	vec3 shallow = mix(tint.rgb, vec3(0.75, 0.95, 1.0), 0.28 * wet);
-	vec3 col = mix(shallow, deep, smoothstep(0.0, 1.0, 1.0 - r) * 0.55 * wet);
-	col += vec3(0.9, 0.97, 1.0) * smoothstep(0.62, 1.0, w) * 0.35 * wet;
-	// A bright rim where the water meets the tub.
-	col = mix(col, vec3(0.85, 0.95, 1.0), smoothstep(0.86, 0.99, r) * 0.35 * wet);
+	float w = waves(lp.xz, t);
+	// Rings from the middle when stirred.
+	w += sin(r * 30.0 - t * 7.0) * stir * (1.0 - r) * 1.4;
+	w *= wet;
+	vec3 deep = tint.rgb * 0.62;
+	vec3 shallow = mix(tint.rgb, vec3(0.7, 0.92, 1.0), 0.22 * wet);
+	vec3 col = mix(shallow, deep, (1.0 - r) * 0.6 * wet);
+	// Glints on the crests and a bright line where the water meets the tub.
+	col += vec3(0.85, 0.95, 1.0) * smoothstep(0.55, 0.95, w) * 0.22 * wet;
+	col = mix(col, vec3(0.82, 0.93, 1.0), smoothstep(0.88, 0.99, r) * 0.3 * wet);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.9, 0.06, wet);
-	METALLIC = 0.15 * wet;
-	SPECULAR = mix(0.2, 0.8, wet);
-	NORMAL_MAP = normalize(vec3(0.5 + w * 0.12, 0.5 + w * 0.08, 1.0));
+	ROUGHNESS = mix(0.9, 0.08, wet);
+	METALLIC = 0.1 * wet;
+	SPECULAR = mix(0.2, 0.7, wet);
+	NORMAL_MAP = normalize(vec3(0.5 + w * 0.1, 0.5 + w * 0.07, 1.0));
 	NORMAL_MAP_DEPTH = wet;
 }

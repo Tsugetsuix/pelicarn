@@ -73,7 +73,7 @@ const LAMP_FADE := 1.4
 ## Size of the warm pool of light on the floor under the lamp (m), and how
 ## strong it reads by day (shaders/pen_lamp_pool.gdshader `strength`).
 const LAMP_POOL_SIZE := 4.6
-const LAMP_POOL_STRENGTH := 0.32
+const LAMP_POOL_STRENGTH := 0.42
 ## Basin fills that are water (ripple and shine); the rest are dry or muddy.
 const WET_FILLS := {"fresh": 1.0, "sea": 1.0, "pool_sea": 1.0, "shallow_dish": 1.0, "mist_spray": 0.8, "mud_wallow": 0.35}
 ## How fast stirred water calms down again (per second).
