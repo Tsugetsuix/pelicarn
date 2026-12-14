@@ -72,11 +72,21 @@ func _build() -> void:
 				var mound := MeshInstance3D.new()
 				mound.name = "Mound"
 				var s := SphereMesh.new()
-				s.radius = 0.4
-				s.height = 0.25
+				s.radius = 0.55
+				s.height = 0.4
 				mound.mesh = s
 				mound.material_override = _mat(Color(0.3, 0.2, 0.12))
 				hole.add_child(mound)
+				var stake := MeshInstance3D.new()
+				stake.name = "Stake"
+				var post := CylinderMesh.new()
+				post.top_radius = 0.03
+				post.bottom_radius = 0.04
+				post.height = 0.9
+				stake.mesh = post
+				stake.material_override = _mat(Color(0.62, 0.46, 0.28))
+				stake.position = Vector3(0.35, 0.45, 0)
+				hole.add_child(stake)
 				var sap := _prop(hole, str(SAPLING.get(str(info.get("plant", "oak")), "bush_a")), Vector3.ZERO, rng.randf() * TAU, 0.55)
 				if sap:
 					sap.name = "Sapling"
@@ -190,13 +200,30 @@ func _place_on_ground() -> void:
 			continue
 		for c in (group as Node3D).get_children():
 			var n := c as Node3D
-			var from := n.global_position + Vector3.UP * 4.0
-			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 9.0)
-			var hit := space.intersect_ray(q)
-			if not hit.is_empty() and not (hit.collider is Node and ((hit.collider as Node).is_in_group("player") or (hit.collider as Node).is_in_group("care_item"))):
-				n.global_position.y = (hit.position as Vector3).y
+			var g: Variant = _ground_below(space, n.global_position + Vector3.UP * 4.0)
+			if g != null:
+				n.global_position.y = float(g)
 	if _block:
 		_block_home = _block.position
+
+
+## Height of the ground under a point, skipping this patch's own props and
+## anything carried or walking about.
+func _ground_below(space: PhysicsDirectSpaceState3D, from: Vector3) -> Variant:
+	var excl: Array[RID] = []
+	for i in 6:
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 12.0)
+		q.exclude = excl
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return null
+		var col := hit.collider as Node
+		if col and (is_ancestor_of(col) or col.is_in_group("player") or col.is_in_group("care_item") \
+				or col.is_in_group("creature") or col.is_in_group("wildlife")):
+			excl.append(hit.rid)
+			continue
+		return (hit.position as Vector3).y
+	return null
 
 
 func _prop(parent: Node3D, prop_name: String, at: Vector3, yaw: float, s: float) -> Node3D:

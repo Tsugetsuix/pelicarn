@@ -14,7 +14,7 @@ Old storms have scattered airship wreckage across the islands (rigging, sails, c
   - *Trampled ground*: take a seedling from the basket at the landing and plant it in each of the four bare holes.
   - *Blocked water* (a fallen trunk or a rockfall): press E again and again to heave it aside. It slides back if you stop. Friends pushing at the same time move it much faster.
 - **When a patch is mended**, the ground turns green, flowers come up and (for water) the pool fills. The crew earns reputation. When every patch on an island is mended, the island is *thriving*: each wild group there has one more animal, its rare animals are out every day, and its legendary creature (if it has one) starts to leave signs.
-- **Seeing progress**: the field notebook's island list and the world map show "Mended 1 of 2". That is the only place that counts it.
+- **Seeing progress**: the world map's island card says "Habitat: 1 of 2 damaged patches mended" (or "thriving") once you have been there, and the notebook's top line counts thriving islands. Nothing else counts it.
 
 ## Legendary rescues
 
@@ -41,7 +41,7 @@ The host decides everything. Restoration and legend state is one Net section (`r
 
 ## Achievements added
 
-Green Fingers (mend your first patch), Thriving (make an island thrive), Every Island Green (all 13), Heave Ho (move a blockage with a crewmate pushing at the same time), Unsnarled (free a legendary creature), All Hands (free one with four players there), On the Trail (find every sign of a legend).
+Green Fingers (mend your first patch), Thriving (make an island thrive), Every Island Green (all 13), On the Trail (find every sign of a legend), Unsnarled (free a legendary creature), Old Storms Undone (free all seven), Heave Ho (move a blockage with a crewmate pushing at the same time), All Hands (free one with a full crew of four there).
 
 ## Where it lives
 
