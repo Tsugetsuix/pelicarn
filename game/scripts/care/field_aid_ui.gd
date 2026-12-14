@@ -10,8 +10,10 @@ extends "res://scripts/care/treatment_ui.gd"
 ##   "untangle" - fishing line: the loose end points one way; press that
 ##                direction (or flick the mouse that way) to unwind a loop.
 ##                The wrong way pulls it tighter.
-##   "splint"   - hurt wing or leg: hold E to fold it in against the body;
-##                let go while it flinches (red), or you push too hard.
+##   "splint"   - hurt wing or leg: hold E to fold it in against the body.
+##                Before each flinch it tenses up (amber, trembling, a squeak:
+##                TENSE_LEN s); let go then. Still holding once the flinch is
+##                FLINCH_GRACE s old pushes too hard (costs fold and score).
 ##   "soothe"   - thorns: breathe with it. Hold E while the circle grows,
 ##                let go while it shrinks. Its trust fills up.
 ##   "towel"    - oiled: it squirms from side to side; press E when it is
@@ -32,6 +34,16 @@ const LOOPS := 6
 ## Folding speed (per second, 1 = fully folded) and the flinch rhythm.
 const FOLD_RATE := 0.2
 const FLINCH_LEN := 0.7
+## The tell before each flinch (s): time to see it and let go (guess).
+const TENSE_LEN := 0.7
+## Holding this far into a flinch (s) still counts as letting go in time.
+const FLINCH_GRACE := 0.2
+## A push through a flinch: fold lost at once, more for every second you
+## keep pushing (PUSH_DRAIN), and score lost per flinch (up to PUSH_MAX).
+const PUSH_FOLD := 0.15
+const PUSH_DRAIN := 0.4
+const PUSH_COST := 0.25
+const PUSH_MAX := 0.6
 ## One breath (in and out) when soothing, in seconds.
 const SOOTHE_BREATH := 3.0
 const TOWEL_FOLDS := 3
@@ -54,6 +66,8 @@ var _flick: Vector2 = Vector2.ZERO
 var _fold: float = 0.0
 var _pushes: int = 0
 var _flinch_t: float = 0.0
+var _flinch_age: float = 0.0
+var _tense_t: float = 0.0
 var _next_flinch: float = 1.4
 var _pushed_this_flinch: bool = false
 # soothe
@@ -119,11 +133,11 @@ func score() -> float:
 			var got := float(_loops) / float(_target_loops())
 			return clampf(got * (1.0 - minf(0.5, 0.08 * _knots)), 0.0, 1.0)
 		"splint":
-			return clampf(_fold * (1.0 - minf(0.5, 0.15 * _pushes)), 0.0, 1.0)
+			return clampf(_fold * (1.0 - minf(PUSH_MAX, PUSH_COST * _pushes)), 0.0, 1.0)
 		"soothe":
 			return clampf(_trust * (1.0 - minf(0.4, 0.06 * _miss_t)), 0.0, 1.0)
 		"towel":
-			return clampf(float(_folds) / float(TOWEL_FOLDS) * (1.0 - minf(0.5, 0.12 * _misses)), 0.0, 1.0)
+			return clampf(float(_folds) / float(TOWEL_FOLDS) * (1.0 - minf(0.5, 0.12 * _misses)) * _rush_mult(), 0.0, 1.0)
 		"warm":
 			return clampf(_warmth * (1.0 - minf(0.4, 0.05 * _rubs_rough)), 0.0, 1.0)
 		"lever":
@@ -132,7 +146,7 @@ func score() -> float:
 				total += float(q)
 			# Heaves not made in time: you yank it out somehow.
 			total += 0.3 * float(HEAVES - _heaves.size())
-			return clampf(total / float(HEAVES), 0.0, 1.0)
+			return clampf(total / float(HEAVES) * _rush_mult(), 0.0, 1.0)
 	return 0.5
 
 
@@ -228,7 +242,7 @@ func _instructions() -> String:
 		"untangle":
 			return "Follow the loose end: press the key it points to (or flick the mouse that way). The wrong way pulls it tighter."
 		"splint":
-			return "Hold E to fold it in gently. Let go while it flinches (red)."
+			return "Hold E to fold it in gently. When it tenses up (amber, trembling), let go until it settles."
 		"soothe":
 			return "Breathe with it: hold E while the circle grows, let go while it shrinks."
 		"towel":
@@ -267,20 +281,34 @@ func _splint_step(delta: float) -> void:
 	var flinch_every := lerpf(1.6, 2.6, _ease())
 	if _flinch_t > 0.0:
 		_flinch_t -= delta
-		if holding and not _pushed_this_flinch:
-			_pushed_this_flinch = true
-			_pushes += 1
-			_fold = maxf(0.0, _fold - 0.1)
-			_say("Ow! Wait for it to settle.")
-			_sfx("creature_eep")
+		_flinch_age += delta
+		# A fair reaction window: the tell, then FLINCH_GRACE into the flinch.
+		if holding and _flinch_age >= FLINCH_GRACE:
+			if not _pushed_this_flinch:
+				_pushed_this_flinch = true
+				_pushes += 1
+				_fold = maxf(0.0, _fold - PUSH_FOLD)
+				_say("Ow! Wait for it to settle.")
+				_sfx("creature_eep")
+			else:
+				_fold = maxf(0.0, _fold - PUSH_DRAIN * delta)
 		if _flinch_t <= 0.0:
 			_next_flinch = randf_range(flinch_every * 0.7, flinch_every * 1.3)
 		return
-	_next_flinch -= delta
-	if _next_flinch <= 0.0 and _fold < 0.95:
-		_flinch_t = FLINCH_LEN * lerpf(1.0, 0.7, _ease())
-		_pushed_this_flinch = false
-		return
+	if _tense_t > 0.0:
+		# The tell: it tenses and trembles. Folding still works, but it's time to let go.
+		_tense_t -= delta
+		if _tense_t <= 0.0:
+			_flinch_t = FLINCH_LEN * lerpf(1.0, 0.7, _ease())
+			_flinch_age = 0.0
+			_pushed_this_flinch = false
+			return
+	else:
+		_next_flinch -= delta
+		if _next_flinch <= 0.0 and _fold < 0.95:
+			_tense_t = TENSE_LEN * lerpf(1.0, 1.2, _ease())
+			_say("It's tensing up...")
+			_sfx("wriggle_squeak")
 	if holding:
 		_fold = minf(1.0, _fold + FOLD_RATE * (1.0 + 0.6 * _ease()) * delta)
 		if _fold >= 1.0:
@@ -311,7 +339,10 @@ func _sway_x() -> float:
 func press_e() -> float:
 	match game:
 		"towel":
-			if _towel_cool > 0.0 or _folds >= TOWEL_FOLDS:
+			if _folds >= TOWEL_FOLDS:
+				return -1.0
+			if _towel_cool > 0.0:
+				_rush()
 				return -1.0
 			_towel_cool = 0.4
 			var off := absf(_sway_x())
@@ -325,7 +356,10 @@ func press_e() -> float:
 			_sfx("wriggle_squeak")
 			return 0.0
 		"lever":
-			if _lever_cool > 0.0 or _heaves.size() >= HEAVES:
+			if _heaves.size() >= HEAVES:
+				return -1.0
+			if _lever_cool > 0.0:
+				_rush()
 				return -1.0
 			_lever_cool = 0.6
 			var lift := _lever_y()
@@ -394,7 +428,10 @@ func _draw_board() -> void:
 				_board.draw_string(font, to + Vector2(-22, 9), key, HORIZONTAL_ALIGNMENT_CENTER, 44, 24, Color(0.1, 0.08, 0.05))
 		"splint":
 			var flinching := _flinch_t > 0.0
-			_board.draw_circle(c, 46.0, red if flinching else fur)
+			var tense := _tense_t > 0.0
+			var amber := Color(0.95, 0.68, 0.25)
+			var shake := Vector2(sin(_t * 60.0) * 4.0, 0.0) if tense else Vector2.ZERO
+			_board.draw_circle(c + shake, 46.0, red if flinching else (amber if tense else fur))
 			# The wing (or leg) swings from sticking out (open) to snug against the body.
 			var open_ang := lerpf(-PI * 0.75, -PI * 0.08, _fold)
 			var tip := c + Vector2(cos(open_ang), sin(open_ang)) * 110.0
@@ -402,6 +439,8 @@ func _draw_board() -> void:
 			_board.draw_arc(c, 110.0, -PI * 0.75, -PI * 0.08, 32, Color(1, 1, 1, 0.2), 2.0)
 			if flinching:
 				_board.draw_string(font, c + Vector2(-60, -60), "Flinch!", HORIZONTAL_ALIGNMENT_CENTER, 120, 28, red)
+			elif tense:
+				_board.draw_string(font, c + Vector2(-100, 96), "Tensing... let go!", HORIZONTAL_ALIGNMENT_CENTER, 200, 24, amber)
 			elif _holding():
 				_board.draw_string(font, c + Vector2(-60, 90), "gently...", HORIZONTAL_ALIGNMENT_CENTER, 120, 20, green)
 		"soothe":

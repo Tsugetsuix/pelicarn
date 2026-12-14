@@ -72,6 +72,8 @@ func go():
 	menus.close_all()
 	paused = false
 	await shot("hud", 8)
+	root.get_node("Progress").supplies += 1  # the status chips show too: the card must sit below them
+	await shot("hud_chips", 4)
 	ach.unlock("night_owl")
 	await shot("achievement_card", 20)
 	ach.reset_all()

@@ -237,6 +237,28 @@ func run():
 	check(ship.is_aboard_point(g.global_position), "she is aboard (%s)" % ship.to_local(g.global_position))
 	check(Ar.is_registered("puffin"), "the puffin is in the archive")
 	check(await reach("enclosure"), "registering completes 'to_wren'")
+	# Round 3 playtest (B5): before the pen she shows the treatment table.
+	await wait(0.5)
+	check(g.beat == g.Beat.TABLE, "aboard, Wren points to the treatment table first (beat %d)" % g.beat)
+	var table = ship.get_node("TreatTableHead")
+	check(Goals.target(self) == table and Goals.current(self).contains("treatment table"),
+		"the goal and marker point at the table (%s)" % Goals.current(self))
+	check(not Tut.step_relevant(Tut.current_step()), "the pen hint waits while she shows the table")
+	var at_table = await follow_wren(func(): return guide()._path.is_empty() and guide()._path_key == "table", 30.0)
+	check(at_table and g.global_position.distance_to(table.global_position) < 4.0,
+		"she waits by the table (%.1f m)" % g.global_position.distance_to(table.global_position))
+	await goto(table.global_position + ship.global_basis.x * 1.3 + Vector3.UP * 0.3, ship.global_rotation.y + PI / 2.0)
+	await wait(0.3)
+	if player._focused != table:
+		table.interact(player)  # as pressing E does, if the facing is off
+	else:
+		await press("interact")
+	check(c.in_treatment and table.open_ui() != null, "laying it on the table starts the treatment")
+	if table.open_ui():
+		table.open_ui().simulate(0.8)
+	await wait(0.6)
+	check(c.treatments == 1 and player.carried == c, "treated and handed back")
+	check(g.beat == g.Beat.TABLE and Tut.step_relevant(Tut.current_step()), "then the pen hint is back")
 	var p = Goals.target(self)
 	check(p != null and p.is_in_group("enclosure"), "marker points at a free enclosure")
 	var at_pen = await follow_wren(func(): return guide()._path.is_empty() and guide()._path_key == "pen", 30.0)
@@ -301,6 +323,23 @@ func run():
 	print("7. sleep and care")
 	var hammock = ship.get_node("Hammock")
 	await goto(hammock.global_position + Vector3(0, 0.3, 1.3), 0.0)
+	# Round 3 playtest (B11): no sleeping through the day.
+	Clock.time_of_day = 10.0
+	var day_before: int = Clock.day
+	await press("interact")
+	await frames(3)
+	check(Clock.day == day_before and Clock.time_of_day < 11.0, "the hammock won't skip the day at 10:00")
+	check(hammock.get_prompt().contains("18:00"), "its prompt says when you can sleep (%s)" % hammock.get_prompt())
+	# The first dark night teaches the lantern key (hint line, once).
+	var hap = root.get_node("Happenings")
+	var night_was = hap.today.get("night", "moonlit")
+	hap.today["night"] = "cloudy"
+	Clock.time_of_day = 21.0
+	check(Tut._tip_lantern(), "a cloudy night aboard brings the lantern tip")
+	player.lantern_on = true
+	check(not Tut._tip_lantern(), "not once the lantern is lit")
+	player.lantern_on = false
+	hap.today["night"] = night_was
 	await press("interact")
 	await frames(3)
 	check(c.recovery > 0, "patient recovered overnight")

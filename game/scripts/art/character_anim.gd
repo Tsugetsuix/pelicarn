@@ -449,7 +449,7 @@ func _find_look_target() -> Node3D:
 	if _body == null:
 		return null
 	var f = _body.get("_focused")
-	if f is Node3D and is_instance_valid(f):
+	if is_instance_valid(f) and f is Node3D:
 		return f
 	var best: Node3D = null
 	var best_d := LOOK_RANGE

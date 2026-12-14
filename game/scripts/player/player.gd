@@ -50,6 +50,14 @@ const LanternScript := preload("res://scripts/player/lantern.gd")
 
 ## How far away the player can reach things to interact with.
 @export var reach: float = 2.2
+## Reach up and down (m, from the feet to the thing's origin): no taking the
+## helm from the sand under the ship (playtest round 3, B3). Shelves, animals
+## on slopes and the ramp stay well inside this.
+const REACH_UP := 3.0
+const REACH_DOWN := 1.6
+## Swimming, the body sits low in the water: reach this much further up
+## (the winch hook just above the waves).
+const REACH_SWIM_UP := 1.0
 
 @export_group("Ground")
 @export var walk_speed: float = 5.0
@@ -1209,6 +1217,14 @@ func _surface_of(node: Node) -> String:
 # --- Interaction (owned by the interaction worker) ------------------------------
 
 ## Finds the closest interactable in reach, roughly in front of us.
+## True when `point` is within reach up or down from our feet (`slack` m extra,
+## for the host's check of a client's E).
+func in_vertical_reach(point: Vector3, slack: float = 0.0) -> bool:
+	var dy := point.y - global_position.y
+	var up := REACH_UP + (REACH_SWIM_UP if _swimming else 0.0)
+	return dy <= up + slack and dy >= -REACH_DOWN - slack
+
+
 func _update_focus() -> void:
 	var best: Node3D = null
 	var best_dist := reach
@@ -1225,6 +1241,8 @@ func _update_focus() -> void:
 		if n.has_method("can_interact") and not n.can_interact(self):
 			continue
 		var to := n.global_position - global_position
+		if not in_vertical_reach(n.global_position):
+			continue
 		to.y = 0.0
 		var dist := to.length()
 		if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
