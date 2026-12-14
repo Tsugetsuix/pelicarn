@@ -35,6 +35,10 @@ Last updated: 2026-12-12
 - **Achievements (2026-12-13).** Romke asked for the base now: 39 achievements (5 secret) across the notebook, rescue and care, the ship, exploring and co-op, kept per player like on Steam and ready to map onto Steam achievements; more can be added closer to launch. See "Pelicarn achievements.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
+- **Injury cases (2026-12-13).** Romke after playing: catching shouldn't just be picking it up into a basket; each injury or sickness case needs its own hands-on gimmick. Every hurt animal now has a case (fishing line, hurt wing, hurt leg, thorns, oil, chill, stuck in mud) that shows on the animal, gives a ~10 s first-aid game in the field before you can carry it (untangle, splint, soothe, towel, warm, lever), and picks its treatment table game (new: wash). Gentle work keeps it calmer; you can't fail. Co-op: one player does it, a second can hold it still. Details in CLAUDE.md "Injury cases"; numbers are guesses until a playtest.
+
+- **Guided opening (2026-12-14).** Romke after playing: the start had Wren talking from the boat while you stood on the island; the opening should walk you through the basics before letting you go. Now a new game starts at the foot of the beak ramp with Archivist Wren beside you. She says hello, walks you to the hurt puffin (waiting when you fall behind), crouches and whispers how to creep up (C), toss a treat (F) and give first aid (E), walks back up the ramp with you, adds the puffin to the archive, shows you a free pen and the food crate, then says "from here it's your call" and goes back to her desk in the head room. Lines are short subtitles, input is never blocked, F1 skips. Works in co-op (the host runs her, friends see her). Lines and numbers in `scripts/data/opening_db.gd` are guesses until a playtest.
+
 ## World map
 
 Decided 2026-12-12 (Romke: take inspiration from One Piece's geography of different oceans, each with its own regions and creatures). Names and lore are our own.

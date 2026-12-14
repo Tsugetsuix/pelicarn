@@ -158,7 +158,8 @@ var _land_scale: Vector3 = Vector3.ONE
 var _crouch_amount: float = 0.0
 var _spawn_point: Vector3
 var carried: Node3D = null
-## True while riding along on a voyage: you can look around but not walk.
+## True while aboard on an autopilot voyage. You can still walk the deck, look
+## around and use things; the deck carries you (_follow_deck).
 var riding: bool = false
 ## True while the steam umbrella is open (synced; glider.gd decides).
 var gliding: bool = false
@@ -440,9 +441,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var rel: Vector2 = (event as InputEventMouseMotion).relative
 		_look(rel * _look_sensitivity())
-	elif event.is_action_pressed("interact") and not riding:
+	elif event.is_action_pressed("interact"):
 		_on_interact_pressed()
-	elif InputMap.has_action("toss") and event.is_action_pressed("toss") and not riding:
+	elif InputMap.has_action("toss") and event.is_action_pressed("toss"):
 		_on_toss_pressed()
 	elif InputMap.has_action("lantern") and event.is_action_pressed("lantern"):
 		lantern.toggle()
@@ -508,16 +509,10 @@ func _physics_process(delta: float) -> void:
 	var input := _read_input()
 	if Events.ui_open:
 		input = {"move": Vector2.ZERO, "jump": false, "jump_held": false, "sprint": false, "crouch": false, "look": Vector2.ZERO}
-	crouching = bool(input.get("crouch", false)) and not _swimming and not _climbing and not riding
+	crouching = bool(input.get("crouch", false)) and not _swimming and not _climbing
 	var stick: Vector2 = input.look
 	if stick != Vector2.ZERO:
 		_look(stick * float(_setting("stick_sensitivity", stick_sensitivity)) * delta)
-	# Riding along: look around only. In co-op the deck carries us, so we can
-	# walk around while the ship flies.
-	if riding and not _online():
-		_stuck_time = 0.0
-		return
-
 	if _climbing:
 		_stuck_time = 0.0
 		_climb_step(delta)
@@ -790,7 +785,10 @@ func _after_move(delta: float, input: Dictionary, dir: Vector3, fall_before: flo
 	_update_focus()
 	_write_net_state()
 	var ship := _ship_node()
-	_deck_on = ship != null and get_parent() != ship and (riding or (ship.is_aboard(self) and _on_ship_or_air(ship)))
+	# Riders (autopilot voyage) stay carried even when the climbing deck dips
+	# them a hand's width below the Aboard box for a frame.
+	_deck_on = ship != null and get_parent() != ship and not _swimming \
+		and (riding or ship.is_aboard(self)) and _on_ship_or_air(ship)
 
 
 ## Standing on the ship (or in the air above it), not on the ground beside
@@ -1349,23 +1347,16 @@ var _world_parent: Node = null
 func start_riding(ship: Node3D) -> void:
 	glider.close()
 	riding = true
-	velocity = Vector3.ZERO
 	# Wherever we ride along is a good place to come back to after a fall.
 	_safe_node = ship
 	_safe_local = ship.to_local(global_position)
-	# Co-op: synced players must keep their place in the tree (moving them
-	# would break their sync), so there the deck carries them instead
-	# (_follow_deck).
-	if _online():
-		_world_parent = null
-		return
-	_world_parent = get_parent()
-	reparent(ship, true)
+	# Romke's playtest: no longer locked in place on a voyage. We keep our
+	# place in the tree (co-op sync needs that anyway) and the deck carries
+	# us (_follow_deck), so everyone can walk around while the ship flies.
+	_world_parent = null
 
 
 func stop_riding() -> void:
-	if _world_parent:
-		reparent(_world_parent, true)
 	_world_parent = null
 	riding = false
 

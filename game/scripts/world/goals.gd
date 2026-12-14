@@ -49,6 +49,12 @@ static func _best(tree: SceneTree) -> Array:
 	for g in _progress_goals(progress, tree, ship):
 		if g[0] < best[0]:
 			best = g
+	# The guided opening: while Archivist Wren walks with you, follow her.
+	var guide: Node = tree.get_first_node_in_group("wren_guide")
+	if guide and guide.has_method("goal") and not guide.is_queued_for_deletion():
+		var gg: Array = guide.goal()
+		if not gg.is_empty() and int(gg[0]) <= int(best[0]):
+			best = gg
 	if best[1] != "":
 		return best
 	return [100, "Explore! Find animals you haven't met yet.", null]
@@ -111,12 +117,20 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 				var catch_tip := _catch_hint(c, tree_players(c))
 				if catch_tip != "":
 					return [4, catch_tip, c]
+			var words: String = str(c.call("injury_words")) if c.has_method("injury_words") else ""
+			if words != "" and c.get("in_aid"):
+				return [4, "First aid for the %s, then carry it aboard." % name, c]
+			if words != "":
+				return [4, "A %s %s. Help it, then carry it aboard." % [name, words], c]
 			return [4, "Catch the hurt %s and bring it aboard." % name, c]
 		var anchor: Node = ship.find_anchor(island) if ship else null
 		if not spotted:
 			return [99, "", null]
 		if anchor and not anchor.is_reachable():
 			return [9, "A hurt %s is on %s. %s" % [name, island_name, anchor.locked_reason()], _ship_node(ship, "Workbench")]
+		var case_words: String = str(c.call("injury_words")) if c.has_method("injury_words") else ""
+		if case_words != "":
+			return [6, "A %s %s is on %s. Fly there from the helm." % [name, case_words, island_name], helm]
 		return [6, "A hurt %s is on %s. Fly there from the helm." % [name, island_name], helm]
 
 	# In care.

@@ -265,6 +265,9 @@ func save() -> void:
 			"enclosure": enclosures.find(c.enclosure),
 			"treatments": c.treatments,
 			"treat_bonus": c.treat_bonus,
+			"injury": c.injury,
+			"aided": c.aided,
+			"aid_score": c.aid_score,
 			"nature": c.nature,
 			"treat_today": c.treat_today,
 			"company": c.company,
@@ -341,6 +344,10 @@ func load_into(world: Node) -> void:
 		c.days_unfed = int(cd.days_unfed)
 		c.treatments = int(cd.get("treatments", 0))
 		c.treat_bonus = float(cd.get("treat_bonus", 0.0))
+		# Injury case (saves from before cases get one picked by the creature).
+		c.injury = str(cd.get("injury", ""))
+		c.aided = bool(cd.get("aided", int(cd.state) != 0))
+		c.aid_score = float(cd.get("aid_score", 0.5))
 		# Older saves had no natures: keep the one it rolled on arrival.
 		if str(cd.get("nature", "")) != "" or CreatureFamilies.family_of(str(cd.species)) == "legendary":
 			c.nature = str(cd.get("nature", ""))

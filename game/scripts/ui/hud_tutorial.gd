@@ -9,7 +9,8 @@ extends Control
 ## - crew chatter becomes a subtitle.
 ## Never takes input.
 
-## Seconds into a step before its key hint appears (the first step: at once).
+## Seconds into a step before its key hint appears (the first step: at once;
+## a step's own "hesitate" wins, e.g. the opening's creep/treat/first-aid keys).
 const HESITATE := 12.0
 
 var objective: Node = null
@@ -60,7 +61,7 @@ func _process(delta: float) -> void:
 	if ev and ev.ui_open:
 		return
 	_step_time += delta
-	if _step_time >= (0.0 if _step.get("id") == "move" else HESITATE):
+	if _step_time >= (0.0 if _step.get("id") == "move" else float(_step.get("hesitate", HESITATE))):
 		_hint_shown = true
 		objective.show_hint(str(_step.text), true)
 

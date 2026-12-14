@@ -233,6 +233,7 @@ func _physics_process(delta: float) -> void:
 	if pilot_peer != 0 and not _pilot_present():
 		leave_helm()
 	if ship.traveling:
+		ship.step_voyage(delta)
 		return
 	if docking != null:
 		_dock_step(delta)

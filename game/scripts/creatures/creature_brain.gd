@@ -150,6 +150,23 @@ func _ready() -> void:
 	_make_bubble()
 
 
+## The injury case changes the family's numbers (InjuryDB "brain": numbers
+## multiply, true/false replace; "pinned" = it can't run off, it struggles
+## on the spot). Called by the creature whenever its case or first aid changes.
+func apply_injury(mods: Dictionary) -> void:
+	_injury_mods = mods
+	refresh_params()
+
+
+## The injury case's number changes (kept so a nature change re-applies them).
+var _injury_mods: Dictionary = {}
+
+
+## True while it can't run away (tangled, stuck).
+func pinned() -> bool:
+	return bool(p.get("pinned", false))
+
+
 func family() -> String:
 	return str(p.get("family", ""))
 
@@ -164,6 +181,12 @@ func refresh_params() -> void:
 	var sid: String = str(creature.get("species_id"))
 	p = CreatureFamilies.params(sid)
 	CreatureNatures.apply(p, nature())
+	for k in _injury_mods:
+		var v: Variant = _injury_mods[k]
+		if v is bool or not p.has(k):
+			p[k] = v
+		else:
+			p[k] = float(p[k]) * float(v)
 	stamina = minf(stamina, float(p.stamina))
 
 
@@ -174,6 +197,9 @@ func style() -> String:
 ## True while the creature is loose: wild, not carried, not aboard the ship.
 func is_active() -> bool:
 	if creature == null or not creature.is_inside_tree() or not (creature.is_in_group("creature") or creature.is_in_group("wildlife")):
+		return false
+	# Holding still while someone gives it first aid (field_aid.gd).
+	if bool(creature.get("in_aid")):
 		return false
 	if int(creature.get("state")) != 0 or creature.get("carrier") != null:
 		return false
@@ -290,7 +316,7 @@ func mood() -> String:
 		S.HIDE:
 			return "In its shell" if style() == "shell" else "Hiding"
 		S.CORNERED:
-			return "Cornered!"
+			return "Struggling" if pinned() else "Cornered!"
 		S.TIRED:
 			return "Worn out"
 		S.SEEK_FOOD:
@@ -321,6 +347,10 @@ func hint() -> String:
 		S.HIDE:
 			if not bool(p.get("catch_anyway", false)):
 				return "The %s is hiding: crouch ({crouch}), keep still and wait, or toss food ({toss})." % name
+	if pinned():
+		var case_hint := str(InjuryDB.get_case(str(creature.get("injury"))).get("hint", ""))
+		if case_hint != "":
+			return case_hint % name
 	return str(p.get("hint", "Catch the %s.")) % name
 
 
@@ -531,7 +561,13 @@ func _think(delta: float) -> void:
 			_speed_now = 0.0
 			_face(_threat - creature.global_position, delta, true)
 			if _timer <= 0.0:
-				if alert >= FLEE_END:
+				if pinned():
+					# Caught fast: it struggles, then calms down where it is.
+					if alert >= FLEE_END:
+						_timer = CORNER_TIME
+					else:
+						_set_state(S.ALERT)
+				elif alert >= FLEE_END:
 					_set_state(S.FLEE)
 				else:
 					_set_state(S.ALERT)
@@ -594,6 +630,12 @@ func _react() -> void:
 	scares += 1
 	routine = ""
 	_flock_alarm()
+	if pinned():
+		# Tangled or stuck: it can't get away, it struggles on the spot.
+		_set_state(S.CORNERED)
+		_timer = CORNER_TIME
+		_speed_now = 0.0
+		return
 	if trick == "blink" and _blink_t < 0.0:
 		_blink_t = 0.0
 		_set_state(S.FLEE)
@@ -642,6 +684,9 @@ func showing_need() -> String:
 
 
 func _start_wander() -> void:
+	if pinned():
+		_timer = randf_range(2.0, 4.0)
+		return
 	var home: Vector3 = creature.get("found_position")
 	var to_home := _flat(home - creature.global_position)
 	var away := Vector3.ZERO
@@ -924,7 +969,7 @@ func _update_looks(delta: float) -> void:
 	anim_speed = clampf(_speed_now / 0.9, 0.7, 3.0) if want_anim == "walk" else 1.0
 	var hide_want := 1.0 if state == S.HIDE else (0.5 if state == S.ROUTINE and routine == "nest" else 0.0)
 	hide_amount = move_toward(hide_amount, hide_want, delta * 4.0)
-	var lift_want := 1.6 if str(p.get("trick", "")) == "glide" and state in [S.ALERT, S.FLEE, S.CORNERED] else 0.0
+	var lift_want := 1.6 if str(p.get("trick", "")) == "glide" and not pinned() and state in [S.ALERT, S.FLEE, S.CORNERED] else 0.0
 	lift_y = move_toward(lift_y, lift_want, delta * 1.5)
 	if state not in [S.FLEE, S.WANDER, S.SEEK_FOOD, S.SOCIAL]:
 		hop_y = 0.0
