@@ -145,7 +145,7 @@ func reset_state() -> void:
 	GameClock.paused = false
 	Archive.data = {}
 	Progress.reset()
-	for auto in ["Happenings", "Keepsakes", "Restoration"]:
+	for auto in ["Happenings", "Keepsakes", "Restoration", "Livery"]:
 		var n := get_node_or_null("/root/" + auto)
 		if n and n.has_method("reset"):
 			n.reset()
@@ -242,7 +242,7 @@ func save() -> void:
 	if tutorial and tutorial.has_method("to_dict"):
 		data["tutorial"] = tutorial.to_dict()
 	# Daily happenings, cabins, keepsakes and released friends.
-	for pair in [["happenings", "Happenings"], ["keepsakes", "Keepsakes"], ["restoration", "Restoration"]]:
+	for pair in [["happenings", "Happenings"], ["keepsakes", "Keepsakes"], ["restoration", "Restoration"], ["livery", "Livery"]]:
 		var n := get_node_or_null("/root/" + pair[1])
 		if n and n.has_method("to_dict"):
 			data[pair[0]] = n.to_dict()
@@ -297,7 +297,7 @@ func load_into(world: Node) -> void:
 	var tutorial := get_node_or_null("/root/Tutorial")
 	if tutorial and tutorial.has_method("from_dict") and data.has("tutorial"):
 		tutorial.from_dict(data.tutorial)
-	for pair in [["happenings", "Happenings"], ["keepsakes", "Keepsakes"], ["restoration", "Restoration"]]:
+	for pair in [["happenings", "Happenings"], ["keepsakes", "Keepsakes"], ["restoration", "Restoration"], ["livery", "Livery"]]:
 		var n := get_node_or_null("/root/" + pair[1])
 		if n and n.has_method("from_dict"):
 			if data.has(pair[0]):

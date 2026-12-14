@@ -34,7 +34,7 @@ import sys
 import bpy  # noqa: I001  (bpy first: it makes bmesh/mathutils importable)
 import bmesh
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +53,10 @@ TEX_MAX = 1024
 ## distance of the clothes.
 SKIN_KEEP = ("Head", "neck_01", "upperarm_", "lowerarm_", "hand_", "index_", "middle_", "pinky_", "ring_", "thumb_")
 SKIN_CUT = 0.045
+## Forearm skin closer outside the cloth than this is cut too (it would show through).
+SKIN_UNDER = 0.004
+## ...and forearm skin this close to the cloth on either side (the elbow poked through the sleeve).
+SKIN_NEAR = 0.018
 ## Parts with more triangles than this are decimated to it (Godot budget, see asset_check.gd).
 PART_TRIS = {"Body": 7000, "Head": 6000, "Hair": 1800, "Beard": 1200}
 
@@ -280,8 +284,12 @@ def add_part(path, arm):
     return meshes
 
 
-def cut_skin(body, cloth):
-    """Remove the body skin under the clothes (it would poke through)."""
+HAND_BONES = ("hand_", "index_", "middle_", "pinky_", "ring_", "thumb_")
+
+
+def cut_skin(body, cloth, gloved=False):
+    """Remove the body skin under the clothes (it would poke through); `gloved` drops the
+    hands too (the women's outfit has gloves, and fingertips showed through them)."""
     trees = []
     for c in cloth:
         cb = bmesh.new()
@@ -302,7 +310,20 @@ def cut_skin(body, cloth):
             continue
         if g in ("Head", "neck_01"):
             continue
+        if gloved and g.startswith(HAND_BONES):
+            kill.append(v)
+            continue
         p = mw @ v.co
+        if not gloved and g.startswith(("lowerarm_",) + HAND_BONES):
+            # Bare forearms show below the men's short sleeves: only cut skin that is actually
+            # under the cloth (behind its surface), or a gap opens between sleeve and arm.
+            # (The women's bracers have no consistent inside, so they keep the plain cut.)
+            for t in trees:
+                loc, n, _i, _d = t.find_nearest(p, SKIN_CUT)
+                if loc is not None and ((p - loc).dot(n) < SKIN_UNDER or (p - loc).length < SKIN_NEAR):
+                    kill.append(v)
+                    break
+            continue
         if any(t.find_nearest(p, SKIN_CUT)[0] is not None for t in trees):
             kill.append(v)
     bmesh.ops.delete(bm, geom=kill, context="VERTS")
@@ -562,7 +583,40 @@ def make_clips(rig, names):
                         pbs.append(pb)
                 key_bones(pbs, f)
             rig.animation_data.action = None
+        _relax_fingers(a)
     return made
+
+
+## The UAL clips curl the fingers hard: fists on the men, claws on the women (whose longer
+## gloved fingers spread). Every clip keeps only this share of the finger bends.
+FINGER_CURL = 0.45
+FINGERS = ("index_", "middle_", "ring_", "pinky_", "thumb_")
+
+
+def _relax_fingers(a):
+    """Ease every finger bone's rotation in clip `a` towards its rest pose (straight)."""
+    by_bone = {}
+    for fc in _fcurves(a):
+        dp = fc.data_path
+        if not dp.endswith("rotation_quaternion") or '"' not in dp:
+            continue
+        bone = dp.split('"')[1]
+        if bone.startswith(FINGERS):
+            by_bone.setdefault(bone, {})[fc.array_index] = fc
+    rest = Quaternion()
+    for bone, fcs in by_bone.items():
+        if len(fcs) != 4:
+            continue
+        frames = sorted({round(k.co[0]) for fc in fcs.values() for k in fc.keyframe_points})
+        vals = []
+        for f in frames:
+            q = Quaternion([fcs[i].evaluate(f) for i in range(4)])
+            q.normalize()
+            vals.append(rest.slerp(q, FINGER_CURL))
+        for i in range(4):
+            fcs[i].keyframe_points.clear()
+            for f, q in zip(frames, vals):
+                fcs[i].keyframe_points.insert(f, q[i], options={"FAST"})
 
 
 def _fcurves(a):
@@ -604,6 +658,221 @@ def put_clips(arm, actions):
         st = tr.strips.new(name, int(a.frame_range[0]), a)
         if hasattr(st, "action_slot") and a.slots:
             st.action_slot = a.slots[0]
+
+
+# ---------------------------------------------------------------- hats over hair
+
+## Hats are refitted from our old heads, so the new scalp and hair poke through them.
+## Seen from the middle of the head, every hat point must sit at least HAT_CLEAR outside
+## the scalp, and hair under a hat at least HAIR_UNDER inside the hat's cloth.
+HAT_CLEAR = 0.008
+HAIR_UNDER = 0.006
+HAIR_FLOOR = 0.003
+HAT_SPREAD = 0.25
+HAT_EVEN_PCT = 90
+HAT_MAX_GROW = 1.25
+## Looks whose hair is meant to come out through the top of the hat (Look3's bun through
+## the headscarf): hair higher than this share of the way from the middle of the head to
+## the top of the cloth is left showing.
+HAIR_SHOWS = {"Look3_Hat": 0.6}
+
+
+def _bvh(objs, face_ok=None):
+    """BVH of `objs` (world space), optionally only faces where face_ok(obj, poly) is true."""
+    verts, polys = [], []
+    for o in objs:
+        mw = o.matrix_world
+        base = len(verts)
+        verts += [tuple(mw @ v.co) for v in o.data.vertices]
+        for p in o.data.polygons:
+            if face_ok is None or face_ok(o, p):
+                polys.append([base + i for i in p.vertices])
+    if not polys:
+        return None
+    return BVHTree.FromPolygons(verts, polys)
+
+
+def _outer(tree, c, d):
+    """Distance from c to the outermost surface of `tree` along direction d (None if missed)."""
+    if tree is None:
+        return None
+    hit = tree.ray_cast(c + d * 2.0, -d, 2.0)
+    if hit[0] is None:
+        return None
+    return 2.0 - hit[3]
+
+
+def _is_hair(o, p):
+    m = o.data.materials[p.material_index] if o.data.materials else None
+    return m is not None and m.name.split(".")[0] in ("hair", "npc_hair")
+
+
+def _neighbours(o):
+    nb = [set() for _ in o.data.vertices]
+    for e in o.data.edges:
+        a, b = e.vertices
+        nb[a].add(b)
+        nb[b].add(a)
+    return nb
+
+
+def _push(o, c, delta, mask):
+    """Move the masked vertices of `o` along the ray from c by delta (smoothed, never less)."""
+    nb = _neighbours(o)
+    d = np.array(delta)
+    for _ in range(4):
+        d2 = d.copy()
+        for i, ns in enumerate(nb):
+            if mask[i] and ns:
+                d2[i] = (d[i] + sum(d[j] for j in ns if mask[j])) / (1 + sum(1 for j in ns if mask[j]))
+        d = np.maximum(d2, delta) if np.any(delta > 0) else np.minimum(d2, delta)
+    mw = o.matrix_world
+    inv = mw.inverted()
+    moved = 0
+    for i, v in enumerate(o.data.vertices):
+        if not mask[i] or abs(d[i]) < 1e-5:
+            continue
+        p = mw @ v.co
+        r = (p - c)
+        if r.length < 1e-4:
+            continue
+        v.co = inv @ (p + r.normalized() * float(d[i]))
+        moved += 1
+    return moved
+
+
+def head_centre(arm, head):
+    co = world_coords(head)
+    co = co[[g == "Head" for g in dominant(head)]]
+    lo, hi = bbox_of(co)
+    hb = arm.matrix_world @ arm.data.bones["Head"].head_local
+    # Middle of the skull: box centre sideways and front-back, a little above the head bone.
+    return Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hb.z + (hi[2] - hb.z) * 0.45))
+
+
+def _grow(o, c, need):
+    """Scale `o` about c: evenly by what most of its vertices need (HAT_EVEN_PCT), plus a
+    factor that changes smoothly with direction for the rest: each vertex that needs more
+    spreads that to its neighbours within about HAT_SPREAD radians, so a hat's shells,
+    band and trim grow together and don't tear."""
+    mw = o.matrix_world
+    pts = np.array([tuple(mw @ v.co) for v in o.data.vertices]) - np.array(tuple(c))
+    r = np.linalg.norm(pts, axis=1)
+    dirs = pts / np.maximum(r, 1e-6)[:, None]
+    idx = np.nonzero(need > 1.0)[0]
+    if not len(idx):
+        return 0
+    # One even scale for most of it (keeps bands, buckles and brims in shape), and a
+    # smooth local bulge for the few spots that need more than that.
+    base = float(np.percentile(need[idx], HAT_EVEN_PCT))
+    k = np.full(len(pts), base)
+    rest = need / base
+    j_all = np.nonzero(rest > 1.0)[0]
+    for start in range(0, len(j_all), 256):
+        j = j_all[start:start + 256]
+        cos = np.clip(dirs @ dirs[j].T, -1.0, 1.0)
+        w = np.exp(-(np.arccos(cos) / HAT_SPREAD) ** 2)
+        k = np.maximum(k, base * (1.0 + ((rest[j] - 1.0)[None, :] * w).max(axis=1)))
+    inv = mw.inverted()
+    for i, v in enumerate(o.data.vertices):
+        if k[i] > 1.0 + 1e-4:
+            v.co = inv @ (c + Vector(tuple(pts[i] * k[i])))
+    return int((k > 1.0 + 1e-4).sum())
+
+
+def fit_hats(arm, head, hats, under_hair, hat_hair=None):
+    """Grow each hat out of the scalp (`head` and `under_hair`), then pull hair that still
+    pokes out through the cloth back under it: the hair faces inside each hat mesh (the
+    player's looks), and the separate `hat_hair` meshes, which must stay under every hat
+    they are worn with (NPCs)."""
+    c = head_centre(arm, head)
+    # Only the head itself: the head mesh also holds the neck, arms and hands.
+    on_head = {head.name: [g == "Head" for g in dominant(head)]}
+    scalp = _bvh([head] + [h for h in under_hair if h is not None],
+                 lambda ob, p: ob.name not in on_head or all(on_head[ob.name][i] for i in p.vertices))
+    for hat in hats:
+        mw = hat.matrix_world
+        cloth_v = np.zeros(len(hat.data.vertices), bool)
+        hair_v = np.zeros(len(hat.data.vertices), bool)
+        for p in hat.data.polygons:
+            for i in p.vertices:
+                if _is_hair(hat, p):
+                    hair_v[i] = True
+                else:
+                    cloth_v[i] = True
+        cloth_v &= ~hair_v
+        # The cloth goes over the scalp and over the look's own hair (a fringe, a bob).
+        under = scalp
+        if hair_v.any():
+            under = _bvh([head, hat] + [h for h in under_hair if h is not None],
+                         lambda ob, p: (_is_hair(ob, p) if ob is hat else
+                                        ob.name not in on_head or all(on_head[ob.name][i] for i in p.vertices)))
+        need = np.ones(len(hat.data.vertices))
+        for i, v in enumerate(hat.data.vertices):
+            if not cloth_v[i]:
+                continue
+            r = mw @ v.co - c
+            s = _outer(under, c, r.normalized())
+            if s is not None and r.length < s + HAT_CLEAR:
+                k = (s + HAT_CLEAR) / max(r.length, 1e-3)
+                # Much deeper than the scalp = a hidden inner part (a strap end): leave it.
+                if k <= HAT_MAX_GROW:
+                    need[i] = k
+        n1 = _grow(hat, c, need)
+        n2 = _tuck(hat, c, [hat], scalp, hair_v, HAIR_SHOWS.get(hat.name.split("__")[0])) if hair_v.any() else 0
+        log("hat fit", hat.name, "grown", n1, "max", round(float(need.max()), 3), "hair tucked", n2)
+    for hh in hat_hair or []:
+        n = _tuck(hh, c, hats, scalp, np.ones(len(hh.data.vertices), bool))
+        log("hat hair", hh.name, "tucked", n)
+
+
+def _tuck(o, c, hats, scalp, mask, shows=None):
+    """Pull hair vertices of `o` that stick out through the cloth of `hats` back in under
+    the nearest cloth, but never into the scalp. Hair already hidden inside a cloth shell
+    (the next cloth further out faces outwards) is left alone, and so is hair above
+    `shows` of the cloth's height over c: that is meant to show (a bun through a headscarf)."""
+    cloth = [t for t in (_bvh([h], lambda ob, p: not _is_hair(ob, p)) for h in hats) if t]
+    mw = o.matrix_world
+    delta = np.zeros(len(o.data.vertices))
+    keep_above = None
+    if shows is not None:
+        top = max((h.matrix_world @ v.co).z for h in hats for v in h.data.vertices)
+        keep_above = c.z + (top - c.z) * shows
+    for i, v in enumerate(o.data.vertices):
+        if not mask[i]:
+            continue
+        p = mw @ v.co
+        if keep_above is not None and p.z > keep_above:
+            continue
+        r = p - c
+        d = r.normalized()
+        s = _outer(scalp, c, d)
+        start = s if s is not None else 0.0
+        if r.length <= start:
+            continue
+        lim = None
+        for t in cloth:
+            h = t.ray_cast(c + d * start, d, r.length - start)
+            if h[0] is None:
+                continue
+            beyond = t.ray_cast(p + d * 1e-4, d, 1.0)
+            if beyond[0] is not None and beyond[1].dot(d) > 0:
+                continue  # inside a shell: hidden
+            f = start + h[3] - HAIR_UNDER
+            lim = f if lim is None else min(lim, f)
+        if lim is None:
+            continue
+        if s is not None:
+            lim = max(lim, s + HAIR_FLOOR)
+        if r.length > lim:
+            delta[i] = lim - r.length
+    # Each vertex on its own: smoothing would drag hair that should show (a bun) in too.
+    inv = mw.inverted()
+    for i, v in enumerate(o.data.vertices):
+        if delta[i] < 0.0:
+            p = mw @ v.co
+            v.co = inv @ (p + (p - c).normalized() * float(delta[i]))
+    return int((delta < 0.0).sum())
 
 
 # ---------------------------------------------------------------- build
@@ -662,7 +931,7 @@ def build(cid):
                 set_mat(o, make_mat(src, "boot_q", tint=False))
             else:
                 set_mat(o, make_mat(src, pfx + "coat"))
-        cut_skin(parts["body"], cloth)
+        cut_skin(parts["body"], cloth, gloved=tag == "F")
         set_mat(parts["body"], make_mat(parts["body"].data.materials[0], pfx + "skin"))
         hair_src = parts["brows"].data.materials[0]
         set_mat(parts["brows"], make_mat(hair_src, pfx + "hair"))
@@ -702,6 +971,21 @@ def build(cid):
             refit(c, src_reg, dst_reg, dst_h, arm)
             if g == "Scarf":
                 trim_back_tail(c, dst_reg[1], dst_h)
+        hats = [bpy.data.objects[g + "__" + tag] for g in gear_names
+                if g.startswith(("Hat_", "Look")) and (g + "__" + tag) in bpy.data.objects]
+        if npc:
+            # Under a hat NPCs wear long or buzzed hair: copies of those, tucked in under every hat.
+            tucked = []
+            for style in ("Hair_Long", "Hair_Bald"):
+                src = bpy.data.objects[style + "__" + tag]
+                t = src.copy()
+                t.data = src.data.copy()
+                bpy.context.scene.collection.objects.link(t)
+                t.name = t.data.name = style + "Hat__" + tag
+                tucked.append(t)
+            fit_hats(arm, head, hats, [], tucked)
+        else:
+            fit_hats(arm, head, hats, [])
         # Face +Y like our models (children follow; glTF import leaves quaternion mode).
         arm.rotation_mode = "XYZ"
         arm.rotation_euler = (0, 0, math.pi)

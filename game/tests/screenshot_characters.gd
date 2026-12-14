@@ -7,6 +7,11 @@ extends SceneTree
 #   npcs           every named NPC (crew, islanders, guides) and some villagers, two rows,
 #                  through scenes/npc/npc.tscn + npc_look.gd (<prefix>npcs_named.png,
 #                  <prefix>npcs_villagers.png, <prefix>npcs_faces.png).
+#   hats           every NPC hat on both bodies with long and short hair, close up
+#                  (<prefix>hats_<M|F>_<long|short>.png; env SHOT_GLB picks another npc glb): checks hair and heads poking through.
+#   clips          the player (env SHOT_LOOK; or SHOT_GLB an npc glb, SHOT_FEM=1 for RigF) at two
+#                  moments of each moving clip, front and back (<prefix>clip_<clip>_<t>_<side>.png):
+#                  arms, sleeves, hands.
 #   world          in the game: the player with Old Maren on Puffin Isle, and at the
 #                  Saltmere quay with Tam and the townsfolk (<prefix>world_*.png).
 # Uses LookToonify in the studio shots too, so materials look as in the game.
@@ -61,6 +66,10 @@ func go() -> void:
 			await _player_shots(a[3] if a.size() > 3 else "res://assets/characters/player/player.glb")
 		"npcs":
 			await _npc_shots()
+		"hats":
+			await _hat_shots()
+		"clips":
+			await _clip_shots()
 		"world":
 			await _world_shots()
 	quit()
@@ -315,3 +324,87 @@ func _world_shots() -> void:
 		cam.global_position = c + Vector3(3.5, 1.6, 4.5)
 		cam.look_at(c)
 		await _shot("world_saltmere_town", 4)
+
+
+const HATS := ["Hat_Bandana", "Hat_Beanie", "Hat_Brim", "Hat_Cap", "Hat_Souwester", "Hat_Top"]
+
+
+func _hat_shots() -> void:
+	_studio()
+	var glb := OS.get_environment("SHOT_GLB")
+	if glb == "":
+		glb = "res://assets/characters/npc/npc.glb"
+	for sex in ["M", "F"]:
+		for hair_base in ["Hair_Long", "Hair_Bald"]:
+			var nodes := []
+			for i in HATS.size():
+				var m: Node3D = load(glb).instantiate()
+				world.add_child(m)
+				m.position = Vector3((i - 2.5) * 0.6, 0, 0)
+				m.rotation.y = PI - 0.45
+				var hair: String = hair_base
+				if not m.find_children(hair + "Hat", "Node3D", true, false).is_empty():
+					hair += "Hat"
+				var head := "Head_A" if sex == "M" else "Head_B"
+				for c in m.find_children("*", "Node3D", true, false):
+					var nm := str(c.name)
+					if nm == "RigM" or nm == "RigF":
+						c.visible = nm == "Rig" + sex
+					elif nm.begins_with("Hair_"):
+						c.visible = nm == hair
+					elif nm.begins_with("Hat_"):
+						c.visible = nm == HATS[i]
+					elif nm.begins_with("Head_"):
+						c.visible = nm == head
+					elif c is MeshInstance3D and nm != "Body":
+						c.visible = false
+				_pose(m, "idle", 0.4)
+				nodes.append(m)
+			cam.fov = 24.0
+			cam.position = Vector3(0, 1.75, 4.6)
+			cam.look_at(Vector3(0, 1.55, 0))
+			await _shot("hats_%s_%s" % [sex, "long" if hair_base == "Hair_Long" else "short"], 10)
+			for n in nodes:
+				(n as Node3D).queue_free()
+			await process_frame
+
+
+const CLIPS := ["walk", "run", "sprint", "carry_walk", "wave", "cheer", "clap", "pickup", "talk", "swim", "sit", "point"]
+
+
+func _clip_shots() -> void:
+	_studio()
+	var look := int(OS.get_environment("SHOT_LOOK")) if OS.get_environment("SHOT_LOOK") != "" else 0
+	var glb := OS.get_environment("SHOT_GLB")
+	if glb == "":
+		glb = "res://assets/characters/player/player.glb"
+	var cl: Script = load("res://scripts/art/crew_look.gd")
+	var m: Node3D = load(glb).instantiate()
+	world.add_child(m)
+	if cl.call("has_looks", m):
+		cl.call("use_vertex_colors", m)
+		cl.call("apply", m, look)
+	else:
+		# NPC model: one body, short hair, no hat (arms are what we look at).
+		var fem := OS.get_environment("SHOT_FEM") != ""
+		for c in m.find_children("*", "Node3D", true, false):
+			var nm := str(c.name)
+			if nm == "RigM" or nm == "RigF":
+				c.visible = nm == ("RigF" if fem else "RigM")
+			elif nm.begins_with("Head_"):
+				c.visible = nm == ("Head_B" if fem else "Head_A")
+			elif c is MeshInstance3D and nm != "Body" and nm != "Hair_Short":
+				c.visible = false
+	var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	cam.fov = 34.0
+	for clip in CLIPS:
+		if ap == null or not ap.has_animation(clip):
+			continue
+		for t in [0.2, 0.6]:
+			_pose(m, clip, ap.get_animation(clip).length * t)
+			for side in ["front", "back"]:
+				m.rotation_degrees.y = 180.0 - 25.0 if side == "front" else 25.0
+				var y := 0.55 if clip == "sit" or clip == "swim" else 1.15
+				cam.position = Vector3(0, y + 0.35, 2.9)
+				cam.look_at(Vector3(0, y, 0))
+				await _shot("clip_%s_%d_%s" % [clip, int(t * 10), side], 4)

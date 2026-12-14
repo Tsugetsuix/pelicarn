@@ -52,6 +52,9 @@ func _ready() -> void:
 	var k := get_node_or_null("/root/Keepsakes")
 	if k:
 		k.changed.connect(refresh)
+	var lv := get_node_or_null("/root/Livery")
+	if lv:
+		lv.changed.connect(refresh)
 	refresh()
 
 
@@ -165,7 +168,8 @@ func _build_cabin(i: int) -> void:
 	var t := {}
 	for spec in [["blanket", "Bunk", Vector3(-0.25, 0.0, 0.75)], ["pennant", "Pennant", Vector3(-hw + 0.12, 0.0, -0.1)],
 			["rug", "Rug", Vector3(0.1, 0.0, -0.35)], ["lamp", "Lamp", Vector3(0.95, 0.0, 1.0)],
-			["plant", "Plant", Vector3(-1.1, 0.0, -0.9)], ["shelf", "Shelf", Vector3(hw - 0.2, 0.0, 0.1)]]:
+			["plant", "Plant", Vector3(-1.1, 0.0, -0.9)], ["shelf", "Shelf", Vector3(hw - 0.2, 0.0, 0.1)],
+			["photo", "Photo", Vector3(-0.45, 1.5, hd - 0.1)]]:
 		var body: StaticBody3D = TouchScript.new()
 		body.name = spec[1]
 		body.cabin = i
@@ -202,6 +206,36 @@ func refresh() -> void:
 		(cab.get_node("Light") as OmniLight3D).light_color = lamp_col
 		_draw_plant(_look(t.plant), k.touch(i, "plant"))
 		_draw_shelf(_look(t.shelf), k.trophies_of(owner) if owner != "" else [])
+		var lv := get_node_or_null("/root/Livery")
+		_draw_photo(_look(t.photo), lv.cabin_photo(owner) if lv and owner != "" else null)
+
+
+## The photo pinned on the back wall over the bunk (a blank card until one is
+## pinned with the photo camera, see Livery.pin_photo).
+func _draw_photo(look: Node3D, tex: Texture2D) -> void:
+	_box(look, "Frame", Vector3(0, 0, 0.02), Vector3(1.0, 0.64, 0.04), _mat(WOOD_DARK, "wood"))
+	var q := MeshInstance3D.new()
+	q.name = "Picture"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.9, 0.506)
+	q.mesh = quad
+	q.rotation.y = PI
+	q.position = Vector3(0, 0, -0.005)
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.6
+	if tex:
+		m.albedo_texture = tex
+	else:
+		m.albedo_color = Color(0.93, 0.88, 0.76)
+	q.material_override = m
+	look.add_child(q)
+	if tex == null:
+		# A pencil sketch of the ship on the blank card: two strokes and a dot.
+		_box(look, "SketchHull", Vector3(0.05, -0.08, -0.012), Vector3(0.42, 0.06, 0.005), _mat(Color(0.55, 0.47, 0.38)))
+		_box(look, "SketchBag", Vector3(0.05, 0.08, -0.012), Vector3(0.5, 0.14, 0.005), _mat(Color(0.65, 0.57, 0.47)))
+	# Brass pins in the top corners.
+	_ball(look, "PinL", Vector3(-0.4, 0.26, -0.03), 0.025, _mat(BRASS, "metal"))
+	_ball(look, "PinR", Vector3(0.4, 0.26, -0.03), 0.025, _mat(BRASS, "metal"))
 
 
 ## A fresh "Look" child under a touch (the old one goes).

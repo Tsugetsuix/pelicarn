@@ -43,3 +43,22 @@ with the glb.
 - `tests/asset_check.gd` (characters budget 100000 triangles: each glb holds both rigs)
 - `tests/smoke_people.gd`, `tests/crew_looks_sheet.gd -- check`
 - shots: `tests/screenshot_characters.gd -- player|npcs <dir> <prefix>` in Forward+ (see CLAUDE.md)
+
+## Hats over hair (2026-12-14)
+
+Our hats were refitted from the old, smaller heads, so the new scalps and hair poked through
+them. `fit_hats()` in `build_q.py` fixes that at build time, seen from the middle of the head:
+
+- every hat grows (mostly evenly, `HAT_EVEN_PCT`, plus a smooth local bulge, `HAT_SPREAD`)
+  until its cloth sits `HAT_CLEAR` outside the scalp (and, for the player's looks, outside
+  the look's own hair). Parts more than `HAT_MAX_GROW` inside are hidden inner bits, left be.
+- hair that still comes out through the cloth is pulled in under it, never into the scalp.
+  `HAIR_SHOWS` keeps hair that is meant to show through a hat (Look3's bun).
+- NPCs wear `Hair_LongHat` / `Hair_BaldHat` under any hat: copies of long and buzzed hair
+  tucked under every hat (`npc_look.gd HAT_HAIR_COPY`).
+
+Also: the UAL clips' finger curl is eased to `FINGER_CURL` (the women's gloved hands looked
+like claws, the men made fists), and the women's hand skin is dropped under their gloves.
+
+Check: `tests/screenshot_characters.gd -- hats <dir> <prefix>` (every NPC hat on both
+bodies, long and short hair; `SHOT_GLB` renders another npc glb for a before/after).

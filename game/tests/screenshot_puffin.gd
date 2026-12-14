@@ -1,10 +1,12 @@
 extends SceneTree
 # Puffin Isle look sheet: wide views of the home island and its tall cliffs.
 # From the game folder (needs a display, e.g. xvfb-run -a):
-#   godot --path . --resolution 1280x720 --script res://tests/screenshot_puffin.gd -- <out dir> <prefix>
+#   godot --path . --resolution 1280x720 --script res://tests/screenshot_puffin.gd -- <out dir> <prefix> [views]
 var scene
 var out_dir := "/tmp/shots/puffin"
 var prefix := "pi_"
+## Optional third argument: comma-separated view names to shoot (default all).
+var only: PackedStringArray = []
 ## name -> [camera position, look-at point]
 const VIEWS := {
 	"arrival": [Vector3(70, 45, 165), Vector3(0, 6, -10)],
@@ -20,6 +22,13 @@ const VIEWS := {
 	"ramp": [Vector3(26, 21, -86), Vector3(-20, 20, -76)],
 	"landing": [Vector3(-80, 9, -108), Vector3(-40, 5, -78)],
 	"path": [Vector3(-60, 30, -150), Vector3(-30, 8, -85)],
+	# v1 art pass: the concept pictures' framings (island from above the
+	# south-east sea; the landing beach and rock pools; the burrow meadow).
+	"concept_aerial": [Vector3(135, 105, 75), Vector3(-5, 0, -8)],
+	"concept_hut": [Vector3(-14.5, 5.5, 21.5), Vector3(-27, 3, 11)],
+	"concept_pools": [Vector3(12, 5.5, 44), Vector3(30, 1.0, 18)],
+	"concept_beach": [Vector3(-14, 4.5, 40), Vector3(20, 2, 10)],
+	"concept_meadow": [Vector3(-10, 3.2, -10), Vector3(-20, 8, -60)],
 }
 
 
@@ -29,6 +38,8 @@ func _initialize() -> void:
 		out_dir = args[0]
 	if args.size() > 1:
 		prefix = args[1]
+	if args.size() > 2:
+		only = args[2].split(",")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://pelicarn_save.json"))
 	scene = load("res://scenes/world/test_island.tscn").instantiate()
 	root.add_child(scene)
@@ -59,6 +70,8 @@ func go() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	await frames(30)
 	for v in VIEWS:
+		if not only.is_empty() and not v in only:
+			continue
 		cam.global_position = VIEWS[v][0]
 		cam.look_at(VIEWS[v][1], Vector3.UP if v != "top" else Vector3.FORWARD)
 		await frames(14 if v != "top" else 30)
