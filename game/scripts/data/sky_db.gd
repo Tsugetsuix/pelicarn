@@ -42,6 +42,11 @@ const REEL_SECONDS := 2.0
 ## into it (by hand or on the autopilot) the `crossed` line shows and every
 ## wall of that sea parts (Progress.crossed).
 const BARRIER_RADIUS := 230.0
+## Flying into a locked sea's wall (playtest round 4, B9): the ship stops
+## (throttle to Stop) and swings round to face out over BARRIER_TURN_SECONDS,
+## and the sea's message is not repeated within BARRIER_NOTE_SECONDS. Guesses.
+const BARRIER_TURN_SECONDS := 3.0
+const BARRIER_NOTE_SECONDS := 20.0
 const BARRIERS := {
 	"greenmantle": {"text": "The Mistbank is too thick to fly through. Pelicarn turns back. (Needs the fog lantern.)",
 		"crossed": "The fog lantern cuts a bright path through the Mistbank. Green islands appear out of the haze: the Greenmantle Sea!",
