@@ -138,6 +138,9 @@ func run_host():
 	# The tutorial puffin lives up on the grassy slope; bring it near the ship.
 	pf.global_position = Vector3(-16.5, 1.5, 22.0)
 	pf.found_position = pf.global_position
+	# Seeing now needs a player looking at it (round 4, B7; smoke_wildlife
+	# covers that); here only the archive's sync is tested, so note it outright.
+	root.get_node("Archive").discover("puffin")
 	await seconds(1.0)
 	sync.send("walk_start")
 	await seconds(0.3)
@@ -184,6 +187,10 @@ func run_host():
 		var carrier_peer: int = sync.received("carrying")[0][0]
 		check(c != null and c.carrier == net.player_for_peer(carrier_peer), "host sees the client carrying the puffin")
 		check(c != null and c.get_parent() == net.player_for_peer(carrier_peer).carry_point, "puffin sits in the client's hands here")
+		# Round 4, B13: the goal line reads the same for the carrier and the host.
+		var their_goal := str(sync.received("carrying")[0][1])
+		var my_goal: String = load("res://scripts/world/goals.gd").current(self)
+		check(my_goal == their_goal, "host: the goal line matches the carrier's ('%s' / '%s')" % [my_goal, their_goal])
 	else:
 		check(false, "client never picked up the puffin")
 	if await wait_for(func(): return sync.count("put_down") > 0, 30.0):
@@ -642,7 +649,8 @@ func carry_puffin():
 	check(got, "picked up the puffin (the host agreed)")
 	check(c.aided and absf(c.aid_score - 0.85) < 0.02, "our first aid result reached the host (score %.2f)" % c.aid_score)
 	check(c.get_parent() == player.carry_point, "puffin in our hands")
-	sync.send("carrying")
+	await seconds(0.3)
+	sync.send("carrying", load("res://scripts/world/goals.gd").current(self))
 	await seconds(0.5)
 	# Onto the deck and put it down.
 	place(player, deck(Vector3(-2.0, 8.3, 0.0)), ship.global_rotation.y + PI / 2)
@@ -749,6 +757,8 @@ func treat_puffin():
 	await face_and_press(table)
 	var opened := await wait_for(func(): return table.open_ui() != null, 5.0)
 	check(opened and table.user_peer == net.local_peer_id(), "treatment mini-game opened here, for us")
+	var table_goal: String = load("res://scripts/world/goals.gd").current(self)
+	check(table_goal.contains("being treated"), "the goal line says it is being treated ('%s')" % table_goal)
 	if opened:
 		table.open_ui().simulate(0.8)
 	var done := await wait_for(func(): return c.treatments == 1 and not c.in_treatment, 5.0)
