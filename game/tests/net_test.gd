@@ -822,6 +822,16 @@ func host_living_check():
 		check(p != null and p.lantern_on, "client %s's lantern is lit here too" % r[0])
 		if first_peer == 0 or r[1] == 1:
 			first_peer = r[0]
+	# Round 4, B7: the host knows when a client has a panel open and where its
+	# camera looks, so field notes only come to players who are watching.
+	await wait_for(func(): return sync.count("busy") == clients, 30.0)
+	await seconds(0.5)
+	for r in sync.received("busy"):
+		var p = net.player_for_peer(r[0])
+		check(p != null and bool(p.busy) and wl._busy(p), "client %s's open panel reached the host (no notes for them now)" % r[0])
+		check(p != null and absf(angle_difference(float(p.look_yaw), float(r[1]))) < 0.06,
+			"client %s's camera facing reached the host (%.2f / %.2f)" % [r[0], float(p.look_yaw) if p else 0.0, float(r[1])])
+	sync.send("busy_seen")
 	await wait_for(func(): return sync.count("cabin_changed") == clients, 30.0)
 	await seconds(0.3)
 	var cabins_seen := {}
@@ -859,6 +869,13 @@ func client_living_check():
 	await press("lantern")
 	check(player.lantern_on and player.lantern.light.visible, "our lantern is lit")
 	sync.send("lit", index)
+	# A panel open and the camera turned: the host should see both (B7).
+	root.get_node("Events").ui_open = true
+	player.get_node("CameraPivot").global_rotation = Vector3(0, 1.0 + index * 0.3, 0)
+	await seconds(0.5)
+	sync.send("busy", player.look_yaw)
+	await wait_for(func(): return sync.count("busy_seen") > 0, 30.0)
+	root.get_node("Events").ui_open = false
 	var me: String = keep.name_of(player)
 	var has_cabin := await wait_for(func(): return keep.cabin_of(me) >= 0, 10.0)
 	check(has_cabin, "we have a cabin ('%s')" % me)

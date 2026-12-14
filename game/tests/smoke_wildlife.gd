@@ -52,8 +52,15 @@ func goto_watch(animal: Node3D) -> void:
 	for dir in [Vector3(0, 0, 4), Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(0, 0, -4), Vector3(3, 0, 3), Vector3(-3, 0, -3)]:
 		await goto(animal.global_position + dir + Vector3.UP * 0.5)
 		await physics_frame
+		face(animal)
 		if Wild._in_view(player, animal):
 			return
+
+
+## Turns this player's camera towards `animal` (watching means looking: B7).
+func face(animal: Node3D, extra := 0.0) -> void:
+	var d: Vector3 = animal.global_position - player.global_position
+	player.get_node("CameraPivot").global_rotation = Vector3(0, atan2(-d.x, -d.z) + extra, 0)
 
 
 func wild(species: String) -> Array:
@@ -93,6 +100,7 @@ func run():
 	# Crouch: gulls flock, so one startled gull nearby would take them all off.
 	Input.action_press("crouch")
 	await goto(gull.global_position + Vector3(0, 0.5, 6.0))
+	face(gull)
 	await wait(1.8)
 	check(Ar.is_discovered("herring_gull"), "standing near a gull discovers it")
 	check(Ar.discovered_count() > before, "the notebook count goes up (%d -> %d)" % [before, Ar.discovered_count()])
@@ -112,6 +120,7 @@ func run():
 	# Watching counts game time; slow headless frames can fall behind the wall clock.
 	for i in 24:
 		await wait(0.5)
+		face(gull)
 		if i >= 11 and Ar.has_note("herring_gull", nest_need):
 			break
 	check(gull.brain.state == gull.brain.S.ROUTINE, "the gull keeps nesting while you crouch nearby (%s)" % gull.brain.state_name())
@@ -161,6 +170,7 @@ func run():
 		gull.brain._timer = 60.0
 		for i in 24:
 			await wait(0.5)
+			face(gull)
 			if i % 4 == 0:
 				print("   gull ", gull.brain.state_name(), " shows '", gull.brain.showing_need(), "' at ", snappedf(player.global_position.distance_to(gull.global_position), 0.1), " m, still ", Wild._is_still(player), " view ", Wild._in_view(player, gull), ", leading ", root.get_node("Tutorial").guide_leading())
 			if i >= 11 and Ar.has_note("herring_gull", bath_need):
@@ -169,6 +179,45 @@ func run():
 		Input.action_release("crouch")
 	else:
 		check(false, "gulls have a bathing need to watch")
+
+	print("4c. a panel open, or looking away: no note (round 4 playtest, B7)")
+	var Ev: Node = root.get_node("Events")
+	Ar.data.herring_gull.notes.erase(nest_need)
+	Wild._watch_t.clear()
+	gull.brain.settle(0.0)
+	gull.brain.routine = "nest"
+	gull.brain._set_state(gull.brain.S.ROUTINE)
+	gull.brain._timer = 60.0
+	Input.action_press("crouch")
+	await goto_watch(gull)
+	Ev.ui_open = true
+	await wait(0.3)
+	check(bool(player.busy), "a panel open marks the player busy (synced)")
+	for i in 12:
+		await wait(0.5)
+		gull.brain._timer = 60.0
+	check(not Ar.has_note("herring_gull", nest_need), "no field note while a panel is open")
+	Ev.ui_open = false
+	Wild._watch_t.clear()
+	for i in 12:
+		face(gull, PI)
+		await wait(0.5)
+		gull.brain._timer = 60.0
+	check(Wild._view_angle(player, gull) > Wild.WATCH_CONE, "looking away (%.0f deg off)" % Wild._view_angle(player, gull))
+	check(not Ar.has_note("herring_gull", nest_need), "no field note with your back to it")
+	gull.brain.settle(0.0)
+	gull.brain._set_state(gull.brain.S.ROUTINE)
+	gull.brain._timer = 60.0
+	await goto_watch(gull)
+	for i in 24:
+		face(gull)
+		await wait(0.5)
+		if i % 4 == 0:
+			print("   gull ", gull.brain.state_name(), " shows '", gull.brain.showing_need(), "' at ", snappedf(player.global_position.distance_to(gull.global_position), 0.1), " m, off ", snappedf(Wild._view_angle(player, gull), 1.0), " busy ", player.busy)
+		if i >= 11 and Ar.has_note("herring_gull", nest_need):
+			break
+	check(Ar.has_note("herring_gull", nest_need), "turning to watch it writes the note")
+	Input.action_release("crouch")
 
 	print("5. hurt animals must be spotted")
 	var spotted_msgs: Array = []
