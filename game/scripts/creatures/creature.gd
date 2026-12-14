@@ -51,6 +51,10 @@ var state: State = State.WILD
 var registered: bool = false
 var recovery: float = 0.0
 var fed_today: bool = false
+## When today's meal went into the bowl (game hours since day 1 began, see
+## care_mood.gd clock_hours()); -1 = not today. The bowl empties bite by bite
+## from it on every machine. Host sets it; saved and synced.
+var fed_at: float = -1.0
 var ate_right_food: bool = false
 var days_unfed: int = 0
 var enclosure: Node3D = null
@@ -657,7 +661,9 @@ func _can_release(player: Node3D) -> bool:
 
 
 func _release(player: Node3D) -> void:
-	var start := global_position
+	# Set down on the ground just in front of whoever lets it go (the basket
+	# of the release moment sits there; see release_moment.gd).
+	var start := _release_ground(player)
 	reparent(player.get_parent(), true)
 	carrier = null
 	collision_layer = 0
@@ -669,7 +675,6 @@ func _release(player: Node3D) -> void:
 	var audio := get_node_or_null("/root/Audio")
 	if audio:
 		audio.play_sfx("release", start)
-		audio.play_creature_call(species_id, start)
 	Events.notify("The %s is free! Rescue complete." % species_short_name())
 	Progress.on_release(species_id)
 	$Basket.visible = false
@@ -704,12 +709,19 @@ func _release(player: Node3D) -> void:
 			# Everyone here just said goodbye: no hello until the next visit.
 			for pl in get_tree().get_nodes_in_group("player"):
 				freed.brain.mark_greeted(pl)
-		freed.rotation = global_rotation
-		var vis: Node3D = freed.get("body_visual")
-		if vis:
-			InteractFX.hop(vis, 0.35, 0.5)
+		# The release moment: out of the basket, a look back, then home.
+		var home: Vector3 = freed.get("found_position")
+		var way := Vector3(home.x - start.x, 0.0, home.z - start.z)
+		if way.length() < 3.0:
+			way = Vector3(start.x - player.global_position.x, 0.0, start.z - player.global_position.z)
+		if way.length() < 0.05:
+			way = Vector3.FORWARD
+		freed.brain.start_release(player, atan2(-way.x, -way.z))
 		queue_free()
 		return
+	# No wild animal to hand over to (tests with Wildlife off): the old exit.
+	if audio:
+		audio.play_creature_call(species_id, start)
 	var tween := create_tween()
 	if anim and anim.has_animation("fly"):
 		# Fliers take off and head out to sea.
@@ -730,6 +742,27 @@ func _release(player: Node3D) -> void:
 	tween.tween_callback(queue_free)
 
 
+## Ground about 0.9 m in front of `player` (where the basket is set down).
+func _release_ground(player: Node3D) -> Vector3:
+	var fwd := Vector3.FORWARD
+	var vis := player.get("visual") as Node3D
+	if vis:
+		fwd = -vis.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var at := player.global_position + fwd * 0.9
+	if is_inside_tree():
+		var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.5, at + Vector3.DOWN * 4.0)
+		var excl: Array[RID] = [get_rid()]
+		if player is CollisionObject3D:
+			excl.append((player as CollisionObject3D).get_rid())
+		q.exclude = excl
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			return hit.position
+	return Vector3(at.x, player.global_position.y, at.z)
+
+
 ## Turns the creature to look at a point (its model faces -Z).
 func _face(point: Vector3) -> void:
 	var flat := Vector3(point.x, global_position.y, point.z)
@@ -747,6 +780,7 @@ func feed(food: String) -> bool:
 		return false
 	fed_today = true
 	ate_right_food = right
+	fed_at = (GameClock.day - 1) * 24.0 + GameClock.time_of_day
 	if ate_right_food:
 		var audio := get_node_or_null("/root/Audio")
 		if audio:
@@ -824,6 +858,7 @@ func _on_day_started(_day: int) -> void:
 		Events.notify("The %s went hungry yesterday." % species_short_name())
 	fed_today = false
 	ate_right_food = false
+	fed_at = -1.0
 	treat_today = false
 	company = 0.0
 

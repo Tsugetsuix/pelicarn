@@ -61,6 +61,34 @@ var _dial: Node3D = null
 var _food_heap: MeshInstance3D = null
 var _dial_index: int = -1
 
+# --- The pen answers your care (push 1; looks only, every machine) ------------
+## Lamp brightness (0..1) when the lamp is dimmed by its setting; a "fully
+## dark" setting goes all the way off. 1 = on.
+const LAMP_DIM := 0.28
+const LAMP_OFF := 0.0
+## The lamp's OmniLight energy when fully on.
+const LAMP_ENERGY := 2.2
+## How fast the lamp brightens or dims (share of the way per second).
+const LAMP_FADE := 1.4
+## Size of the warm pool of light on the floor under the lamp (m), and how
+## strong it reads by day (shaders/pen_lamp_pool.gdshader `strength`).
+const LAMP_POOL_SIZE := 4.6
+const LAMP_POOL_STRENGTH := 0.42
+## Basin fills that are water (ripple and shine); the rest are dry or muddy.
+const WET_FILLS := {"fresh": 1.0, "sea": 1.0, "pool_sea": 1.0, "shallow_dish": 1.0, "mist_spray": 0.8, "mud_wallow": 0.35}
+## How fast stirred water calms down again (per second).
+const STIR_CALM := 0.7
+## The food heap at its fullest (scale of the food_bowl.glb heap in the bowl).
+const FOOD_SCALE := 1.8
+
+var _lamp_shown: float = -1.0
+var _lamp_pool: MeshInstance3D = null
+var _globe: MeshInstance3D = null
+var _globe_mat: StandardMaterial3D = null
+var _water_mat: ShaderMaterial = null
+var _stir: float = 0.0
+var _meal_shown: float = 0.0
+
 
 func _ready() -> void:
 	add_to_group("enclosure")
@@ -181,12 +209,55 @@ func is_dimmed() -> bool:
 	return false
 
 
-func _process(_delta: float) -> void:
-	lamp.light_energy = 0.25 if is_dimmed() else 2.0
-	# Food shows in the bowl once today's meal is in (every machine).
+## How bright the lamp is now by its setting and the clock (0 off .. 1 on).
+func lamp_level() -> float:
+	if not is_dimmed():
+		return 1.0
+	return LAMP_OFF if settings.lamp == "late_dark" else LAMP_DIM
+
+
+## Share of a meal left in the bowl (0..1): today's meal going down bite by
+## bite as the patient eats (care_mood.gd), or food waiting for a patient.
+func meal_left() -> float:
+	var p := patient()
+	if p and bool(p.get("fed_today")):
+		var mood: Node = p.get("care_mood")
+		return float(mood.call("meal_left")) if mood and mood.has_method("meal_left") else 1.0
+	return 1.0 if bool(settings.get("bowl", false)) else 0.0
+
+
+## Looks only: rings spread across the basin (an animal drinks or splashes in).
+func stir_water(amount: float) -> void:
+	_stir = clampf(maxf(_stir, amount), 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	# The lamp eases between on, dim and off (every machine, from the setting).
+	var want := lamp_level()
+	_lamp_shown = want if _lamp_shown < 0.0 else move_toward(_lamp_shown, want, delta * LAMP_FADE)
+	lamp.light_energy = LAMP_ENERGY * _lamp_shown
+	lamp.visible = _lamp_shown > 0.01
+	if _lamp_pool:
+		(_lamp_pool.material_override as ShaderMaterial).set_shader_parameter("level", _lamp_shown)
+		_lamp_pool.visible = _lamp_shown > 0.01
+	if _globe_mat:
+		_globe_mat.emission_energy_multiplier = 0.15 + 2.6 * _lamp_shown
+		_globe_mat.albedo_color = Color(0.42, 0.36, 0.28).lerp(Color(1.0, 0.88, 0.6), _lamp_shown)
+	# Food shows in the bowl and goes down as it is eaten (every machine).
 	if _food_heap:
-		var p := patient()
-		_food_heap.visible = p != null and bool(p.get("fed_today"))
+		var left := meal_left()
+		_meal_shown = move_toward(_meal_shown, left, delta * 1.6) if left < _meal_shown else left
+		_food_heap.visible = _meal_shown > 0.02
+		var food_art := _food_heap.get_node_or_null("FoodModel") as Node3D
+		var k := _meal_shown
+		var sc := Vector3(lerpf(0.5, 1.0, k), lerpf(0.3, 1.0, k), lerpf(0.5, 1.0, k))
+		if food_art:
+			food_art.scale = sc * FOOD_SCALE
+		else:
+			_food_heap.scale = sc
+	if _water_mat:
+		_stir = move_toward(_stir, 0.0, delta * STIR_CALM)
+		_water_mat.set_shader_parameter("stir", _stir)
 
 
 ## Re-applies the visuals after settings were changed from outside (loading).
@@ -204,9 +275,12 @@ func _update_visuals() -> void:
 	burrow_visual.visible = n == "burrow"
 	leaves_visual.visible = n in ["leaves", "tall_cover", "ground_nest"]
 	water_visual.visible = settings.basin != "empty"
-	var mat := water_visual.material_override as StandardMaterial3D
-	if mat:
-		mat.albedo_color = CareItem.fill_color(str(settings.basin))
+	if _water_mat == null:
+		_water_mat = ShaderMaterial.new()
+		_water_mat.shader = load("res://shaders/pen_water.gdshader")
+		water_visual.material_override = _water_mat
+	_water_mat.set_shader_parameter("tint", CareItem.fill_color(str(settings.basin)))
+	_water_mat.set_shader_parameter("wet", float(WET_FILLS.get(str(settings.basin), 0.0)))
 	water_visual.scale = Vector3(0.65, 1, 0.65) if settings.basin == "shallow_dish" else Vector3.ONE
 	_update_care_bits()
 
@@ -518,12 +592,19 @@ func _build_care_bits() -> void:
 		if food_art:
 			_food_heap.mesh = null
 			food_art.name = "FoodModel"
-			food_art.scale = Vector3.ONE * 1.8
+			food_art.scale = Vector3.ONE * FOOD_SCALE
 			food_art.position = Vector3(0, -0.05, 0)
 			var bowl_part := food_art.get_node_or_null("Bowl") as Node3D
 			if bowl_part:
 				bowl_part.visible = false
 			_food_heap.add_child(food_art)
+		# The station bowl's own kibble always showed: an empty bowl now looks empty.
+		var station_model := bowl.get_node_or_null("Model")
+		if station_model:
+			for c in station_model.get_children():
+				if str(c.name).begins_with("food_"):
+					(c as Node3D).visible = false
+	_build_lamp_looks()
 	for i in MESS_SPOTS.size():
 		var m := MessScript.new()
 		m.name = "Mess%d" % i
@@ -531,6 +612,36 @@ func _build_care_bits() -> void:
 		m.enclosure = self
 		m.position = Vector3(MESS_SPOTS[i].x, 0.02, MESS_SPOTS[i].y)
 		add_child(m)
+
+
+## The lamp's glass glows with its light, and it throws a warm pool on the floor.
+func _build_lamp_looks() -> void:
+	var post := get_node_or_null("LampPost") as Node3D
+	if post == null:
+		return
+	var model := post.get_node_or_null("Model")
+	_globe = model.find_child("globe", true, false) as MeshInstance3D if model else null
+	if _globe:
+		_globe_mat = StandardMaterial3D.new()
+		_globe_mat.emission_enabled = true
+		_globe_mat.emission = Color(1.0, 0.72, 0.36)
+		_globe_mat.roughness = 0.3
+		_globe.material_override = _globe_mat
+	_lamp_pool = MeshInstance3D.new()
+	_lamp_pool.name = "LampPool"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(LAMP_POOL_SIZE, LAMP_POOL_SIZE)
+	_lamp_pool.mesh = plane
+	var pool_mat := ShaderMaterial.new()
+	pool_mat.shader = load("res://shaders/pen_lamp_pool.gdshader")
+	pool_mat.set_shader_parameter("strength", LAMP_POOL_STRENGTH)
+	_lamp_pool.material_override = pool_mat
+	_lamp_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lamp_pool.add_to_group("no_toon")
+	# Under the lamp, leaning a little into the pen.
+	var into := Vector3(-post.position.x, 0.0, -post.position.z).normalized() * 0.6
+	_lamp_pool.position = post.position + into + Vector3(0, 0.025, 0)
+	add_child(_lamp_pool)
 
 
 func _update_care_bits() -> void:
