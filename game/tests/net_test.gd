@@ -252,6 +252,7 @@ func run_host():
 	sync.send("freed", player.global_position + Vector3(2, 0, 2))
 	await host_living_check()
 	await host_restore_check()
+	await host_natures_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -409,6 +410,7 @@ func run_client():
 		check(seen, "we see the released puffin heading home")
 	await client_living_check()
 	await client_restore_check()
+	await client_natures_check()
 	await seconds(1.0)
 	sync.send("done")
 	# Stay until the host has checked everyone's name and chat.
@@ -801,3 +803,55 @@ func client_restore_check():
 	await wait_for(func(): return sync.count("calm_checked") > 0, 30.0)
 	check(rest.calm_open.get("hollowhorn", false), "we see the calm ring open too")
 	sync.send("calm_seen")
+
+
+## Natures and wild groups: a patient's nature and two wild puffins grooming
+## each other look the same on every machine.
+func host_natures_check():
+	var wl = root.get_node("Wildlife")
+	var pf = puffin()
+	if pf:
+		pf.nature = "grumpy"
+		pf.treat_today = true
+	var at: Vector3 = player.global_position + Vector3(2, 0, -2)
+	var a = wl.add_released("puffin", "res://scenes/props/injured_puffin.tscn", at)
+	var b = wl.add_released("puffin", "res://scenes/props/injured_puffin.tscn", at + Vector3(1.5, 0, 0))
+	if a == null or b == null:
+		check(false, "two wild puffins for the group check")
+		sync.send("natures", [])
+		return
+	a.nature = "playful"
+	b.nature = "shy"
+	for x in [a, b]:
+		x.brain.settle(0.0)
+		x.brain.calm_timer = 0.0
+		x.brain._social_cd = 0.0
+	await frames(3)
+	wl.start_pair(a, b, "groom")
+	var met := await wait_for(func(): return a.brain.social_on and b.brain.social_on, 12.0)
+	check(met, "two wild puffins meet up to groom (host)")
+	net.push_now()
+	sync.send("natures", [net._net_id(a), net._net_id(b)])
+	await wait_for(func(): return sync.count("natures_seen") == clients, 20.0)
+
+
+func client_natures_check():
+	if not await wait_for(func(): return sync.count("natures") > 0, 40.0):
+		check(false, "the host never started the natures check")
+		return
+	var ids: Array = sync.received("natures")[0][1]
+	var pf_ok := await wait_for(func(): return puffin() != null and puffin().nature == "grumpy" and puffin().treat_today, 5.0)
+	check(pf_ok, "the patient's nature and today's treat reached us")
+	if ids.size() == 2:
+		var find := func(id: int):
+			for w in get_nodes_in_group("wildlife"):
+				if w.has_meta("net_id") and int(w.get_meta("net_id")) == id:
+					return w
+			return null
+		var seen := await wait_for(func():
+			var a = find.call(int(ids[0]))
+			var b = find.call(int(ids[1]))
+			return a != null and b != null and a.nature == "playful" and b.nature == "shy" \
+				and a.brain.social_kind == "groom" and b.brain.social_kind == "groom", 8.0)
+		check(seen, "we see the wild puffins' natures and their grooming")
+	sync.send("natures_seen", index)

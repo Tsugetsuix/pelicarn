@@ -352,6 +352,10 @@ func picker_spec(setting: String) -> Dictionary:
 			hint = "The archive says: " + SpeciesDB.need(p.species_id, need_id).archive
 		elif need_id != "" and Archive.has_note(p.species_id, need_id):
 			hint = "Your field note: " + SpeciesDB.need(p.species_id, need_id).clue
+		# Its nature, in a word or two (only on this record, never a popup).
+		var seems := CreatureNatures.seems(str(p.get("nature")))
+		if seems != "" and read_only:
+			hint += "\n" + seems
 	var titles := {"food": "Food: what goes in the bowl?", "nook": "Nook: where does it rest?",
 		"basin": "Basin: what goes in it?", "lamp": "Lamp: when is the space dim?"}
 	return {"title": titles.get(s, s), "options": OPTIONS.get(s, []), "labels": LABELS, "current": settings.get(s, ""),

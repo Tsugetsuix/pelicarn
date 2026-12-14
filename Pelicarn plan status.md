@@ -140,3 +140,12 @@ Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all 
 ## Legends and mending the islands (built 2026-12-14)
 
 Romke chose "Both" as the long-term goal after the first hours: legendary creatures, and restoring damaged island habitats so more wildlife returns, with the legends living on restored islands. Built as described in "Pelicarn legends and restoration.md": 24 damaged patches across the 13 islands (wreckage to carry to the landing's salvage crate, trampled ground to replant, blocked water to heave clear), thriving islands get more wildlife, and the seven legends leave signs once their island thrives, are found caught in old wreckage, need the whole crew near them to come close and keep quiet, and a new tool (rigging knife, chain cutters or pry bar) to free. No markers or quest log. Numbers are first guesses to tune after a playtest.
+## Creature personalities and wild group life (decided 2026-12-14)
+
+Romke chose "both" when asked how creatures should feel more alive:
+
+1. Personalities: every animal has a nature: shy, greedy, playful, sleepy, grumpy or curious (legendaries are one of a kind and have none). It changes how it is caught (a shy one hears you sooner, a greedy one can't resist a treat, a curious one walks up to you if you stand still) and what helps it heal best in its pen (shy: the right nook; sleepy: the right lamp; grumpy: a swept pen; greedy: a treat tossed into its pen; playful: someone keeping it company for a while). Gentle: the right thing speeds healing up a bit, the wrong thing slows it a little, it never fails a rescue.
+2. Shown by behaviour, not popups: a shy one shrinks back when you come close, a greedy one begs, a playful one bounces about (and mopes when nobody visits), a sleepy one nods off, a grumpy one turns its back, a curious one watches you. Only the pen's record (press E empty-handed on its nook or basin) names it in one line. Released animals keep their nature as friends.
+3. Wild groups: animals of a kind groom each other, play chase, and squabble (puffed up, hopping, until one gives way). At bedtime they sleep snuggled up next to each other. Birds and other flocking animals take off together when one is startled, unless you were sneaking (crouching).
+
+Built in PR "Creature natures and wild group life" (all co-op). Numbers (how often groups do things, how much a nature speeds or slows healing) are first guesses to tune after a playtest.
