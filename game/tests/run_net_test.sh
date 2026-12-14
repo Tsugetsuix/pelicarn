@@ -12,6 +12,16 @@ BASE="${NET_TEST_DATA:-/tmp/pelicarn-net-test}"
 LOGS="$BASE/logs"
 mkdir -p "$LOGS"
 rm -f "$LOGS"/*.log
+# Refresh the class cache first (playtest round 4, B14): after a pull that adds
+# class_name scripts, a stale .godot cache makes scripts fail to compile and the
+# test just waits for its timeout. Cheap when nothing changed.
+# NET_TEST_NO_IMPORT=1 skips it.
+if [ "${NET_TEST_NO_IMPORT:-0}" != "1" ]; then
+	echo "Importing (class cache)..."
+	mkdir -p "$BASE/import"
+	XDG_DATA_HOME="$BASE/import" timeout 600 "$GODOT" --headless --path "$HERE" --import > "$LOGS/import.txt" 2>&1 \
+		|| echo "(import step failed, see $LOGS/import.txt)"
+fi
 run() { # name, args...
 	local name="$1"; shift
 	mkdir -p "$BASE/$name"
