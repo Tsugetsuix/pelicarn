@@ -209,6 +209,11 @@ Pelicarn launches with online co-op: one host plus up to 3 friends, all crew on 
 - Achievements: `nature_watcher`, `ruffled_feathers` (watch a group activity for `WATCH_TIME`, `Wildlife._watch_social`), `sweet_tooth` (a greedy patient eats the treat you tossed; treats carry meta `tossed_by`).
 - Tests: `tests/smoke_natures.gd`; co-op `host_natures_check`/`client_natures_check` in `tests/net_test.gd`; screenshots `tests/screenshot_natures.gd` (/tmp/shots/nat_*.png).
 
+## Ready-made tools (trial 2026-12-14, see `Pelicarn ready-made tools.md`)
+
+- Add-on `addons/phantom_camera` (Phantom Camera 0.12.1, MIT, C# files and examples removed; autoload `PhantomCameraManager`, plugin enabled). Only used through `MomentCamera` (`scripts/player/moment_camera.gd`): `MomentCamera.show_on(player, target, offset, seconds, look_offset)` eases this machine's camera to target + offset (world axes) looking at the target, `release(player)` eases back to the spring arm and removes the PhantomCameraHost, `active(player)`; looks only, local, never synced. Normal play has no host. Use it for first aid / treatment table / release close-ups. Test `tests/smoke_moment_camera.gd` (`-- shots <dir>`). Credits list it.
+- Tried and not used: Terrain3D 1.1 (Godot 4.8 crashed in Forward+), Poly Haven models (photo scans, far over budget). CC0 sources that download directly here: Poly Haven API, ambientCG; Kenney and itch.io (Quaternius) need Romke to download into `D:\Projects\Pelicarn\_downloads`. Hunyuan3D licence excludes the EU. AI-made models shown in game must go on Steam's AI disclosure.
+
 ## Make the ship yours (v1 push 4, 2026-12-14)
 
 - Autoload `Livery` (`scripts/autoload/livery.gd`, after Achievements): the crew's picks for the Pelicarn's look (`picks`: hull, feathers, balloon, balloon_paint, lights = option index; figurehead = kind string) and `cabin_photos` (owner name -> base64 JPEG thumbnail). Options in `scripts/data/livery_db.gd` (`LiveryDB`): each `[name, value, animals set free]`; unlocks count the crew's releases (`Keepsakes.trophies`); figureheads are the base ones plus a brass statue of every species set free (`species:<id>`). All numbers are guesses. Saved as `"livery"`, Net section `livery`.

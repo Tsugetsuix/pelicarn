@@ -33,6 +33,7 @@ Wildlife="*res://scripts/world/wildlife.gd"
 Happenings="*res://scripts/world/happenings.gd"
 Keepsakes="*res://scripts/autoload/keepsakes.gd"
 Restoration="*res://scripts/world/restoration.gd"
+PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 Achievements="*res://scripts/autoload/achievements.gd"
 Livery="*res://scripts/autoload/livery.gd"
 
@@ -375,3 +376,7 @@ pelicarn_push_3={
 "type": "vec4",
 "value": Vector4(0, -1000, 0, 0)
 }
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/phantom_camera/plugin.cfg")
