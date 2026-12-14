@@ -120,7 +120,7 @@ func _title_text() -> String:
 
 
 func _footer_text() -> String:
-	return "You can't get this wrong: gentle hands just keep it calmer. Esc: do it quickly and move on."
+	return HudStyle.keys_plain("You can't get this wrong: gentle hands just keep it calmer. {back}: do it quickly and move on.")
 
 
 func _target_loops() -> int:
@@ -189,9 +189,9 @@ func _game_input(event: InputEvent) -> void:
 	var e_press := event.is_action_pressed("interact") or event.is_action_pressed("jump") or click
 	match game:
 		"untangle":
-			for i in STEPS.size():
-				if event.is_action_pressed(STEPS[i]):
-					press_dir(i)
+			var dir := _dirs.pressed(event)
+			if dir >= 0:
+				press_dir(dir)
 			if event is InputEventMouseMotion:
 				_flick += (event as InputEventMouseMotion).relative
 				if _flick.length() > 80.0:
@@ -205,9 +205,10 @@ func _game_input(event: InputEvent) -> void:
 			if e_press:
 				press_e()
 		"warm":
-			if event.is_action_pressed("move_left"):
+			var side := _dirs.pressed(event)
+			if side == 3:
 				rub(0)
-			elif event.is_action_pressed("move_right"):
+			elif side == 1:
 				rub(1)
 			elif event is InputEventMouseMotion:
 				var dx := (event as InputEventMouseMotion).relative.x
@@ -240,17 +241,21 @@ func _status_text() -> String:
 func _instructions() -> String:
 	match game:
 		"untangle":
+			if HudStyle.using_gamepad():
+				return "Follow the loose end: push the stick (or d-pad) the way it points. The wrong way pulls it tighter."
 			return "Follow the loose end: press the key it points to (or flick the mouse that way). The wrong way pulls it tighter."
 		"splint":
-			return "Hold E to fold it in gently. When it tenses up (amber, trembling), let go until it settles."
+			return HudStyle.keys_plain("Hold {interact} to fold it in gently. When it tenses up (amber, trembling), let go until it settles.")
 		"soothe":
-			return "Breathe with it: hold E while the circle grows, let go while it shrinks."
+			return HudStyle.keys_plain("Breathe with it: hold {interact} while the circle grows, let go while it shrinks.")
 		"towel":
-			return "It squirms side to side. Press E when it's over the towel in the middle. Three folds."
+			return HudStyle.keys_plain("It squirms side to side. Press {interact} when it's over the towel in the middle. Three folds.")
 		"warm":
-			return "Rub it warm: left, right, left... (A / D or the mouse). Gently, not too fast."
+			if HudStyle.using_gamepad():
+				return "Rub it warm: stick (or d-pad) left, right, left... Gently, not too fast."
+			return HudStyle.keys_plain("Rub it warm: left, right, left... ({move_left} / {move_right} or the mouse). Gently, not too fast.")
 		"lever":
-			return "Press E when the swinging needle is in the green at the top. Three heaves."
+			return HudStyle.keys_plain("Press {interact} when the swinging needle is in the green at the top. Three heaves.")
 	return ""
 
 

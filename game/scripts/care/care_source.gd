@@ -164,7 +164,7 @@ static func give(player: Node3D, item_kind: String, value: String) -> CareItem:
 	elif item_kind == "bucket":
 		Events.notify("A %s. Pour it into a pen's basin." % item.describe())
 	elif item_kind == "broom":
-		Events.notify("Broom in hand. Walk up to droppings in a pen and press E to sweep.")
+		Events.notify(HudStyle.keys_plain("Broom in hand. Walk up to droppings in a pen and press {interact} to sweep."))
 	return item
 
 
@@ -186,7 +186,7 @@ static func hint_for(tree: SceneTree, setting: String, pen: Node3D = null) -> St
 		else:
 			lines.append("%s - not known yet. Watch how it behaves, or look for clues." % who)
 	if lines.is_empty():
-		return "Not sure? Press Tab to read the archive and your field notes."
+		return HudStyle.keys_plain("Not sure? Press {open_archive} to read the archive and your field notes.")
 	return "\n".join(lines)
 
 

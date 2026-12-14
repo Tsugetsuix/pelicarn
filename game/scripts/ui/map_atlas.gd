@@ -66,6 +66,7 @@ var _sea_mat: ShaderMaterial
 var _env: Environment
 var _pins: Control
 var _overlay: Control
+var _pad_mode := false
 var _ship: Node3D
 var _route: MultiMeshInstance3D
 var _here_ring: MeshInstance3D
@@ -367,6 +368,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_open_t = minf(_open_t + delta / 0.7, 1.0)
+	_pad_controls(delta)
 	_zoom = lerpf(_zoom, _zoom_goal, minf(delta * 8.0, 1.0))
 	_update_camera(delta)
 	_clouds.rotation.y = sin(_t * 0.05) * 0.04
@@ -477,6 +479,26 @@ func _gui_input(event: InputEvent) -> void:
 		var id := _island_at(mm.position)
 		if id != "" and id != hover_id:
 			island_hovered.emit(id)
+
+
+## Controller: the right stick pans, the triggers zoom; the d-pad moves
+## between the island pins (they are focusable buttons).
+func _pad_controls(delta: float) -> void:
+	if HudStyle.using_gamepad() != _pad_mode:
+		_pad_mode = HudStyle.using_gamepad()
+		_overlay.queue_redraw()
+	if not InputMap.has_action("look_left"):
+		return
+	var v := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if v.length() > 0.15:
+		var k := _fit_distance * _zoom * 0.9 * delta
+		_pan += Vector3(v.x, 0, v.y) * k
+		var lim := Vector3(_bounds.size.x * SCALE * 0.5, 0, _bounds.size.y * SCALE * 0.5)
+		_pan = _pan.clamp(-lim, lim)
+	if InputMap.has_action("zoom_in") and InputMap.has_action("zoom_out"):
+		var z := Input.get_action_strength("zoom_out") - Input.get_action_strength("zoom_in")
+		if absf(z) > 0.1:
+			_zoom_goal = clampf(_zoom_goal * pow(1.8, z * delta), 0.55, 1.25)
 
 
 func _island_at(point: Vector2) -> String:
@@ -1113,4 +1135,7 @@ class AtlasFrame:
 		draw_colored_polygon(PackedVector2Array([cr + Vector2(-26, 0), cr + Vector2(0, 4), cr + Vector2(0, -4)]), Color(HudStyle.INK, 0.35))
 		var font := HudStyle.heading_font()
 		draw_string(font, cr + Vector2(-6, -34), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f3e7cc"))
-		draw_string(font, Vector2(18, size.y - 16), "Wheel to zoom, drag to look around", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.96, 0.86, 0.75))
+		var how := "Wheel to zoom, drag to look around"
+		if HudStyle.using_gamepad():
+			how = HudStyle.keys_plain("{zoom_out} / {zoom_in} zoom, right stick to look around, d-pad picks an island")
+		draw_string(font, Vector2(18, size.y - 16), how, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.96, 0.86, 0.75))

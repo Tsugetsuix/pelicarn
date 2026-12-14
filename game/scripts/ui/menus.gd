@@ -41,6 +41,10 @@ var _rebind_action := ""
 var _rebind_button: Button
 var _rebind_rows := {}
 var _rebind_warning: Label
+## True while the rebind waits for a controller button (not a key).
+var _rebind_pad := false
+var _pad_rows := {}
+var _pad_warning: Label
 var _credits_scroll: ScrollContainer
 var _ui_scale_dragging := false
 
@@ -148,6 +152,24 @@ func _process(_delta: float) -> void:
 		var v := Input.get_axis("ui_up", "ui_down") + Input.get_axis("look_up", "look_down")
 		if absf(v) > 0.2:
 			_credits_scroll.scroll_vertical += int(v * 14.0)
+		return
+	# Anywhere else, the right stick scrolls the long lists (achievements,
+	# controls, settings tabs) while the d-pad moves between items.
+	if is_open() and InputMap.has_action("look_up") and _rebind_action == "":
+		var r := Input.get_axis("look_up", "look_down")
+		if absf(r) > 0.2:
+			var sc := _visible_scroll(_stack.back().node)
+			if sc:
+				sc.scroll_vertical += int(r * 16.0)
+
+
+## The first scroll list showing on a screen (the open tab's, in settings).
+func _visible_scroll(node: Node) -> ScrollContainer:
+	for c in node.find_children("*", "ScrollContainer", true, false):
+		var sc := c as ScrollContainer
+		if sc.is_visible_in_tree() and sc.get_v_scroll_bar().max_value > sc.size.y + 1.0:
+			return sc
+	return null
 
 
 # --- Screen stack ---------------------------------------------------------------
@@ -290,7 +312,8 @@ func _footer(box: VBoxContainer) -> void:
 
 
 func _footer_text() -> String:
-	return "(A) choose     (B) back     (LB / RB) switch tabs" if Settings.using_gamepad \
+	return ("(%s) choose     (%s) back     (%s / %s) switch tabs" % [Settings.pad_name("ui_accept"),
+		Settings.pad_name("ui_cancel"), Settings.pad_name("tab_prev"), Settings.pad_name("tab_next")]) if Settings.using_gamepad \
 		else "Enter or click: choose     Esc: back"
 
 
@@ -782,8 +805,39 @@ func _controls_tab() -> Control:
 		_refresh_bindings()))
 	box.add_child(HSeparator.new())
 	box.add_child(_label("Controller", "SubheadingLabel"))
-	box.add_child(_label(_controller_text(), "", true))
+	_row(box, "Button names", _options(Settings.PAD_STYLES, Settings.pad_style,
+		func(i: int) -> void:
+			Settings.set_value("pad_style", i)
+			_refresh_pad_bindings()), "Auto picks them from the controller you plug in.")
+	_row(box, "Rumble", _slider(0, 100, 5, Settings.rumble * 100.0, _percent,
+		func(v: float) -> void: Settings.set_value("rumble", v / 100.0)), "A little shake on catches and hard landings.")
+	box.add_child(_label("Choose an action, then press the new button or trigger. %s cancels." % _start_name(),
+		"MutedLabel", true))
+	_pad_rows = {}
+	var labels := {}
+	for pair in Settings.REBINDABLE:
+		labels[pair[0]] = pair[1]
+	for action in Settings.PAD_REBINDABLE:
+		var b := Button.new()
+		b.theme_type_variation = "RowButton"
+		b.custom_minimum_size = Vector2(240, 0)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb := ThemeDB.get_project_theme().get_stylebox(state, "RowButton").duplicate() as StyleBoxFlat
+			sb.content_margin_top = 4
+			sb.content_margin_bottom = 4
+			b.add_theme_stylebox_override(state, sb)
+		b.pressed.connect(_start_rebind.bind(action, b, true))
+		var row := _row(box, labels.get(action, action), b)
+		_pad_rows[action] = {"button": b, "row": row}
+	_pad_warning = _label("", "", true)
+	_pad_warning.add_theme_color_override("font_color", WARN)
+	box.add_child(_pad_warning)
+	box.add_child(_button("Reset controller buttons to defaults", func() -> void:
+		Settings.reset_pad_bindings()
+		_refresh_pad_bindings()))
+	box.add_child(_label(_controller_text(), "MutedLabel", true))
 	_refresh_bindings()
+	_refresh_pad_bindings()
 	return box.get_meta("scroll")
 
 
@@ -840,10 +894,11 @@ func _refresh_bindings() -> void:
 		_rebind_warning.visible = not lines.is_empty()
 
 
-func _start_rebind(action: String, b: Button) -> void:
+func _start_rebind(action: String, b: Button, pad := false) -> void:
 	_rebind_action = action
 	_rebind_button = b
-	b.text = "Press a key..."
+	_rebind_pad = pad
+	b.text = "Press a button..." if pad else "Press a key..."
 	b.add_theme_color_override("font_color", GOLD)
 
 
@@ -851,13 +906,21 @@ func _finish_rebind(event: InputEvent) -> void:
 	var action := _rebind_action
 	_rebind_action = ""
 	if event:
-		Settings.rebind(action, event)
+		if _rebind_pad:
+			Settings.rebind_pad(action, event)
+		else:
+			Settings.rebind(action, event)
+	_rebind_pad = false
 	_refresh_bindings()
+	_refresh_pad_bindings()
 	if is_instance_valid(_rebind_button) and _rebind_button.is_inside_tree():
 		_rebind_button.grab_focus.call_deferred()
 
 
 func _capture_rebind(event: InputEvent) -> void:
+	if _rebind_pad:
+		_capture_pad_rebind(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		if event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE:
@@ -883,6 +946,59 @@ func _capture_rebind(event: InputEvent) -> void:
 		_finish_rebind(null)
 	elif event is InputEventKey or event is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
+
+
+## Waiting for a controller button: Start (Menu) or Esc cancels; sticks and
+## small trigger touches are ignored.
+func _capture_pad_rebind(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton \
+			or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and (event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE):
+		_finish_rebind(null)
+		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+		_finish_rebind(null)
+		return
+	var e: InputEvent = Settings.pad_event_from(event)
+	if e:
+		_finish_rebind(e)
+
+
+func _start_name() -> String:
+	var n: String = Settings.pad_name("pause")
+	return n if n != "" else "Menu"
+
+
+func _refresh_pad_bindings() -> void:
+	var used := {}
+	for action in _pad_rows:
+		var t := _pad_main(action)
+		used[t] = used.get(t, []) + [action]
+	var lines := []
+	for action in _pad_rows:
+		var b: Button = _pad_rows[action].button
+		if not is_instance_valid(b):
+			continue
+		var t := _pad_main(action)
+		b.text = t
+		var clash: bool = used[t].size() > 1 and t != "(none)"
+		b.add_theme_color_override("font_color", WARN if clash else CREAM)
+	for t in used:
+		if used[t].size() > 1 and t != "(none)":
+			var labels := []
+			for pair in Settings.REBINDABLE:
+				if pair[0] in used[t]:
+					labels.append(pair[1])
+			lines.append("Careful: %s is used for %s." % [t, " and ".join(labels)])
+	if is_instance_valid(_pad_warning):
+		_pad_warning.text = "\n".join(lines)
+		_pad_warning.visible = not lines.is_empty()
+
+
+func _pad_main(action: String) -> String:
+	var evs: Array = Settings.pad_events(action)
+	return Settings.event_name(evs[0]) if not evs.is_empty() else "(none)"
 
 
 # --- Controls list ---------------------------------------------------------------------------
@@ -913,10 +1029,10 @@ func _key_names(action: String) -> String:
 
 
 func _controller_text() -> String:
-	return "Left stick: walk     Right stick: look     A: jump     X: use / talk / pick up\n" \
-		+ "LT or click left stick: sprint     Y: wait one hour     View: archive\n" \
-		+ "Click right stick: first / third person     Menu: pause\n" \
-		+ "In menus: d-pad or stick to move, A to choose, B to go back, LB / RB for tabs."
+	return "Always the same: left stick walks, right stick looks around, %s pauses.\n" % _start_name() \
+		+ "In menus: d-pad or stick to move, %s to choose, %s to go back, %s / %s for tabs." % [
+			Settings.pad_name("ui_accept"), Settings.pad_name("ui_cancel"), Settings.pad_name("tab_prev"),
+			Settings.pad_name("tab_next")]
 
 
 func open_controls() -> void:
@@ -940,6 +1056,10 @@ func open_controls() -> void:
 	for pair in Settings.REBINDABLE:
 		rows.append([pair[1], _key_names(pair[0]), _pad_names(pair[0])])
 	rows.append(["Pause menu", "Esc", _pad_names("pause")])
+	rows.append(["Close a screen / go back", "Esc", _pad_names("ui_cancel")])
+	rows.append(["Map: zoom / look around", "Wheel / drag", "%s %s / Right stick" % [_pad_names("zoom_out"), _pad_names("zoom_in")]])
+	rows.append(["Notebook: other seas", "Click the tabs", "%s / %s" % [_pad_names("tab_prev"), _pad_names("tab_next")]])
+	rows.append(["Mini-games: directions", "Move keys / mouse", "Left stick or d-pad"])
 	for r in rows:
 		var a := _label(r[0])
 		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
