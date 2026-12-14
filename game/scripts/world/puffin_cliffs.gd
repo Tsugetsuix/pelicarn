@@ -66,10 +66,19 @@ const CELL := 1.0
 const EXTENT := 104.0
 const SEA_FLOOR := -4.0
 ## Clifftop colours (sRGB): turf, dry turf, sand at the foot, cliff sides.
-const TURF := "7aa955"
-const TURF_DRY := "a3b06a"
-const SAND := "e6d3a3"
-const CLIFF := "8e8574"
+const TURF := "74ad45"
+const TURF_DRY := "a7b45c"
+const SAND := "ecd6a2"
+const CLIFF := "8a867e"
+const DIRT := "c49a63"
+## The home ground inside the cliffs (v1 art pass): shares the beach and the
+## path, and the burrow mound and boulder meshes.
+const Shore := preload("res://scripts/world/puffin_shore.gd")
+## How many sea stacks stand off the cliffs, and round trees on the clifftop.
+const STACKS := 7
+## Least distance (m) between two sea stacks, so they stand apart like the concept's.
+const STACK_GAP := 26.0
+const TOP_TREES := 9
 
 var _n := 0
 var _org := Vector2.ZERO
@@ -101,6 +110,7 @@ func build_cliffs() -> void:
 	_build_mesh()
 	_dress()
 	_flush()
+	_flush_burrows()
 	add_to_group("grass_field")
 
 
@@ -374,8 +384,13 @@ func _build_mesh() -> void:
 			var n1 := _noise.get_noise_2d(x * 0.3, z * 0.3)
 			var col := turf.lerp(dry, smoothstep(0.0, 0.6, n0) * 0.6)
 			col = col.lightened(0.05 * n1) if n1 > 0.0 else col.darkened(-0.06 * n1)
-			# Sand at the foot, pink thrift in drifts along the clifftop edge.
-			col = col.lerp(sand, 1.0 - smoothstep(1.9, 3.2, h))
+			# Sand at the foot only where the beach is (v1: the meadow runs up to the
+			# cliffs elsewhere), pink thrift in drifts along the clifftop edge.
+			var foot := 1.0 - smoothstep(1.9, 3.2, h)
+			col = col.lerp(sand, foot * maxf(Shore.sand_amount(x, z), 0.25 * (1.0 - smoothstep(-0.5, 1.6, h))))
+			# The path up the colony slope to the clifftop.
+			var pa := Shore.path_amount(x, z) * smoothstep(0.75, 0.9, nrm.y)
+			col = col.lerp(Color(DIRT), pa)
 			var r := Vector2(x, z).length()
 			var edge := smoothstep(-6.0, -1.0, r - _coast_r(atan2(x, z)))
 			if h > 8.0:
@@ -384,8 +399,8 @@ func _build_mesh() -> void:
 			# Grass on the turf (not the sand, not the rock faces).
 			_gd[idx] = 0.0
 			_gc[idx] = Color(0, 0, 0, 0)
-			if _land[idx] == 1 and h > 2.6 and nrm.y > 0.8:
-				_gd[idx] = smoothstep(0.8, 0.92, nrm.y) * (0.9 - edge * 0.4)
+			if _land[idx] == 1 and h > 1.4 and nrm.y > 0.8 and pa < 0.3:
+				_gd[idx] = smoothstep(0.8, 0.92, nrm.y) * (0.75 - edge * 0.35) * (1.0 - pa)
 				var l := col.srgb_to_linear()
 				_gc[idx] = Color(l.r, l.g, l.b, clampf(0.15 + smoothstep(0.1, 0.6, n0) * 0.3, 0.0, 0.5))
 	var idxs := PackedInt32Array()
@@ -440,15 +455,15 @@ func _dress() -> void:
 		var r := rng.randf_range(RIM + 1.6 + SLOPE_LEN * 0.55, _coast_r(a) - 2.0)
 		var p := Vector3(sin(a) * r, 0, cos(a) * r)
 		if _slope_at(p.x, p.z) < 0.75:
-			_place("clue_burrow", p, rng.randf_range(0.8, 1.05), atan2(p.x, p.z) + PI + rng.randf_range(-0.5, 0.5), [])
+			_burrow(p, rng.randf_range(0.8, 1.05), atan2(p.x, p.z) + PI + rng.randf_range(-0.5, 0.5))
 	for k in 40:
 		var a := _rand_cliff_angle()
 		var r := _coast_r(a) - rng.randf_range(1.5, 5.0)
 		var p := Vector3(sin(a) * r, 0, cos(a) * r)
 		if is_top(p):
-			_place("clue_burrow", p, rng.randf_range(0.75, 1.0), a + PI + rng.randf_range(-0.6, 0.6), [])
+			_burrow(p, rng.randf_range(0.75, 1.0), a + PI + rng.randf_range(-0.6, 0.6))
 	# Turf dressing on top: thrift, tufts, a few flowers and stones.
-	for k in 520:
+	for k in 340:
 		var a := _rand_cliff_angle()
 		var r := rng.randf_range(RIM + BANK, _coast_r(a) - 0.6)
 		var p := Vector3(sin(a) * r, 0, cos(a) * r)
@@ -464,6 +479,17 @@ func _dress() -> void:
 			_place("flowers_a", p, rng.randf_range(0.8, 1.1))
 		else:
 			_place(["rock_small_a", "rock_small_b"][rng.randi() % 2], p, rng.randf_range(0.7, 1.2))
+	# Round trees on the clifftop, back from the edge and off the path.
+	var trees := 0
+	for k in 60:
+		if trees >= TOP_TREES:
+			break
+		var a := _rand_cliff_angle(0.12)
+		var r := rng.randf_range(RIM + BANK + 6.0, _coast_r(a) - 7.0)
+		var p := Vector3(sin(a) * r, 0, cos(a) * r)
+		if is_top(p) and Shore.path_amount(p.x, p.z) <= 0.0 and Shore.path_amount(p.x + 3.0, p.z) <= 0.0:
+			trees += 1
+			_place(["tree_round_a", "tree_round_b", "tree_round_c"][trees % 3], p, rng.randf_range(0.7, 1.0))
 	# Boulders and the odd nesting rock up top (with collision).
 	for k in 14:
 		var a := _rand_cliff_angle()
@@ -490,8 +516,8 @@ func _dress() -> void:
 	# where there is open sea all round (round 4, B11: the coast juts out by
 	# the colony slope and the ramp, so _coast_r alone isn't enough).
 	var stacks := 0
-	for k in 40:
-		if stacks >= 6:
+	for k in 80:
+		if stacks >= STACKS:
 			break
 		var a := _rand_cliff_angle(0.15)
 		var r := _coast_r(a) + rng.randf_range(14.0, 30.0)
@@ -499,6 +525,12 @@ func _dress() -> void:
 		var s := rng.randf_range(1.3, 2.1)
 		var tall := s * rng.randf_range(1.1, 1.6)
 		if not is_open_sea(p, 4.0 * s + 2.0):
+			continue
+		var crowded := false
+		for o in stack_spots:
+			if Vector2(o.x - p.x, o.z - p.z).length() < STACK_GAP:
+				crowded = true
+		if crowded:
 			continue
 		stacks += 1
 		stack_spots.append(p)
@@ -514,6 +546,32 @@ func _dress() -> void:
 		if path_t(ad) >= 0.0 or path_t(ad - 6.0) >= 0.0:
 			continue  # keep the water below the cliff path and its landing clear
 		_place(["rock_large_a", "rock_large_b", "rock_medium_a"][k % 3], p, sz)
+
+
+var _burrow_xf: Array = []
+
+
+## Queues a turf burrow mound (PuffinShore's shared mesh), front facing `yaw`.
+func _burrow(p: Vector3, s: float, yaw: float) -> void:
+	var y := _height_at(p)
+	_burrow_xf.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * s), Vector3(p.x, y - 0.06, p.z)))
+
+
+func _flush_burrows() -> void:
+	if _burrow_xf.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Shore.burrow_mesh()
+	mm.instance_count = _burrow_xf.size()
+	for i in _burrow_xf.size():
+		mm.set_instance_transform(i, _burrow_xf[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Burrows"
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 400.0
+	mmi.add_to_group("no_rock")
+	add_child(mmi)
 
 
 ## True when the sea floor is all that is within `clear` metres of `p`
