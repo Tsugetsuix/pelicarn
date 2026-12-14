@@ -675,7 +675,6 @@ func _release(player: Node3D) -> void:
 	var audio := get_node_or_null("/root/Audio")
 	if audio:
 		audio.play_sfx("release", start)
-		audio.play_creature_call(species_id, start)
 	Events.notify("The %s is free! Rescue complete." % species_short_name())
 	Progress.on_release(species_id)
 	$Basket.visible = false
@@ -720,6 +719,9 @@ func _release(player: Node3D) -> void:
 		freed.brain.start_release(player, atan2(-way.x, -way.z))
 		queue_free()
 		return
+	# No wild animal to hand over to (tests with Wildlife off): the old exit.
+	if audio:
+		audio.play_creature_call(species_id, start)
 	var tween := create_tween()
 	if anim and anim.has_animation("fly"):
 		# Fliers take off and head out to sea.

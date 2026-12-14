@@ -470,22 +470,22 @@ func _behave(delta: float) -> void:
 			sc = idle[2]
 			if idle[3] != null:
 				want_yaw = float(idle[3])
-	# A shy one shrinks back from anyone close, whatever else is going on.
-	if issue not in ["happy", "sleep"] and str(creature.get("nature")) == "shy":
-		var near := _nearest_player(2.4)
-		if near:
-			want_yaw = _yaw_to(near) + PI
-			sc = Vector3(1.05, 0.82, 1.05)
-			var away := creature.to_local(near.global_position)
-			away.y = 0.0
-			if away.length() > 0.05:
-				pos -= away.normalized() * 0.25
 	_finish_pose(vis, pos, rot, sc, want_yaw, delta)
 
 
 ## Posture on top (hunched when unhappy, tall when content), turning, and
 ## writing the pose to the visual.
 func _finish_pose(vis: Node3D, pos: Vector3, rot: Vector3, sc: Vector3, want_yaw: float, delta: float) -> void:
+	# A shy one shrinks back from anyone close, whatever else is going on.
+	if issue not in ["happy", "sleep"] and str(creature.get("nature")) == "shy":
+		var near := _nearest_player(2.4)
+		if near:
+			want_yaw = _yaw_to(near) + PI
+			sc = Vector3(1.05, 0.82, 1.05)
+			var away := creature.to_local(near.global_position) - _off
+			away.y = 0.0
+			if away.length() > 0.05:
+				pos -= away.normalized() * 0.25
 	var unmet := 0
 	for i in issues:
 		if i in UNMET:
