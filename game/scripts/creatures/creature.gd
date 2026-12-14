@@ -449,6 +449,8 @@ func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 			if state == State.WILD:
 				state = State.IN_CARE
 				Events.notify("The %s is settled in the enclosure." % species_short_name())
+			if e.has_method("serve_waiting_food"):
+				e.serve_waiting_food(self)
 			break
 
 
@@ -504,6 +506,19 @@ func _release(player: Node3D) -> void:
 	mood_label.visible = false
 	body_visual.rotation = Vector3.ZERO
 	body_visual.position.y = 0.0
+	# It goes home for real: a healthy wild animal takes its place right here
+	# and trots back to its own kind (everyone in co-op sees it, as wildlife).
+	var wildlife := get_node_or_null("/root/Wildlife")
+	var freed: Node3D = null
+	if wildlife and wildlife.has_method("add_released") and multiplayer.is_server():
+		freed = wildlife.add_released(species_id, scene_file_path, start)
+	if freed:
+		freed.rotation = global_rotation
+		var vis: Node3D = freed.get("body_visual")
+		if vis:
+			InteractFX.hop(vis, 0.35, 0.5)
+		queue_free()
+		return
 	var tween := create_tween()
 	if anim and anim.has_animation("fly"):
 		# Fliers take off and head out to sea.

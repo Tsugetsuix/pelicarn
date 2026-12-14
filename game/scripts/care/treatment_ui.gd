@@ -41,8 +41,15 @@ var _bar: ProgressBar
 var _flash: String = ""
 var _flash_t: float = 0.0
 var _mouse_before: int = Input.MOUSE_MODE_CAPTURED
+## The clock starts with your first move, not while you read the rules.
+var _started: bool = false
+var _wait_t: float = 0.0
+## Seconds of reading time before the clock starts anyway (20 + 15 s game < 60 s table timeout).
+const AUTO_START := 20.0
 # bandage
 var _step: int = 0
+var _last_wrap_t: float = -1.0
+var _tight: int = 0
 var _wraps: int = 0
 var _spin: float = 0.0
 var _last_angle: float = INF
@@ -88,7 +95,9 @@ func _green() -> Vector2:
 func score() -> float:
 	match game:
 		"bandage":
-			return clampf(float(_wraps) / float(_target_wraps()), 0.0, 1.0)
+			# Rushed wraps go on too tight: a careful, even pace scores best.
+			var got := float(_wraps) / float(_target_wraps())
+			return clampf(got * (1.0 - minf(0.5, 0.06 * _tight)), 0.0, 1.0)
 		"thorns":
 			var got := (float(_pulled) + _pull) / float(THORNS)
 			return clampf(got * (1.0 - minf(0.4, 0.06 * _jerks)), 0.0, 1.0)
@@ -118,8 +127,21 @@ func _complete() -> bool:
 func _process(delta: float) -> void:
 	if _done:
 		return
-	_t += delta
 	_flash_t = maxf(0.0, _flash_t - delta)
+	if not _started:
+		# Waits for your first move, but not for ever: the table gives up on a
+		# session after TreatmentTable.TIMEOUT, so the clock starts by itself.
+		_wait_t += delta
+		if _wait_t > AUTO_START:
+			_started = true
+	if not _started:
+		if game == "thorns" and (_hold_override == 1 or (_hold_override < 0 and Input.is_action_pressed("interact"))):
+			_started = true
+		else:
+			_status.text = "Ready when you are: start whenever you like."
+			_board.queue_redraw()
+			return
+	_t += delta
 	match game:
 		"thorns":
 			_thorns_step(delta)
@@ -153,6 +175,10 @@ func _input(event: InputEvent) -> void:
 		_finish(score())
 		get_viewport().set_input_as_handled()
 		return
+	if not _started:
+		var pressed := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed()
+		if pressed or (game == "bandage" and event is InputEventMouseMotion):
+			_started = true
 	match game:
 		"bandage":
 			for i in STEPS.size():
@@ -192,7 +218,17 @@ func _bandage_mouse(pos: Vector2) -> void:
 	_last_angle = a
 
 
+## Seconds a wrap needs to sit right; faster ones go on too tight.
+const WRAP_PACE := 0.18
+
+
 func _advance_wrap() -> void:
+	if _last_wrap_t >= 0.0 and _t - _last_wrap_t < WRAP_PACE:
+		_tight += 1
+		_last_wrap_t = _t
+		_say("Gently! Too tight.")
+		return
+	_last_wrap_t = _t
 	_step += 1
 	_wraps += 1
 	if _wraps % 4 == 0:
