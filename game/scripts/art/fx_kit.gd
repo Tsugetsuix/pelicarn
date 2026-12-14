@@ -126,7 +126,7 @@ static func populate(holder: Node3D, theme: String, radius := 46.0, top := 1.5, 
 					attach(holder, e, Vector3(sin(a), 0, cos(a)) * rng.randf_range(10, radius * 0.7) + Vector3(0, top, 0),
 							{"radius": 6.0}).set_meta("dawn_only", true)
 			"butterflies":
-				for k in 3:
+				for k in 2:
 					var a := rng.randf() * TAU
 					var p := Vector3(sin(a), 0, cos(a)) * rng.randf_range(8, radius * 0.75) + Vector3(0, top, 0)
 					attach(holder, e, p).set_meta("day_only", true)
@@ -239,13 +239,15 @@ static func build(fx: Node3D, effect: String, opts := {}) -> float:
 				"color_ramp": [[0.0, Color(c, 0.95)], [0.6, Color(c, 0.8)], [1.0, Color(c, 0.0)]]})
 			return 0.8
 		"clue_sparkle":
-			_add(fx, "Stars", {"amount": 8, "lifetime": 1.8, "shape": "star", "glow": 1.5, "size": 0.32 * s,
+			# Round 5 video review: sparkles beside the hurt animal drew the eye
+			# more than the animal; about 60% quieter.
+			_add(fx, "Stars", {"amount": 4, "lifetime": 1.8, "shape": "star", "glow": 0.9, "size": 0.24 * s,
 				"preprocess": 1.8},
 				{"direction": Vector3.UP, "spread": 25.0, "initial_velocity_min": 0.25, "initial_velocity_max": 0.6,
 				"gravity": Vector3.ZERO, "emission_shape": ParticleProcessMaterial.EMISSION_SHAPE_SPHERE,
 				"emission_sphere_radius": 0.7 * s, "scale_min": 0.5, "scale_max": 1.0,
 				"scale_curve": [[0.0, 0.0], [0.3, 1.0], [0.7, 0.8], [1.0, 0.0]], "color": Color(1.0, 0.9, 0.55, 1.0)})
-			_add(fx, "Glow", {"amount": 6, "lifetime": 2.4, "shape": "dot", "glow": 1.3, "size": 0.22 * s, "preprocess": 2.4},
+			_add(fx, "Glow", {"amount": 3, "lifetime": 2.4, "shape": "dot", "glow": 0.8, "size": 0.18 * s, "preprocess": 2.4},
 				{"direction": Vector3.UP, "spread": 40.0, "initial_velocity_min": 0.15, "initial_velocity_max": 0.35,
 				"gravity": Vector3.ZERO, "emission_shape": ParticleProcessMaterial.EMISSION_SHAPE_SPHERE,
 				"emission_sphere_radius": 0.9 * s, "scale_curve": [[0.0, 0.0], [0.4, 1.0], [1.0, 0.0]],
@@ -344,7 +346,7 @@ static func build(fx: Node3D, effect: String, opts := {}) -> float:
 				"color_ramp": [[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0.9)], [0.8, Color(1, 1, 1, 0.9)], [1.0, Color(1, 1, 1, 0)]]},
 				Vector3(0, -4.0, 0))
 		"butterflies":
-			_add(fx, "Butterflies", {"amount": int(8 * k), "lifetime": 12.0, "shape": "butterfly", "lit": true, "wander": 1.3,
+			_add(fx, "Butterflies", {"amount": int(4 * k), "lifetime": 12.0, "shape": "butterfly", "lit": true, "wander": 1.3,
 				"size": 0.45 * s, "preprocess": 12.0, "aabb": AABB(Vector3(-8, -1, -8), Vector3(16, 5, 16))},
 				{"direction": Vector3.UP, "spread": 180.0, "initial_velocity_min": 0.4, "initial_velocity_max": 0.9,
 				"gravity": Vector3.ZERO, "emission_shape": ParticleProcessMaterial.EMISSION_SHAPE_BOX,

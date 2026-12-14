@@ -93,6 +93,9 @@ func _process(delta: float) -> void:
 		Events.ui_open = true  # our player stands still at the wheel
 	_update_camera(delta)
 	_update_hud()
+	# Round 5 video review: the helm panel sat over the open map. Any HUD
+	# screen (map, workshop, notebook...) hides it until it closes.
+	_hud.visible = not _hud_busy()
 
 
 func _enter() -> void:
@@ -282,7 +285,7 @@ func _update_camera(delta: float) -> void:
 ## Screen pixels the helm panel takes at the bottom while it shows, so the
 ## HUD's toasts and subtitles sit above it (playtest round 4, B15).
 func screen_gap() -> float:
-	if _panel == null or not _panel.visible:
+	if _panel == null or not _panel.visible or not _hud.visible:
 		return 0.0
 	return _panel.size.y + 30.0
 

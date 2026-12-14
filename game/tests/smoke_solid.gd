@@ -83,5 +83,47 @@ func run(scene: Node) -> void:
 		check(solid_body != null and solid_body.get_meta("surface", "") == "wood", "tree collider says wood for footsteps")
 	else:
 		check(false, "found a tree on Bramble Isle")
+	await pen_glass(scene, player)
 	print("FAILURES ", failures)
 	quit()
+
+
+## Round 5 video review: the greenhouse glass over each pen is solid, the
+## doorway is open, and inside a pen the camera comes in close.
+func pen_glass(scene: Node, player: CharacterBody3D) -> void:
+	var pen: Node3D = scene.get_node("Pelicarn/EnclosureA")
+	check(pen.has_node("GlassWalls"), "the pen has glass colliders")
+	# Walk from the middle of the pen at the back glass (pen +z).
+	var walk := func(from_local: Vector3, dir_local: Vector3, frames: int) -> Vector3:
+		player.global_position = pen.to_global(from_local)
+		player.velocity = Vector3.ZERO
+		var d: Vector3 = pen.global_basis * dir_local
+		player.get_node("CameraPivot").global_rotation = Vector3(0, atan2(-d.x, -d.z), 0)
+		for i in 10: await physics_frame
+		Input.action_press("move_forward")
+		for i in frames: await physics_frame
+		Input.action_release("move_forward")
+		for i in 5: await physics_frame
+		return pen.to_local(player.global_position)
+	var back: Vector3 = await walk.call(Vector3(0, 0.3, 2.0), Vector3(0, 0, 1), 120)
+	print("   pen-local z after walking at the back glass: ", back.z)
+	check(back.z < 5.3, "the back glass stops the player")
+	var side: Vector3 = await walk.call(Vector3(2.5, 0.3, 0), Vector3(1, 0, 0), 120)
+	print("   pen-local x after walking at the side glass: ", side.x)
+	check(side.x < 5.4, "the side glass stops the player")
+	# Over the old low fence (where the player used to hop through): the
+	# glass above it stops them too.
+	var high: Vector3 = await walk.call(Vector3(0, 1.2, 4.6), Vector3(0, 0, 1), 60)
+	print("   pen-local z after walking at the glass above the fence: ", high.z)
+	check(high.z < 5.3, "the glass above the low fence stops the player")
+	var high_side: Vector3 = await walk.call(Vector3(4.6, 1.2, 0), Vector3(1, 0, 0), 60)
+	check(high_side.x < 5.4, "the side glass above the fence stops the player (x %.2f)" % high_side.x)
+	# In through the doorway from the deck in front of it.
+	var door: Vector3 = await walk.call(Vector3(0, 0.3, -8.0), Vector3(0, 0, 1), 140)
+	print("   pen-local z after walking in through the doorway: ", door.z)
+	check(door.z > -4.0, "the doorway lets the player in")
+	# Inside, the camera comes in close (CameraFeel).
+	for i in 60: await process_frame
+	var extra: float = player.get("cam_distance_extra")
+	print("   camera distance extra inside the pen: ", extra)
+	check(extra < -1.0, "the camera comes in close inside a pen")

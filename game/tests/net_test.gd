@@ -1025,6 +1025,9 @@ func client_upgrade_check():
 		check(false, "the host never started the upgrade check")
 		return
 	var pr = root.get_node("Progress")
+	# Round 5: every machine builds the pens' glass colliders itself.
+	var glass: Node = ship.get_node_or_null("EnclosureA/GlassWalls")
+	check(glass != null and glass.get_child_count() > 10, "client %d: the pen glass is solid here too" % index)
 	if index == 1:
 		await wait_for(func(): return pr.supplies >= 30, 5.0)
 		# Orders are only taken at the workbench.

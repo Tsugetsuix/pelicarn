@@ -64,9 +64,86 @@ var _dial_index: int = -1
 
 func _ready() -> void:
 	add_to_group("enclosure")
+	_build_glass_walls()
 	_build_care_bits()
 	GameClock.hour_changed.connect(_on_hour)
 	_update_visuals()
+
+
+# --- Greenhouse walls (round 5 video review: you could walk through the glass) ---
+
+## Size of the glass house in `assets/ship/greenhouse.glb` (tools/art/ship/greenhouse.py):
+## half width, wall height, arch rise, half length, doorway half width and height.
+const GLASS_W := 5.4
+const GLASS_WALL := 2.1
+const GLASS_RISE := 2.5
+const GLASS_L := 5.3
+const GLASS_DOOR_W := 1.9
+const GLASS_DOOR_H := 3.15
+const GLASS_THICK := 0.16
+
+
+## Invisible colliders that follow the glass: both long sides and the arched
+## roof, the closed back gable, and the front gable around the doorway (the
+## gate stays open). The camera's spring arm hits them too, so the camera
+## never ends up on the other side of the glass from its player.
+func _build_glass_walls() -> void:
+	if has_node("GlassWalls"):
+		return
+	var body := StaticBody3D.new()
+	body.name = "GlassWalls"
+	body.set_meta("surface", "wood")
+	add_child(body)
+	var length := GLASS_L * 2.0
+	# Long sides: a straight wall, then the arch in segments up to the ridge.
+	for sx: float in [-1.0, 1.0]:
+		_glass_box(body, Vector3(sx * GLASS_W, GLASS_WALL * 0.5, 0.0), Vector3(GLASS_THICK, GLASS_WALL, length), 0.0)
+		var steps := 6
+		for i in steps:
+			var a0 := PI * 0.5 * float(i) / steps
+			var a1 := PI * 0.5 * float(i + 1) / steps
+			var p0 := Vector2(GLASS_W * cos(a0), GLASS_WALL + GLASS_RISE * sin(a0))
+			var p1 := Vector2(GLASS_W * cos(a1), GLASS_WALL + GLASS_RISE * sin(a1))
+			var mid := (p0 + p1) * 0.5
+			var seg := p1 - p0
+			# Box lies along the segment in the x/y plane (roll about z).
+			var roll := atan2(seg.y, seg.x)
+			_glass_box(body, Vector3(sx * mid.x, mid.y, 0.0), Vector3(seg.length() + 0.08, GLASS_THICK, length), roll * sx)
+	# Gables: horizontal bands that follow the arch.
+	for sz: float in [-1.0, 1.0]:
+		var z := sz * GLASS_L
+		var front := sz < 0.0
+		var y := 0.0
+		while y < GLASS_WALL + GLASS_RISE - 0.05:
+			var band := 0.5
+			var top := minf(y + band, GLASS_WALL + GLASS_RISE)
+			var half := _glass_half_width(top)
+			if front and y < GLASS_DOOR_H:
+				# Panels either side of the doorway.
+				var w := half - GLASS_DOOR_W
+				if w > 0.05:
+					for sx: float in [-1.0, 1.0]:
+						_glass_box(body, Vector3(sx * (GLASS_DOOR_W + w * 0.5), (y + top) * 0.5, z), Vector3(w, top - y, GLASS_THICK), 0.0)
+			elif half > 0.05:
+				_glass_box(body, Vector3(0.0, (y + top) * 0.5, z), Vector3(half * 2.0, top - y, GLASS_THICK), 0.0)
+			y = top
+
+
+## Half width of the glass at height y (straight walls, then the arch).
+func _glass_half_width(y: float) -> float:
+	if y <= GLASS_WALL:
+		return GLASS_W
+	return GLASS_W * cos(asin(minf(1.0, (y - GLASS_WALL) / GLASS_RISE)))
+
+
+func _glass_box(body: StaticBody3D, pos: Vector3, box_size: Vector3, roll: float) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = box_size
+	shape.shape = box
+	shape.position = pos
+	shape.rotation = Vector3(0.0, 0.0, roll)
+	body.add_child(shape)
 
 
 func contains(point: Vector3) -> bool:

@@ -17,7 +17,8 @@ const DOCK := {"at": Vector3(-22, 0, -16), "rise": 34.0, "r": 7.0, "lift": 9.0}
 const SPOTS := {
 	"puffin_isle": [
 		{"at": Vector2(-36, 18), "rise": 26.0, "r": 6.5, "lift": 9.0},  # off the sea cliff
-		{"at": Vector2(14, -12), "rise": 22.0, "r": 6.0, "lift": 8.0},  # over the grassy hill
+		# (round 5 video review: the column over the grassy hill sat on the first
+		# rescue and looked like a tornado beside the puffin; removed)
 		{"at": Vector2(-8, -112), "rise": 40.0, "r": 7.0, "lift": 9.0},  # off the tall north cliffs
 	],
 }

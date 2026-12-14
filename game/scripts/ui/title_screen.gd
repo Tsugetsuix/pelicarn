@@ -111,17 +111,18 @@ func _build_world() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
+	env.glow_intensity = 0.3
 	env.glow_bloom = 0.05
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = horizon.lerp(top, 0.15)
-	env.fog_density = 0.0016
-	env.fog_aerial_perspective = 0.4
+	# Round 5 video review: the haze hid the ship, the title's best asset.
+	env.fog_density = 0.0009
+	env.fog_aerial_perspective = 0.25
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.05
+	env.adjustment_contrast = 1.1
 	env.adjustment_saturation = 1.12
 	var we := WorldEnvironment.new()
 	we.environment = env

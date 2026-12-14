@@ -18,6 +18,12 @@ var _t := 0.0
 var _scan := 0.0
 var _fleeing := {}
 var _speaker: Node3D = null
+var _indoors := false
+
+## Metres the camera comes in indoors (4.5 m -> about 2.8 m).
+const INDOOR_PULL := 1.7
+## A roof closer than this above the player's feet counts as indoors.
+const ROOF_CHECK := 6.0
 
 
 static func attach(p: CharacterBody3D) -> void:
@@ -75,8 +81,13 @@ func _process(delta: float) -> void:
 		dist -= 1.0
 	if carrying:
 		dist += 0.4
-	if aboard and not crouching:
-		dist += 0.5
+	# Round 5 video review: the camera got lost in pens and cabins. Indoors
+	# (a pen, or a roof right overhead aboard) it comes in close; on the open
+	# deck it stays a little nearer than on an island.
+	if aboard and _indoors:
+		dist -= INDOOR_PULL
+	elif aboard and not crouching:
+		dist -= 0.3
 	if gliding:
 		fov += 9.0
 		dist += 1.2
@@ -96,6 +107,7 @@ func _process(delta: float) -> void:
 	if _scan <= 0.0:
 		_scan = 0.15
 		_watch_creatures()
+		_indoors = aboard and _is_indoors()
 
 
 ## In a dialogue, turn the camera so the speaker is in view. True while it does.
@@ -157,3 +169,20 @@ func _watch_creatures() -> void:
 			if not _fleeing.has(c3.get_instance_id()):
 				shake(0.12)
 	_fleeing = now
+
+
+## Inside a pen, or under a roof (cabin, head room) within ROOF_CHECK.
+func _is_indoors() -> bool:
+	for pen in get_tree().get_nodes_in_group("enclosure"):
+		if pen.has_method("contains") and pen.contains(player.global_position):
+			return true
+	if not player.is_inside_tree():
+		return false
+	var from := player.global_position + Vector3.UP * 1.0
+	var skip: Array[RID] = [player.get_rid()]
+	var held := Held.of(player) as CollisionObject3D
+	if held:
+		skip.append(held.get_rid())
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * (ROOF_CHECK - 1.0), 1, skip)
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty()

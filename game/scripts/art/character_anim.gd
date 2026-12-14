@@ -570,14 +570,48 @@ func _footsteps() -> void:
 
 
 func _dust(both: bool) -> void:
-	_dust_at("foot_L")
+	_dust_at("foot_L", true)
 	if both:
-		_dust_at("foot_R")
+		_dust_at("foot_R", true)
 
 
-func _dust_at(bone_name: String) -> void:
+## Round 5 video review: the player "smoked" with every step. Footstep dust
+## now depends on the ground: none on wood, stone or the ship, a light puff
+## now and then on sand, snow and dirt, hardly any on grass. [chance, scale]
+const STEP_DUST := {"sand": [0.3, 0.6], "snow": [0.35, 0.6], "dirt": [0.25, 0.55], "grass": [0.12, 0.45]}
+## Landing after a fall still kicks up some (not on wood or stone).
+const LAND_DUST := {"sand": 0.9, "snow": 0.9, "dirt": 0.8, "grass": 0.6}
+
+
+func _ground_kind() -> String:
+	var b := _body
+	if b == null or not b.has_method("_surface_of"):
+		return "grass"
+	var floor_node: Variant = b.get("_floor_node")
+	if floor_node == null and b.is_inside_tree():
+		# A friend's puppet never sets _floor_node: look down for the ground.
+		var from := b.global_position + Vector3.UP * 0.3
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.8, 1)
+		if b is CollisionObject3D:
+			q.exclude = [(b as CollisionObject3D).get_rid()]
+		var hit := b.get_world_3d().direct_space_state.intersect_ray(q)
+		floor_node = hit.get("collider") if not hit.is_empty() else null
+	return str(b.call("_surface_of", floor_node))
+
+
+func _dust_at(bone_name: String, landing := false) -> void:
 	if _skel == null or not _bone.has(bone_name) or _first_person:
 		return
+	var ground := _ground_kind()
+	var dust_scale := 1.0
+	if landing:
+		if not LAND_DUST.has(ground):
+			return
+		dust_scale = float(LAND_DUST[ground])
+	else:
+		if not STEP_DUST.has(ground) or randf() > float(STEP_DUST[ground][0]):
+			return
+		dust_scale = float(STEP_DUST[ground][1])
 	if not _fx_checked:
 		_fx_checked = true
 		if ResourceLoader.exists(FX_PATH):
@@ -591,7 +625,7 @@ func _dust_at(bone_name: String) -> void:
 		return
 	var pos := _skel.global_transform * _skel.get_bone_global_pose(_bone[bone_name]).origin
 	pos.y = global_position.y + 0.03
-	_fx.call("spawn", get_tree(), "dust", pos)
+	_fx.call("dust", get_tree(), pos, ground, dust_scale)
 
 
 ## player.gd hides direct children of Visual in first person by switching
