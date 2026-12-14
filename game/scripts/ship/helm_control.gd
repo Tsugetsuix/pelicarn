@@ -279,6 +279,14 @@ func _update_camera(delta: float) -> void:
 
 # --- Helm HUD ------------------------------------------------------------------------
 
+## Screen pixels the helm panel takes at the bottom while it shows, so the
+## HUD's toasts and subtitles sit above it (playtest round 4, B15).
+func screen_gap() -> float:
+	if _panel == null or not _panel.visible:
+		return 0.0
+	return _panel.size.y + 30.0
+
+
 func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	_hud.name = "HelmHUD"

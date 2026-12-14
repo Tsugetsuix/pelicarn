@@ -121,6 +121,10 @@ func run():
 	check(helm.piloting and helm.camera != null and helm.camera.current, "chase camera on while piloting")
 	check(Ev.ui_open, "our player stands still at the wheel")
 	check(helm._panel.visible, "helm HUD shows: " + helm._top.text)
+	await frames(3)
+	var hud_feed: Control = scene.get_node("HUD").feed
+	check(helm.screen_gap() > 40.0 and is_equal_approx(float(hud_feed.bottom_gap), helm.screen_gap()),
+		"toasts sit above the helm panel (gap %.0f)" % float(hud_feed.bottom_gap))
 	check(ship.get_node("Helm").get_prompt() == "", "no helm prompt for the pilot")
 
 	print("2. take off and throttle")

@@ -145,7 +145,10 @@ func _process(delta: float) -> void:
 	_counters_label.text = "Supplies: %d    Reputation: %d (%s)    Discovered: %d of %d    Helped home: %d" % [
 		Progress.supplies, Progress.reputation, UpgradesDB.rank_for(Progress.reputation),
 		Progress.discovered_count(), SpeciesDB.all_ids().size(), Progress.released_count()]
-	feed.set("bottom_gap", 0.0)
+	# Toasts and subtitles sit above the helm panel while someone here steers.
+	var ship_node := get_tree().get_first_node_in_group("ship")
+	var helm_ui: Node = ship_node.get_node_or_null("HelmControl") if ship_node else null
+	feed.set("bottom_gap", float(helm_ui.call("screen_gap")) if helm_ui and helm_ui.has_method("screen_gap") else 0.0)
 	_update_dialogue(delta)
 	_layout_morning()
 	if _morning_panel.visible and not _morning_panel.has_meta("sliding"):
