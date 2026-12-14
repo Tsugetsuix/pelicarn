@@ -47,6 +47,13 @@ const LIST := [
 		"text": "Chart all five seas.",
 		"group": "Field notebook", "scope": "crew", "check": "charted", "goal": 5},
 
+	{"id": "nature_watcher", "steam": "ACH_NATURE_WATCHER", "title": "Nature Watcher",
+		"text": "Quietly watch two wild animals groom each other, play or squabble.",
+		"group": "Field notebook", "scope": "you", "check": "event"},
+	{"id": "ruffled_feathers", "steam": "ACH_RUFFLED_FEATHERS", "title": "Ruffled Feathers",
+		"text": "Watch two wild animals have a squabble. Someone always gives way.",
+		"group": "Field notebook", "scope": "you", "check": "event"},
+
 	# --- Rescue and care ----------------------------------------------------------------
 	{"id": "gently_does_it", "steam": "ACH_GENTLY_DOES_IT", "title": "Gently Does It",
 		"text": "Catch your first hurt creature.",
@@ -124,6 +131,25 @@ const LIST := [
 	{"id": "up_the_rope", "steam": "ACH_UP_THE_ROPE", "title": "Up the Rope",
 		"text": "Ride the winch line all the way up to the deck.",
 		"group": "Out and about", "scope": "you", "check": "event"},
+	# Mending the islands (scripts/world/restoration.gd).
+	{"id": "green_fingers", "steam": "ACH_GREEN_FINGERS", "title": "Green Fingers",
+		"text": "Mend a damaged patch of an island.",
+		"group": "Out and about", "scope": "crew", "check": "patches_mended", "goal": 1},
+	{"id": "thriving", "steam": "ACH_THRIVING", "title": "Thriving",
+		"text": "Mend every damaged patch of one island, so its wildlife comes back.",
+		"group": "Out and about", "scope": "crew", "check": "islands_thriving", "goal": 1},
+	{"id": "every_island_green", "steam": "ACH_EVERY_ISLAND_GREEN", "title": "Every Island Green",
+		"text": "Make all 13 islands thrive again.",
+		"group": "Out and about", "scope": "crew", "check": "islands_thriving", "goal": -1, "stat": "STAT_ISLANDS_THRIVING"},
+	{"id": "on_the_trail", "steam": "ACH_ON_THE_TRAIL", "title": "On the Trail",
+		"text": "Find all three signs of a legendary creature.",
+		"group": "Field notebook", "scope": "you", "check": "event"},
+	{"id": "unsnarled", "steam": "ACH_UNSNARLED", "title": "Unsnarled",
+		"text": "Free a legendary creature caught in old wreckage.",
+		"group": "Rescue and care", "scope": "crew", "check": "legends_freed", "goal": 1},
+	{"id": "every_legend_free", "steam": "ACH_EVERY_LEGEND_FREE", "title": "Old Storms Undone",
+		"text": "Free all seven legendary creatures.",
+		"group": "Rescue and care", "scope": "crew", "check": "legends_freed", "goal": 7},
 
 	# --- Together -----------------------------------------------------------------------
 	{"id": "crewmates", "steam": "ACH_CREWMATES", "title": "Crewmates",
@@ -135,6 +161,16 @@ const LIST := [
 	{"id": "helping_hand", "steam": "ACH_HELPING_HAND", "title": "Helping Hand",
 		"text": "Hold a patient still while a crewmate treats it.",
 		"group": "Together", "scope": "you", "check": "event"},
+	{"id": "heave_ho", "steam": "ACH_HEAVE_HO", "title": "Heave Ho",
+		"text": "Heave a fallen trunk or rockfall aside with a crewmate pushing at the same time.",
+		"group": "Together", "scope": "you", "check": "event"},
+	{"id": "all_hands", "steam": "ACH_ALL_HANDS", "title": "All Hands",
+		"text": "Free a legendary creature with a full crew of four there.",
+		"group": "Together", "scope": "you", "check": "event"},
+
+	{"id": "sweet_tooth", "steam": "ACH_SWEET_TOOTH", "title": "Sweet Tooth",
+		"text": "Toss a greedy patient the treat it has been begging for.",
+		"group": "Rescue and care", "scope": "you", "check": "event"},
 
 	# --- Secrets (hidden until earned) ---------------------------------------------------
 	{"id": "fair_enough", "steam": "ACH_FAIR_ENOUGH", "title": "Fair Enough",

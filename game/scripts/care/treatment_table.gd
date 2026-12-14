@@ -156,14 +156,16 @@ func start(player: Node3D, c: Node3D, due: String) -> void:
 
 ## Calm patients are easier: well cared for, or not wriggling.
 func _calm_of(c: Node3D) -> float:
+	# Its nature too: a curious or sleepy one lies still, a grumpy one fidgets.
+	var nature_ease := CreatureNatures.ease(str(c.get("nature")))
 	if int(c.get("state")) == 1:
 		var total := maxi(1, SpeciesDB.need_ids(str(c.get("species_id"))).size())
-		return clampf(0.3 + 0.7 * float(c.call("needs_met").size()) / float(total), 0.0, 1.0)
+		return clampf(0.3 + 0.7 * float(c.call("needs_met").size()) / float(total) + nature_ease, 0.0, 1.0)
 	# Fresh from the field: a gentle first aid calms it, a clumsy one less.
 	var aid := 0.0
 	if bool(c.get("aided")):
 		aid = InjuryDB.TABLE_CALM_FROM_AID * (float(c.get("aid_score")) - 0.5) * 2.0
-	return clampf(0.6 - float(c.get("wriggle")) + aid, 0.2, 0.85)
+	return clampf(0.6 - float(c.get("wriggle")) + aid + nature_ease, 0.1, 0.85)
 
 
 func _toggle_helper(player: Node3D) -> void:

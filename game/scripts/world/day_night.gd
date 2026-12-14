@@ -61,6 +61,8 @@ var _base_saturation := 1.12
 var _base_contrast := 1.05
 var _base_fog_density := 0.0011
 var _air: LookAir
+## 0 on a moonlit night, 1 on a cloudy one (eased from Happenings).
+var _night_cloud := 0.0
 
 ## Grounded look: light multipliers and the warm ground bounce tint (see the top).
 const GROUNDED_SUN := 1.1
@@ -68,6 +70,15 @@ const GROUNDED_MOON := 1.15
 const GROUNDED_AMBIENT := 1.2
 const GROUNDED_AMBIENT_NIGHT := 1.1
 const GROUNDED_BOUNCE := Color(1.1, 1.02, 0.86)
+
+## Nights (Romke 2026-12-13, playtesters found nights too dark): clear nights are
+## moonlit and easy to play in; cloudy nights (Happenings.night_cloud) hide the
+## moon and stars and are properly dark, so a lantern (scripts/player/lantern.gd)
+## matters. Multipliers on the moonlight and the night sky fill:
+const MOONLIT_MOON := 1.5
+const MOONLIT_AMBIENT := 1.2
+const CLOUDY_MOON := 0.2
+const CLOUDY_AMBIENT := 0.55
 
 ## Built-in fog is kept light: LookAir's layered haze does the distance fading.
 const BUILTIN_FOG_SHARE := 0.55
@@ -83,6 +94,7 @@ func _ready() -> void:
 	_air = LookAir.attach(self)
 	LookProfile.attach(self)
 	LookGrass.attach(self)
+	LookRock.attach(self)
 	var sea := get_node_or_null("Sea") as MeshInstance3D
 	if sea and sea.mesh:
 		_sea_material = sea.mesh.surface_get_material(0) as ShaderMaterial
@@ -130,6 +142,10 @@ func _process(delta: float) -> void:
 	var w_dim: float = wx.dim
 	var w_haze: float = wx.haze
 	var g_on := LookProfile.grounded
+	var hap := get_node_or_null("/root/Happenings")
+	var cloud_want: float = hap.night_cloud() if hap else 0.0
+	_night_cloud = move_toward(_night_cloud, cloud_want, delta * 0.5)
+	var cn := _night_cloud
 
 	var t: float = GameClock.time_of_day
 	# Sun rises at 6, peaks at 12, sets at 18. Negative height = below the horizon.
@@ -163,7 +179,8 @@ func _process(delta: float) -> void:
 		sun.light_color = c * m_light
 	else:
 		sun.rotation = moon_rot
-		sun.light_energy = moon_energy * smoothstep(0.3, 0.8, night) * (GROUNDED_MOON if g_on else 1.0)
+		sun.light_energy = moon_energy * smoothstep(0.3, 0.8, night) * (GROUNDED_MOON if g_on else 1.0) \
+			* lerpf(MOONLIT_MOON, CLOUDY_MOON, cn)
 		sun.light_color = moon_color * m_light.lerp(Color(1, 1, 1), 0.5)
 	sun.visible = sun.light_energy > 0.01
 	# Overcast: softer, fainter shadows.
@@ -198,6 +215,7 @@ func _process(delta: float) -> void:
 		sm.set_shader_parameter("sun_direction", sun_dir)
 		sm.set_shader_parameter("moon_direction", moon_dir)
 		sm.set_shader_parameter("night", night)
+		sm.set_shader_parameter("star_veil", cn * 0.9)
 		sm.set_shader_parameter("dusk", dusk)
 		sm.set_shader_parameter("sun_color", day_sun_color.lerp(twi_hor, dusk * 0.6))
 		var glow_twi := Color(1.0, 0.62, 0.55) if morning else Color(1.0, 0.52, 0.26)
@@ -210,7 +228,7 @@ func _process(delta: float) -> void:
 		sm.set_shader_parameter("cloud_light", cloud_lit * m_sky)
 		sm.set_shader_parameter("cloud_shade", cloud_dark * m_sky)
 		# Thinner clouds at night so the stars show; a bit more texture at dusk; more when overcast.
-		sm.set_shader_parameter("cloud_coverage", lerpf(0.46, 0.32, night) + dusk * 0.04 + w_cover * 0.4)
+		sm.set_shader_parameter("cloud_coverage", lerpf(0.46, 0.32, night) + dusk * 0.04 + w_cover * 0.4 + cn * night * 0.45)
 		if _air:
 			_air.apply({"cloud_light": cloud_lit * m_sky, "cloud_shade": cloud_dark * m_sky,
 				"glow": Color(1.0, 0.88, 0.66).lerp(glow_twi, dusk), "sun_dir": sun_dir if night < 0.5 else moon_dir})
@@ -223,6 +241,9 @@ func _process(delta: float) -> void:
 	# Ambient light: cool fill by day, fresh lilac at dawn, warm at dusk, blue moonlit nights.
 	var twi_amb := dawn_ambient if morning else dusk_ambient
 	var amb := night_ambient.lerp(day_ambient, daylight).lerp(twi_amb, maxf(dusk * 0.6, fresh * 0.5))
+	# Moonlit nights get a brighter blue fill, cloudy ones a dim grey one.
+	amb *= lerpf(1.0, lerpf(MOONLIT_AMBIENT, CLOUDY_AMBIENT, cn), night)
+	amb = amb.lerp(Color(0.16, 0.18, 0.24), cn * night * 0.5)
 	if g_on:
 		# Warm bounce light from the ground mixed into the sky fill (by day).
 		amb = amb.lerp(amb * GROUNDED_BOUNCE, daylight * 0.5)

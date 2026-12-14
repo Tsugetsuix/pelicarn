@@ -21,6 +21,7 @@ const REBINDABLE := [
 	["interact", "Use / talk / pick up"],
 	["crouch", "Crouch (sneak up on creatures)"],
 	["toss", "Toss a treat"],
+	["lantern", "Lantern on / off"],
 	["open_archive", "Archive"],
 	["toggle_camera", "First / third person"],
 	["time_skip", "Wait one hour"],
@@ -124,6 +125,9 @@ func _add_extra_actions() -> void:
 	_add("chat", _key(KEY_KP_ENTER))
 	_add("emote", _key(KEY_G))
 	_add("emote", _pad_button(JOY_BUTTON_LEFT_SHOULDER))
+	# The hand lantern (scripts/player/lantern.gd).
+	_add("lantern", _key(KEY_L))
+	_add("lantern", _pad_button(JOY_BUTTON_DPAD_DOWN))
 	_add("look_left", _pad_axis(JOY_AXIS_RIGHT_X, -1.0))
 	_add("look_right", _pad_axis(JOY_AXIS_RIGHT_X, 1.0))
 	_add("look_up", _pad_axis(JOY_AXIS_RIGHT_Y, -1.0))

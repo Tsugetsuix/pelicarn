@@ -53,7 +53,19 @@ static func lines(tree: SceneTree) -> Array:
 		var u: Dictionary = progress.affordable_upgrade()
 		if not u.is_empty():
 			out.append(["upgrade", "You can afford the %s at Nell's workbench." % u.name.to_lower()])
-	out.append(["rumour", rumour(tree, ship, archive)])
+	# Daily happenings: the weather news and a rare sighting (which replaces
+	# the usual rumour). Never a job: no markers, no goals.
+	var hap: Node = tree.root.get_node_or_null("Happenings")
+	var news: Array = hap.news_lines() if hap else []
+	var has_sighting := false
+	for line in news:
+		if line[0] == "rumour":
+			has_sighting = true
+	out = news.filter(func(l): return l[0] == "weather") + out
+	if has_sighting:
+		out.append(news.filter(func(l): return l[0] == "rumour")[0])
+	else:
+		out.append(["rumour", rumour(tree, ship, archive)])
 	return out
 
 

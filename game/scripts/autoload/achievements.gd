@@ -244,6 +244,8 @@ func _goal(def: Dictionary) -> int:
 			all = UpgradesDB.UPGRADES.size()
 		"set:islands":
 			all = AchievementsDB.island_ids().size()
+		"islands_thriving":
+			all = RestoreDB.SITES.size()
 	return ceili(all / 2.0) if goal == -2 else all
 
 
@@ -295,6 +297,16 @@ func _value(def: Dictionary) -> int:
 			return prog.reputation
 		"completed":
 			return 1 if prog.completed else 0
+		"patches_mended", "islands_thriving", "legends_freed":
+			var rest := get_node_or_null("/root/Restoration")
+			if rest == null:
+				return 0
+			match check:
+				"patches_mended":
+					return rest.mended_total()
+				"islands_thriving":
+					return rest.thriving_count()
+			return rest.legends_freed()
 		"players_online":
 			var net := get_node_or_null("/root/Net")
 			return net.player_count() if _online() else 1

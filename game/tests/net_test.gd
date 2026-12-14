@@ -193,7 +193,7 @@ func run_host():
 		if await wait_for(func(): return sync.count("food") > 0, 40.0):
 			var fp: String = sync.received("food")[0][1]
 			check(scene.get_node(fp).settings.food == "berries", "client's food carried into the bowl set the host's pen food")
-			check(get_nodes_in_group("care_item").is_empty(), "the food was used up on the host")
+			check(get_nodes_in_group("care_item").filter(func(i): return i.kind == "food").is_empty(), "the food was used up on the host")
 		else:
 			check(false, "client never put food in the bowl")
 		if await wait_for(func(): return sync.count("treated") > 0, 40.0):
@@ -268,6 +268,9 @@ func run_host():
 	var freed = root.get_node("Wildlife").add_released("puffin", "res://scenes/props/injured_puffin.tscn", player.global_position + Vector3(2, 0, 2))
 	check(freed != null and freed.is_in_group("wildlife"), "a released puffin rejoins the wildlife")
 	sync.send("freed", player.global_position + Vector3(2, 0, 2))
+	await host_living_check()
+	await host_restore_check()
+	await host_natures_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -282,6 +285,7 @@ func run_host():
 		if t and str(t.text).begins_with("Crewmate"):
 			tagged = true
 	check(tagged, "name tags show the chosen names")
+	sync.send("bye")
 	var saves = root.get_node("SaveGame")
 	saves.save()
 	check(saves.has_save(), "the host saves")
@@ -426,8 +430,13 @@ func run_client():
 		var at: Vector3 = sync.received("freed")[0][1]
 		var seen := await wait_for(func(): return get_nodes_in_group("wildlife").any(func(w): return w.species_id == "puffin" and (w as Node3D).global_position.distance_to(at) < 6.0), 10.0)
 		check(seen, "we see the released puffin heading home")
+	await client_living_check()
+	await client_restore_check()
+	await client_natures_check()
 	await seconds(1.0)
 	sync.send("done")
+	# Stay until the host has checked everyone's name and chat.
+	await wait_for(func(): return sync.count("bye") > 0, 40.0)
 	await seconds(0.5)
 
 ## Flying by hand: client 1 takes the helm and flies the host's ship.
@@ -747,3 +756,209 @@ func face_and_press(target: Node3D):
 	player.get_node("Visual").look_at(Vector3(target.global_position.x, player.global_position.y, target.global_position.z), Vector3.UP)
 	await seconds(0.4)
 	await press("interact")
+
+
+## Nights, happenings, cabins and friends (host side).
+func host_living_check():
+	var hap = root.get_node("Happenings")
+	var keep = root.get_node("Keepsakes")
+	var wl = root.get_node("Wildlife")
+	hap.today = {"day": clock.day, "night": "cloudy", "event": "aurora", "sighting": {}, "prev_event": ""}
+	net.push_now()
+	sync.send("living")
+	await wait_for(func(): return sync.count("lit") == clients, 30.0)
+	await seconds(0.5)
+	var first_peer := 0
+	for r in sync.received("lit"):
+		var p = net.player_for_peer(r[0])
+		check(p != null and p.lantern_on, "client %s's lantern is lit here too" % r[0])
+		if first_peer == 0 or r[1] == 1:
+			first_peer = r[0]
+	await wait_for(func(): return sync.count("cabin_changed") == clients, 30.0)
+	await seconds(0.3)
+	var cabins_seen := {}
+	for r in sync.received("cabin_changed"):
+		var info: Array = r[1]
+		check(info[0] >= 0 and keep.touch(info[0], "blanket") == info[1], "client %s changed its own cabin's blanket on the host" % r[0])
+		cabins_seen[info[0]] = true
+	check(cabins_seen.size() == clients, "every client has a cabin of its own")
+	# A friend (a released animal) greets client 1.
+	var c1 = net.player_for_peer(first_peer)
+	# Open deck between the cabins, where everyone just changed their blankets.
+	var at: Vector3 = ship.to_global(Vector3(0, 8.1, 38.7))
+	keep.on_release("puffin", at, c1, wl.island_at(at))
+	keep.friends = [keep.friends[-1]]
+	var made: Array = wl.spawn_friends(scene, keep.friends[0].island, at.y)
+	var f = made[0] if made.size() > 0 else null
+	if f:
+		f.global_position = at
+	var greeted := await wait_for(func(): return f != null and f.brain.state == f.brain.S.FOLLOW, 20.0)
+	# It greets whoever is nearest first (they all stand close together).
+	var who: int = f.brain._greet_target.get_multiplayer_authority() if greeted and f.brain._greet_target else 0
+	check(greeted and who > 1, "a released friend walks over to a crewmate (%d) and says hello" % who)
+	sync.send("friend_done", who)
+
+
+## Nights, happenings, cabins and friends (client side).
+func client_living_check():
+	if not await wait_for(func(): return sync.count("living") > 0, 30.0):
+		check(false, "the host never started the living-world check")
+		return
+	var hap = root.get_node("Happenings")
+	var keep = root.get_node("Keepsakes")
+	var got := await wait_for(func(): return hap.today.get("event", "") == "aurora", 5.0)
+	check(got and hap.night_cloud(23.0) == 1.0, "today's happenings reached us (aurora, cloudy night)")
+	await press("lantern")
+	check(player.lantern_on and player.lantern.light.visible, "our lantern is lit")
+	sync.send("lit", index)
+	var me: String = keep.name_of(player)
+	var has_cabin := await wait_for(func(): return keep.cabin_of(me) >= 0, 10.0)
+	check(has_cabin, "we have a cabin ('%s')" % me)
+	var i: int = keep.cabin_of(me)
+	var cab = ship.get_node("CrewCabins/Cabin%d" % i)
+	var plate: String = cab.get_node("NamePlate").text
+	check(plate.begins_with(me), "its name plate shows our name here ('%s')" % plate)
+	var bunk = cab.get_node("Bunk")
+	place(player, cab.to_global(Vector3(-0.25, 0.1, -0.55)))
+	await seconds(0.4)
+	var before: int = keep.touch(i, "blanket")
+	net.request_interact(bunk)
+	var changed := await wait_for(func(): return keep.touch(i, "blanket") != before, 5.0)
+	check(changed, "E on our bunk changed the blanket (through the host)")
+	check(bunk.get_node_or_null("Look/Blanket") != null, "and we see the new blanket")
+	sync.send("cabin_changed", [i, keep.touch(i, "blanket")])
+	await wait_for(func(): return sync.count("friend_done") > 0, 40.0)
+	var greeted_peer: int = sync.received("friend_done")[0][1] if sync.count("friend_done") > 0 else -1
+	var hello_note := func(): return msgs.any(func(m): return "remembers you" in m or "say hello" in m)
+	if greeted_peer == net.local_peer_id():
+		check(await wait_for(hello_note, 5.0), "the friend greeted us and the hello note reached us")
+	else:
+		await seconds(1.0)
+		check(not hello_note.call(), "someone else's hello note stayed with them")
+
+
+## Mending islands and calming a legend (host side): a client carries
+## wreckage to the salvage crate; a tangled legend calms only once everyone
+## near it has come close.
+func host_restore_check():
+	var rest = root.get_node("Restoration")
+	var built := await wait_for(func(): return scene.get_node_or_null("Restoration/Post_puffin_isle") != null, 15.0)
+	check(built, "Puffin Isle's mending post is built")
+	sync.send("restore")
+	var hauled := await wait_for(func(): return int(rest.sites.puffin_beach.hauled) >= 1, 40.0)
+	check(hauled, "client 1's wreckage reached the salvage crate (%d)" % int(rest.sites.puffin_beach.hauled))
+	await wait_for(func(): return sync.count("restore_back") == clients, 30.0)
+	# A legend caught fast, here on deck, for the calm check.
+	var spot: Vector3 = deck(Vector3(0, 8.2, 25))
+	var legend: Node3D = load("res://scenes/props/injured_hollowhorn.tscn").instantiate()
+	scene.add_child(legend)
+	legend.global_position = spot
+	rest.legends.hollowhorn.stage = "tangled"
+	place(player, deck(Vector3(-1.5, 8.2, 27)))
+	sync.send("calm_far")
+	await wait_for(func(): return sync.count("far") == clients, 20.0)
+	await seconds(3.0)
+	check(not rest.calm_open.get("hollowhorn", false), "with friends standing off, the legend stays upset (calm %.2f)" % float(rest.calm.get("hollowhorn", 0.0)))
+	sync.send("calm_near")
+	var calmed := await wait_for(func(): return rest.calm_open.get("hollowhorn", false), 20.0)
+	check(calmed, "everyone close and still: it calms (calm %.2f)" % float(rest.calm.get("hollowhorn", 0.0)))
+	sync.send("calm_checked")
+	await wait_for(func(): return sync.count("calm_seen") == clients, 20.0)
+	rest.legends.hollowhorn.stage = "dormant"
+	rest.calm.erase("hollowhorn")
+	rest.calm_open.erase("hollowhorn")
+	legend.remove_from_group("creature")
+	legend.queue_free()
+	net.push_now()
+
+
+## Mending islands and calming a legend (client side).
+func client_restore_check():
+	if not await wait_for(func(): return sync.count("restore") > 0, 60.0):
+		check(false, "the host never started the restoration check")
+		return
+	var rest = root.get_node("Restoration")
+	var built := await wait_for(func(): return scene.get_node_or_null("Restoration/Site_puffin_beach") != null and scene.get_node_or_null("Restoration/Post_puffin_isle") != null, 10.0)
+	check(built, "the beach patch and mending post are built here too")
+	var back: Vector3 = player.global_position
+	if index == 1 and built:
+		var pieces: Array = get_nodes_in_group("care_item").filter(func(i): return i.kind == "junk" and i.junk_site() == "puffin_beach")
+		check(pieces.size() > 0, "we see the wreckage on the beach (%d)" % pieces.size())
+		if pieces.size() > 0:
+			var item: Node3D = pieces[0]
+			place(player, item.global_position + Vector3(0, 0.4, 1.0))
+			await seconds(0.4)
+			net.request_interact(item)
+			var holding := await wait_for(func(): return Held.of(player) != null and Held.of(player).get("kind") == "junk", 5.0)
+			check(holding, "we picked up the %s" % item.describe())
+			var post: Node3D = scene.get_node("Restoration/Post_puffin_isle")
+			place(player, post.global_position + Vector3(0, 0.4, 1.6))
+			await seconds(0.4)
+			check(post.can_interact(player), "the salvage crate takes it")
+			net.request_interact(post)
+			var counted := await wait_for(func(): return int(rest.sites.puffin_beach.hauled) >= 1, 5.0)
+			check(counted, "the crate count reached us (%d)" % int(rest.sites.puffin_beach.hauled))
+			check(Held.of(player) == null, "hands empty again")
+	place(player, back)
+	sync.send("restore_back")
+	await wait_for(func(): return sync.count("calm_far") > 0, 30.0)
+	place(player, deck(Vector3(index * 1.2, 8.2, 25 - 16)))
+	player.crouching = false
+	sync.send("far")
+	await wait_for(func(): return sync.count("calm_near") > 0, 30.0)
+	place(player, deck(Vector3(index * 1.3, 8.2, 28)))
+	await wait_for(func(): return sync.count("calm_checked") > 0, 30.0)
+	check(rest.calm_open.get("hollowhorn", false), "we see the calm ring open too")
+	sync.send("calm_seen")
+
+
+## Natures and wild groups: a patient's nature and two wild puffins grooming
+## each other look the same on every machine.
+func host_natures_check():
+	var wl = root.get_node("Wildlife")
+	var pf = puffin()
+	if pf:
+		pf.nature = "grumpy"
+		pf.treat_today = true
+	var at: Vector3 = player.global_position + Vector3(2, 0, -2)
+	var a = wl.add_released("puffin", "res://scenes/props/injured_puffin.tscn", at)
+	var b = wl.add_released("puffin", "res://scenes/props/injured_puffin.tscn", at + Vector3(1.5, 0, 0))
+	if a == null or b == null:
+		check(false, "two wild puffins for the group check")
+		sync.send("natures", [])
+		return
+	a.nature = "playful"
+	b.nature = "shy"
+	for x in [a, b]:
+		x.brain.settle(0.0)
+		x.brain.calm_timer = 0.0
+		x.brain._social_cd = 0.0
+	await frames(3)
+	wl.start_pair(a, b, "groom")
+	var met := await wait_for(func(): return a.brain.social_on and b.brain.social_on, 12.0)
+	check(met, "two wild puffins meet up to groom (host)")
+	net.push_now()
+	sync.send("natures", [net._net_id(a), net._net_id(b)])
+	await wait_for(func(): return sync.count("natures_seen") == clients, 20.0)
+
+
+func client_natures_check():
+	if not await wait_for(func(): return sync.count("natures") > 0, 40.0):
+		check(false, "the host never started the natures check")
+		return
+	var ids: Array = sync.received("natures")[0][1]
+	var pf_ok := await wait_for(func(): return puffin() != null and puffin().nature == "grumpy" and puffin().treat_today, 5.0)
+	check(pf_ok, "the patient's nature and today's treat reached us")
+	if ids.size() == 2:
+		var find := func(id: int):
+			for w in get_nodes_in_group("wildlife"):
+				if w.has_meta("net_id") and int(w.get_meta("net_id")) == id:
+					return w
+			return null
+		var seen := await wait_for(func():
+			var a = find.call(int(ids[0]))
+			var b = find.call(int(ids[1]))
+			return a != null and b != null and a.nature == "playful" and b.nature == "shy" \
+				and a.brain.social_kind == "groom" and b.brain.social_kind == "groom", 8.0)
+		check(seen, "we see the wild puffins' natures and their grooming")
+	sync.send("natures_seen", index)

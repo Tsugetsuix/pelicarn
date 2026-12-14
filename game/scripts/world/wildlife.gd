@@ -45,6 +45,15 @@ const WATCH_RANGE := 11.0
 const WATCH_TIME := 3.0
 ## Binoculars (a tool upgrade) let you see and watch from further away.
 const BINOCULAR_MULT := 1.8
+## Wild groups (see CreatureNatures.SOCIAL): once a second the host looks for
+## calm pairs of the same kind within SOCIAL_RANGE m of each other; each pair
+## starts something together with this chance (times how keen they are).
+const SOCIAL_RANGE := 8.0
+const SOCIAL_CHANCE := 0.05
+## Seconds each activity lasts once the two have met.
+const SOCIAL_TIME := {"groom": Vector2(7.0, 10.0), "play": Vector2(6.0, 9.0), "squabble": Vector2(3.5, 5.0)}
+## Who wins a squabble: the bolder nature (plus luck).
+const BOLDNESS := {"grumpy": 1.0, "brave": 0.7, "greedy": 0.5, "playful": 0.3, "sleepy": 0.1, "shy": -0.3}
 
 ## False stops populations (tests that need an island to themselves).
 var enabled: bool = true:
@@ -60,6 +69,9 @@ var _watch_tick: float = 0.0
 ## instance id -> seconds seen; "iid:setting" -> seconds watched.
 var _seen_t: Dictionary = {}
 var _watch_t: Dictionary = {}
+var _social_tick: float = 0.0
+## "peer:kind" -> seconds a player has watched a group activity.
+var _social_seen: Dictionary = {}
 
 
 func _ready() -> void:
@@ -89,6 +101,10 @@ func _process(delta: float) -> void:
 	if _watch_tick <= 0.0:
 		_watch_tick = 0.25
 		_watch(0.25)
+	_social_tick -= delta
+	if _social_tick <= 0.0:
+		_social_tick = 1.0
+		pair_up()
 
 
 # --- Populations (host) -------------------------------------------------------------
@@ -136,6 +152,10 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 	var day: int = GameClock.day
 	var terrain: Node = IslandTerrain.terrain_of(island) if island else null
 	var areas: Dictionary = terrain.get_areas() if terrain else {}
+	# Mended islands (Restoration) thrive: bigger groups, rare ones always out.
+	# Legends live wild only once the crew has helped one home.
+	var rest := get_node_or_null("/root/Restoration")
+	var thriving: bool = rest != null and rest.is_thriving(island_id) and rest.patch_count(island_id) > 0
 	for zone in IslandsDB.ZONES.get(island_id, []):
 		for species_id in zone.species:
 			var sp := SpeciesDB.get_species(species_id)
@@ -143,11 +163,17 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 			if scene_path == "" or not ResourceLoader.exists(scene_path):
 				continue
 			var rarity := str(sp.get("rarity", "common"))
+			if rest != null and not rest.wild_allowed(species_id):
+				continue
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash("%s/%s/%d" % [island_id, species_id, day])
-			if rng.randf() > float(PRESENT.get(rarity, 1.0)):
+			var sighted := _happenings_sighted(island_id, species_id)
+			var present := float(PRESENT.get(rarity, 1.0))
+			if thriving and rarity == "rare":
+				present = 1.0
+			if rng.randf() > present and not sighted:
 				continue
-			var count: int = mini(int(COUNT.get(rarity, 2)), int(SIZE_CAP.get(str(sp.get("size", "small")), 4)))
+			var count: int = mini(int(COUNT.get(rarity, 2)) + (1 if thriving else 0), int(SIZE_CAP.get(str(sp.get("size", "small")), 4)))
 			# The group's home: somewhere in its zone, the same all day.
 			var at: Vector2 = zone.at
 			var r := float(zone.r)
@@ -177,7 +203,83 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 				var c := _make(world, species_id, scene_path, spot, island_id)
 				c.found_position = ground_or(home, spot, centre.y, swims)
 				out.append(c)
+	out.append_array(spawn_friends(world, island_id, centre.y))
 	return out
+
+
+## Today's rare sighting (Happenings) is this species on this island.
+func _happenings_sighted(island_id: String, species_id: String) -> bool:
+	var hap := get_node_or_null("/root/Happenings")
+	return hap != null and hap.is_sighted(island_id, species_id)
+
+
+# --- Wild groups (host) -------------------------------------------------------------------
+
+## Host: calm group mates near each other now and then do something together
+## (groom, play, squabble). `chance` overrides SOCIAL_CHANCE (tests use 1.0).
+## Returns how many pairs started.
+func pair_up(chance: float = SOCIAL_CHANCE) -> int:
+	var free: Array = []
+	for c in animals():
+		var b: Node = c.get("brain")
+		if b and b.has_method("can_socialize") and b.can_socialize():
+			free.append(c)
+	free.shuffle()
+	var used := {}
+	var started := 0
+	for a in free:
+		if used.has(a):
+			continue
+		var mate: Node3D = null
+		var best := SOCIAL_RANGE
+		for b in free:
+			if b == a or used.has(b) or str(b.get("species_id")) != str(a.get("species_id")):
+				continue
+			var d := (a as Node3D).global_position.distance_to((b as Node3D).global_position)
+			if d < best and absf((a as Node3D).global_position.y - (b as Node3D).global_position.y) < 2.0:
+				mate = b
+				best = d
+		if mate == null:
+			continue
+		var kind := _pick_activity(a, mate, chance)
+		if kind == "":
+			continue
+		used[a] = true
+		used[mate] = true
+		start_pair(a, mate, kind)
+		started += 1
+	return started
+
+
+## Which activity a pair starts ("" = nothing this time).
+func _pick_activity(a: Node, b: Node, chance: float) -> String:
+	var fam := CreatureFamilies.family_of(str(a.get("species_id")))
+	var weights := {}
+	var total := 0.0
+	for act in CreatureNatures.ACTIVITIES:
+		var w := (CreatureNatures.social_weight(fam, str(a.get("nature")), act) \
+			+ CreatureNatures.social_weight(fam, str(b.get("nature")), act)) * 0.5
+		if w > 0.0:
+			weights[act] = w
+			total += w
+	if total <= 0.0 or randf() >= chance * minf(total, 2.5):
+		return ""
+	var roll := randf() * total
+	for act in weights:
+		roll -= float(weights[act])
+		if roll <= 0.0:
+			return act
+	return str(weights.keys()[0])
+
+
+## Host: starts `kind` for two animals (a waits, b walks over).
+func start_pair(a: Node3D, b: Node3D, kind: String) -> void:
+	var span: Vector2 = SOCIAL_TIME.get(kind, Vector2(6.0, 8.0))
+	var secs := randf_range(span.x, span.y)
+	var a_bold := float(BOLDNESS.get(str(a.get("nature")), 0.0)) + randf()
+	var b_bold := float(BOLDNESS.get(str(b.get("nature")), 0.0)) + randf()
+	a.brain.start_social(kind, b, 0, secs, a_bold < b_bold)
+	b.brain.start_social(kind, a, 1, secs, b_bold <= a_bold)
 
 
 func _make(world: Node, species_id: String, scene_path: String, spot: Vector3, island_id: String) -> Node3D:
@@ -199,11 +301,7 @@ func add_released(species_id: String, scene_path: String, spot: Vector3) -> Node
 	var world := _world()
 	if world == null or not enabled or scene_path == "" or not ResourceLoader.exists(scene_path):
 		return null
-	var centres := island_centres()
-	var island_id := ""
-	for id in centres:
-		if island_id == "" or (centres[id] as Vector3).distance_to(spot) < (centres[island_id] as Vector3).distance_to(spot):
-			island_id = id
+	var island_id := island_at(spot)
 	var home := spot
 	var best := INF
 	for c in animals():
@@ -218,6 +316,41 @@ func add_released(species_id: String, scene_path: String, spot: Vector3) -> Node
 			_pops[island_id] = []
 		(_pops[island_id] as Array).append(animal)
 	return animal
+
+
+## The island whose centre is nearest to a point ("" when there are none).
+func island_at(spot: Vector3) -> String:
+	var centres := island_centres()
+	var island_id := ""
+	for id in centres:
+		if island_id == "" or (centres[id] as Vector3).distance_to(spot) < (centres[island_id] as Vector3).distance_to(spot):
+			island_id = id
+	return island_id
+
+
+## Host: the animals the crew set free on this island come back for each
+## visit (Keepsakes.friends_on), near where they were let go. They know you.
+func spawn_friends(world: Node, island_id: String, base_y: float = 0.0) -> Array:
+	var out: Array = []
+	var keepsakes := get_node_or_null("/root/Keepsakes")
+	if keepsakes == null:
+		return out
+	for f in keepsakes.friends_on(island_id):
+		var sp := SpeciesDB.get_species(str(f.species))
+		var scene_path := str(sp.get("scene", ""))
+		if scene_path == "" or not ResourceLoader.exists(scene_path):
+			continue
+		var at := Vector3(float(f.at[0]), float(f.at[1]), float(f.at[2]))
+		var swims: bool = CreatureFamilies.params(str(f.species)).get("style", "") == "swim"
+		var spot: Variant = ground_near(at, 5.0, base_y, swims)
+		var c := _make(world, str(f.species), scene_path, spot if spot != null else at + Vector3.UP * 0.2, island_id)
+		c.found_position = at
+		c.set_meta("friend_id", int(f.id))
+		if str(f.get("nature", "")) != "":
+			c.nature = str(f.nature)
+		c.name = "Friend_%s" % str(f.species)
+		out.append(c)
+	return out
 
 
 func clear_population(island_id: String) -> void:
@@ -293,14 +426,17 @@ func _watch(dt: float) -> void:
 		for pl in players:
 			var player := pl as Node3D
 			var d := player.global_position.distance_to(animal.global_position)
-			if d > SIGHT_RANGE * far or not _in_view(player, animal):
+			# At night you can't make animals out from as far (a lantern helps).
+			var night := _sight_mult(player)
+			if d > SIGHT_RANGE * far * night or not _in_view(player, animal):
 				continue
 			var iid := animal.get_instance_id()
 			seen_now[iid] = true
 			_seen_t[iid] = float(_seen_t.get(iid, 0.0)) + dt
 			if float(_seen_t[iid]) >= SIGHT_TIME:
 				_on_seen(animal, sid)
-			if setting != "" and d <= WATCH_RANGE * far:
+			_watch_social(player, animal, d, far, dt)
+			if setting != "" and d <= WATCH_RANGE * far * maxf(night, 0.7):
 				var key := "%d:%s" % [iid, setting]
 				watched_now[key] = true
 				_watch_t[key] = float(_watch_t.get(key, 0.0)) + dt
@@ -315,6 +451,35 @@ func _watch(dt: float) -> void:
 	for k in _watch_t.keys():
 		if not watched_now.has(k) and float(_watch_t[k]) > -1.0:
 			_watch_t.erase(k)
+
+
+## A player watching two wild animals groom, play or squabble for a moment
+## earns "Nature Watcher" (once per player and kind per session).
+func _watch_social(player: Node3D, animal: Node3D, d: float, far: float, dt: float) -> void:
+	var brain: Node = animal.get("brain")
+	if brain == null or not bool(brain.get("social_on")) or d > WATCH_RANGE * far:
+		return
+	var kind := str(brain.get("social_kind"))
+	if kind not in CreatureNatures.ACTIVITIES:
+		return
+	var key := "%d:%s" % [player.get_multiplayer_authority(), kind]
+	var t := float(_social_seen.get(key, 0.0))
+	if t < 0.0:
+		return
+	t += dt
+	_social_seen[key] = t
+	if t >= WATCH_TIME:
+		_social_seen[key] = -1.0
+		var ach := get_node_or_null("/root/Achievements")
+		if ach:
+			ach.award("nature_watcher", player)
+			if kind == "squabble":
+				ach.award("ruffled_feathers", player)
+
+
+func _sight_mult(player: Node) -> float:
+	var hap := get_node_or_null("/root/Happenings")
+	return hap.sight_mult(player) if hap else 1.0
 
 
 ## A clear line from the player's eyes to the animal.
@@ -381,7 +546,7 @@ func _net_get() -> Variant:
 	var out: Array = []
 	for c in animals():
 		out.append([net.call("_net_id", c), str(c.get("species_id")), (c as Node).scene_file_path,
-			net.call("_vec", c.get("found_position")), str(c.get_meta("wild_island", ""))])
+			net.call("_vec", c.get("found_position")), str(c.get_meta("wild_island", "")), str(c.get("nature"))])
 	return out
 
 
@@ -403,6 +568,8 @@ func _net_set(v: Variant) -> void:
 		var id := int(rec[0])
 		keep[id] = true
 		if mine.has(id) and is_instance_valid(mine[id]):
+			if rec.size() > 5 and str(mine[id].get("nature")) != str(rec[5]):
+				mine[id].nature = str(rec[5])
 			continue
 		var scene_path := str(rec[2])
 		if scene_path == "" or not ResourceLoader.exists(scene_path):
@@ -411,6 +578,8 @@ func _net_set(v: Variant) -> void:
 		var c := _make(world, str(rec[1]), scene_path, home, str(rec[4]))
 		c.set_meta("net_id", id)
 		c.found_position = home
+		if rec.size() > 5:
+			c.nature = str(rec[5])
 	for id in mine:
 		if not keep.has(id) and is_instance_valid(mine[id]):
 			mine[id].remove_from_group("wildlife")

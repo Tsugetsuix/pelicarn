@@ -648,6 +648,8 @@ func _get_creatures() -> Array:
 			"injury": str(c.get("injury")), "aided": bool(c.get("aided")),
 			"aid_score": snappedf(float(c.get("aid_score")), 0.01), "in_aid": bool(c.get("in_aid")),
 			"aid": c.field_aid.net_state() if c.get("field_aid") != null else [],
+			"nature": str(c.get("nature")), "treat_today": bool(c.get("treat_today")),
+			"company": snappedf(float(c.get("company")), 1.0),
 		})
 	return out
 
@@ -698,6 +700,10 @@ func _set_creatures(v: Variant) -> void:
 		c.in_aid = bool(rec.get("in_aid", false))
 		if c.field_aid != null:
 			c.field_aid.net_apply(rec.get("aid", []) as Array)
+		if str(rec.get("nature", "")) != str(c.nature):
+			c.nature = str(rec.get("nature", ""))
+		c.treat_today = bool(rec.get("treat_today", false))
+		c.company = float(rec.get("company", 0.0))
 		var carrier_peer := int(rec.carrier)
 		if str(rec.where) == "loose":
 			_release_from_carrier(c)

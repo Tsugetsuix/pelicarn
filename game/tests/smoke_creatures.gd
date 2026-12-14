@@ -78,6 +78,8 @@ func spawn(species: String, x: float, z: float):
 	scene.add_child(c)
 	# Catching only: no injury case (after its own deferred pick; smoke_injuries.gd covers cases).
 	c.set_deferred("injury", "")
+	# Family behaviour only: no personality on top (natures have their own test).
+	c.nature = ""
 	return c
 
 func ground_y(x: float, z: float) -> float:
@@ -101,6 +103,10 @@ func reset(c):
 
 func run():
 	await physics(10)
+	# This test checks family behaviour: no personalities on top (natures have
+	# their own test, smoke_natures.gd).
+	for c in get_nodes_in_group("creature"):
+		c.nature = ""
 	Clock.time_of_day = 10.0
 	# This test is about catching: no injury cases, so E picks up straight
 	# away and nobody is pinned (tests/smoke_injuries.gd covers the cases).
