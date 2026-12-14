@@ -436,5 +436,56 @@ func run():
 		check(freed2.brain.state != freed2.brain.S.RELEASE, "pressing E or jump skips it")
 	check(prog.reputation > rep_mid, "and the rescue still counts")
 
+	print("13. a pen stays kept while its patient is carried (co-op)")
+	if player.carried != null:
+		player.drop()
+		await frames(3)
+	var kept = null
+	var kept_pen = null
+	for pen in get_nodes_in_group("enclosure"):
+		if pen.patient() != null:
+			kept_pen = pen
+			kept = pen.patient()
+			break
+	check(kept != null, "a pen with a patient")
+	if kept:
+		kept.brain.settle()
+		player.pick_up(kept)
+		await frames(3)
+		check(kept.enclosure == null and kept.pen_home == kept_pen, "carried patient remembers its pen")
+		check(kept_pen.held_for_other(null) and not kept_pen.is_free(), "the pen is kept for it")
+		var other = load("res://scenes/props/injured_puffin.tscn").instantiate()
+		scene.add_child(other)
+		await frames(2)
+		other.state = 1
+		other.on_dropped(kept_pen.get_parent(), kept_pen.global_position + Vector3(0, 0.3, 0), 0.0)
+		await frames(3)
+		check(other.enclosure == null, "a second patient can't move into the kept pen")
+		other.queue_free()
+		await goto(kept_pen.global_position + Vector3(0, 0.2, 2.0))
+		await press("interact")
+		await frames(3)
+		check(kept.enclosure == kept_pen and kept_pen.is_free() == false, "back in its own pen")
+
+	print("14. release works anywhere on its island, not only near where it was found")
+	var c7 = load("res://scenes/props/injured_puffin.tscn").instantiate()
+	scene.add_child(c7)
+	await frames(2)
+	var home_a = c7.home_anchor()
+	check(home_a != null, "it has a home island")
+	c7.state = 2
+	c7.found_position = home_a.global_position - Vector3(0, 0, 80) + Vector3(100, 0, -60)
+	var stand := Node3D.new()
+	scene.add_child(stand)
+	stand.global_position = home_a.global_position - Vector3(0, 0, 80) + Vector3(-60, 0, 30)
+	check(stand.global_position.distance_to(c7.found_position) > c7.RELEASE_RADIUS, "standing far from where it was found")
+	check(c7.can_release(stand), "can still set it free on the same island")
+	stand.global_position = home_a.global_position + Vector3(0, 0, -900)
+	if c7._nearest_anchor(stand.global_position) != home_a:
+		check(not c7.can_release(stand), "not on another island")
+	check(c7.release_hint().contains(str(home_a.island_name)), "hint names its island: " + c7.release_hint())
+	stand.queue_free()
+	c7.queue_free()
+
 	print("FAILURES ", failures)
 	quit()
