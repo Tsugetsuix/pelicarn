@@ -192,7 +192,12 @@ func _process(_delta: float) -> void:
 	# The player left, or never answered: it's done somehow, a bit roughly.
 	var gone: bool = net != null and net.player_for_peer(user_peer) == null
 	if gone or Time.get_ticks_msec() / 1000.0 - _started > InjuryDB.FIELD_TIMEOUT:
-		finish_for(user_peer, 0.4)
+		# Its message goes to that player only (not to the whole crew).
+		var peer := user_peer
+		if net and not gone:
+			net.run_for_peer(peer, func() -> void: finish_for(peer, 0.4))
+		else:
+			finish_for(peer, 0.4)
 
 
 ## Every machine: open the mini-game when it's our own player's turn.
