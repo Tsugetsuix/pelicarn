@@ -31,6 +31,9 @@ const WARN := Color(1.0, 0.55, 0.35)
 var _root: Control
 var _fade: ColorRect
 var _fade_label: Label
+var _loading: LoadingScreen = null
+## The loading picture stays at least this long (s), so a tip can be read.
+const LOADING_MIN_SECONDS := 1.6
 ## Each entry: {"node": Control, "focus": Control (to restore), "kind": String}
 var _stack: Array = []
 var _changing := false
@@ -242,23 +245,58 @@ func change_scene(path: String, label := "") -> void:
 		return
 	_changing = true
 	close_all()
-	_fade_label.text = label if label != "" else ("Setting sail..." if path != TITLE_SCENE else "")
+	var to_world := path != TITLE_SCENE
+	_fade_label.text = "" if to_world else label
 	_fade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_fade, "color:a", 1.0, 0.4)
 	tw.tween_property(_fade_label, "modulate:a", 1.0, 0.4)
 	await tw.finished
 	get_tree().paused = false
-	get_tree().change_scene_to_file(path)
+	if to_world:
+		# Round 5 video review (8.3): a picture, the logo and a tip instead of
+		# a black screen. The scene loads on a thread so the picture shows.
+		_loading = LoadingScreen.new()
+		_loading.modulate.a = 0.0
+		add_child(_loading)
+		_loading.set_status(label)
+		tw = create_tween()
+		tw.tween_property(_loading, "modulate:a", 1.0, 0.25)
+		await tw.finished
+		var started := Time.get_ticks_msec()
+		var packed: PackedScene = null
+		if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+			while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+			packed = ResourceLoader.load_threaded_get(path) as PackedScene
+		# Long enough to read the first tip.
+		while Time.get_ticks_msec() - started < int(LOADING_MIN_SECONDS * 1000.0):
+			await get_tree().process_frame
+		if packed:
+			get_tree().change_scene_to_packed(packed)
+		else:
+			get_tree().change_scene_to_file(path)
+	else:
+		get_tree().change_scene_to_file(path)
 	# A few frames: the new scene is ready and has loaded its save.
 	for i in 3:
 		await get_tree().process_frame
 	tw = create_tween().set_parallel()
 	tw.tween_property(_fade, "color:a", 0.0, 0.6)
 	tw.tween_property(_fade_label, "modulate:a", 0.0, 0.3)
+	if _loading:
+		tw.tween_property(_loading, "modulate:a", 0.0, 0.45)
 	await tw.finished
+	if _loading:
+		_loading.queue_free()
+		_loading = null
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_changing = false
+
+
+## The loading picture while change_scene loads the world (else null).
+func loading_screen() -> LoadingScreen:
+	return _loading
 
 
 # --- Building blocks ------------------------------------------------------------------
