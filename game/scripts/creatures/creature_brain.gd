@@ -154,15 +154,12 @@ func _ready() -> void:
 ## multiply, true/false replace; "pinned" = it can't run off, it struggles
 ## on the spot). Called by the creature whenever its case or first aid changes.
 func apply_injury(mods: Dictionary) -> void:
-	var sid: String = str(creature.get("species_id")) if creature else ""
-	p = CreatureFamilies.params(sid)
-	for k in mods:
-		var v: Variant = mods[k]
-		if v is bool or not p.has(k):
-			p[k] = v
-		else:
-			p[k] = float(p[k]) * float(v)
-	stamina = minf(stamina, float(p.stamina))
+	_injury_mods = mods
+	refresh_params()
+
+
+## The injury case's number changes (kept so a nature change re-applies them).
+var _injury_mods: Dictionary = {}
 
 
 ## True while it can't run away (tangled, stuck).
@@ -184,6 +181,12 @@ func refresh_params() -> void:
 	var sid: String = str(creature.get("species_id"))
 	p = CreatureFamilies.params(sid)
 	CreatureNatures.apply(p, nature())
+	for k in _injury_mods:
+		var v: Variant = _injury_mods[k]
+		if v is bool or not p.has(k):
+			p[k] = v
+		else:
+			p[k] = float(p[k]) * float(v)
 	stamina = minf(stamina, float(p.stamina))
 
 

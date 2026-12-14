@@ -599,6 +599,9 @@ func _keep_legends() -> void:
 			if bool(brain.get("held")) != hold:
 				brain.set("held", hold)
 		c.set_meta("legend_tangled", stage == "tangled")
+		# Freeing it from the wreckage is its first aid: no field game after.
+		if "aided" in c and not bool(c.get("aided")):
+			c.set("aided", true)
 
 
 func _spawn_legend(world: Node, species_id: String, at: Vector3) -> Node3D:
