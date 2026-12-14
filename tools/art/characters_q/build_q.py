@@ -53,6 +53,10 @@ TEX_MAX = 1024
 ## distance of the clothes.
 SKIN_KEEP = ("Head", "neck_01", "upperarm_", "lowerarm_", "hand_", "index_", "middle_", "pinky_", "ring_", "thumb_")
 SKIN_CUT = 0.045
+## Forearm skin closer outside the cloth than this is cut too (it would show through).
+SKIN_UNDER = 0.004
+## ...and forearm skin this close to the cloth on either side (the elbow poked through the sleeve).
+SKIN_NEAR = 0.018
 ## Parts with more triangles than this are decimated to it (Godot budget, see asset_check.gd).
 PART_TRIS = {"Body": 7000, "Head": 6000, "Hair": 1800, "Beard": 1200}
 
@@ -310,6 +314,16 @@ def cut_skin(body, cloth, gloved=False):
             kill.append(v)
             continue
         p = mw @ v.co
+        if not gloved and g.startswith(("lowerarm_",) + HAND_BONES):
+            # Bare forearms show below the men's short sleeves: only cut skin that is actually
+            # under the cloth (behind its surface), or a gap opens between sleeve and arm.
+            # (The women's bracers have no consistent inside, so they keep the plain cut.)
+            for t in trees:
+                loc, n, _i, _d = t.find_nearest(p, SKIN_CUT)
+                if loc is not None and ((p - loc).dot(n) < SKIN_UNDER or (p - loc).length < SKIN_NEAR):
+                    kill.append(v)
+                    break
+            continue
         if any(t.find_nearest(p, SKIN_CUT)[0] is not None for t in trees):
             kill.append(v)
     bmesh.ops.delete(bm, geom=kill, context="VERTS")
