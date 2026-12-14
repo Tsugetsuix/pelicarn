@@ -83,6 +83,7 @@ func _ready() -> void:
 	_air = LookAir.attach(self)
 	LookProfile.attach(self)
 	LookGrass.attach(self)
+	LookRock.attach(self)
 	var sea := get_node_or_null("Sea") as MeshInstance3D
 	if sea and sea.mesh:
 		_sea_material = sea.mesh.surface_get_material(0) as ShaderMaterial
