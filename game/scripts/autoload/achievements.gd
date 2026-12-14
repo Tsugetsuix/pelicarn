@@ -57,6 +57,15 @@ var _card_title: Label
 var _card_name: Label
 var _card_queue: Array = []
 var _card_left := 0.0
+## The guided opening (Wren walking the first rescue) shows at most one card;
+## the rest wait in _held and come as one "+N more" card once she has gone
+## (playtest round 3, B7).
+var _held: Array = []
+var _quiet_shown := 0
+var _was_quiet := false
+var _last_card_at := -100.0
+## Cards sit below the status chips (top right), never over them.
+const CARD_TOP := 88.0
 
 
 func _ready() -> void:
@@ -565,9 +574,31 @@ func _show_card(def: Dictionary) -> void:
 	_card_queue.append(def)
 
 
+## True while Wren's guided opening is on (any machine: clients have her puppet).
+func opening_quiet() -> bool:
+	return is_inside_tree() and not get_tree().get_nodes_in_group("wren_guide").is_empty()
+
+
+## Cards waiting for the opening to end (tests).
+func held_cards() -> int:
+	return _held.size()
+
+
 func _tick_card(delta: float) -> void:
 	if _card == null:
 		return
+	var quiet := opening_quiet()
+	if quiet and not _was_quiet:
+		# A card shown just before she turned up counts as the opening's one.
+		_quiet_shown = 1 if _now() - _last_card_at < CARD_SECONDS * 2.0 else 0
+	_was_quiet = quiet
+	if quiet:
+		var allowed := 0 if _quiet_shown >= 1 else 1
+		while _card_queue.size() > allowed:
+			_held.append(_card_queue.pop_at(allowed))
+	elif not _held.is_empty():
+		_card_queue.push_front(_merged(_held))
+		_held.clear()
 	if _card.visible:
 		_card_left -= delta
 		if _card_left > 0.0:
@@ -576,10 +607,25 @@ func _tick_card(delta: float) -> void:
 	if _card_queue.is_empty():
 		return
 	var def: Dictionary = _card_queue.pop_front()
-	_card_title.text = ("SECRET ACHIEVEMENT" if def.get("hidden", false) else "ACHIEVEMENT UNLOCKED")
+	var n := int(def.get("count", 1))
+	if n > 1:
+		_card_title.text = "%d ACHIEVEMENTS UNLOCKED" % n
+	else:
+		_card_title.text = ("SECRET ACHIEVEMENT" if def.get("hidden", false) else "ACHIEVEMENT UNLOCKED")
 	_card_name.text = def.title
 	_card.reset_size()
 	var vp := get_viewport().get_visible_rect().size
-	_card.position = Vector2(vp.x - _card.size.x - 28.0, 28.0)
+	_card.position = Vector2(vp.x - _card.size.x - 28.0, CARD_TOP)
 	HudStyle.open_anim(_card)
 	_card_left = CARD_SECONDS
+	_last_card_at = _now()
+	if quiet:
+		_quiet_shown += 1
+
+
+## One card for several held ones: "Gently Does It +2 more".
+func _merged(defs: Array) -> Dictionary:
+	if defs.size() == 1:
+		return defs[0]
+	var first: Dictionary = defs[0]
+	return {"title": "%s +%d more" % [first.title, defs.size() - 1], "count": defs.size(), "hidden": false}

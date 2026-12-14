@@ -678,8 +678,12 @@ func _start_routine() -> bool:
 func showing_need() -> String:
 	if state == S.ROUTINE:
 		return str(ROUTINES.get(routine, ""))
-	if state == S.REST:
-		return "lamp"
+	# Only sleep at its bedtime shows the lamp need: a daytime nap (a sleepy
+	# nature's whim) is just a nap (playtest round 3, B4).
+	if state == S.REST and _nap_t <= 0.0:
+		var clock := get_node_or_null("/root/GameClock")
+		if clock == null or bool(creature.call("is_sleep_time", float(clock.time_of_day))):
+			return "lamp"
 	return ""
 
 

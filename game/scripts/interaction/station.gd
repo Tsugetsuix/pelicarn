@@ -115,6 +115,8 @@ func _care_prompt() -> String:
 
 func get_prompt() -> String:
 	if kind == "sleep":
+		if not GameClock.can_sleep_now():
+			return "Hammock: for sleeping from %02d:00" % int(GameClock.SLEEP_FROM)
 		return "E: Sleep until morning"
 	if kind == "helm":
 		var flight := _ship_flight()
@@ -149,6 +151,11 @@ func interact(player: Node3D) -> void:
 	elif kind == "workbench":
 		Events.request_workshop()
 	elif kind == "sleep":
+		# Only from dusk: a gentle word otherwise, nothing else happens.
+		if not GameClock.can_sleep_now():
+			InteractFX.float_text(self, "Not sleepy", 1.2)
+			Events.notify("You're not sleepy yet. The hammock's for after %02d:00; the day is still yours." % int(GameClock.SLEEP_FROM))
+			return
 		# Co-op: the night is skipped only once every player aboard lies in a
 		# hammock (always at once with one player).
 		var net := get_node_or_null("/root/Net")
