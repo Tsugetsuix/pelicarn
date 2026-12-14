@@ -301,3 +301,36 @@ def build(root):
     build_neck_and_head(root)
     build_beak(root)
     build_pouch(root)
+
+
+# --- Chest doors and the gangway slot (gangway slides into the bow in flight) ---------
+
+DOOR_Y = 20.34  # outer face of the closed doors (Blender y = -Godot z)
+
+
+def build_doors(root):
+    """Two door leaves on pivots at the doorway sides (Godot x -+5.5, z -20.34);
+    gangway.gd swings them open (DoorL +100 deg, DoorR -100 deg about up) when docked."""
+    from shipkit import cube
+    for sx, nm in ((-1, "DoorL"), (1, "DoorR")):
+        dp = pivot(nm, (sx * 5.5, DOOR_Y, 8.0), root)
+        # local: the leaf runs from the hinge (x 0) towards the middle (x -sx*5.46)
+        x0, x1 = sorted((0.0, -sx * 5.46))
+        cube("DoorLeaf", M("hullwood"), (x0, -0.3, 0.0), (x1, 0.0, 6.45), dp, bevel=0.06)
+        for k in range(1, 5):
+            xx = x0 + (x1 - x0) * k / 5
+            cube("DoorSeam", M("hullwood2"), (xx - 0.04, 0.0, 0.0), (xx + 0.04, 0.03, 6.45), dp, bevel=0)
+            cube("DoorSeamIn", M("hullwood2"), (xx - 0.04, -0.33, 0.0), (xx + 0.04, -0.3, 6.45), dp, bevel=0)
+        for z in (1.0, 5.4):
+            cube("DoorStrap", M("brass"), (x0 + 0.1, 0.0, z - 0.12), (x1 - 0.1, 0.06, z + 0.12), dp, bevel=0.03)
+        cx = (x0 + x1) / 2
+        ring("DoorPortRim", M("brass"), (cx, 0.05, 3.6), 0.75, 0.14, "Y", dp, seg=20, mseg=5)
+        disc("DoorPort", M("glass"), (cx, -0.15, 3.6), 0.66, 0.36, "Y", dp, verts=18)
+        ring("DoorPortRimIn", M("brass"), (cx, -0.35, 3.6), 0.75, 0.14, "Y", dp, seg=20, mseg=5)
+        disc("DoorHandle", M("brass"), (-sx * 5.0, 0.08, 2.8), 0.18, 0.12, "Y", dp, verts=10)
+        disc("DoorHandleIn", M("brass"), (-sx * 5.0, -0.38, 2.8), 0.18, 0.12, "Y", dp, verts=10)
+        for z in (0.8, 5.6):
+            cylinder_between("Hinge", M("copper"), (0, 0.05, z - 0.3), (0, 0.05, z + 0.3), 0.12, dp, verts=8)
+    # The slot in the bow the gangway slides into (under the doors).
+    cube("SlotRim", M("brass"), (-2.95, 20.2, 6.25), (2.95, 20.9, 7.75), root, bevel=0.08)
+    cube("SlotDark", M("black"), (-2.6, 20.6, 6.5), (2.6, 21.0, 7.5), root, bevel=0.02)

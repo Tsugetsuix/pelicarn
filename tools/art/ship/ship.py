@@ -618,6 +618,7 @@ def build():
     rail_back = build_deck(root)
     build_head(root)
     build_ramp(root)
+    pelican_a.build_doors(root)
     build_mast_and_rigging(root)
     env, tail_prop, side_props = build_envelope(root)
     wings = build_wings(root)

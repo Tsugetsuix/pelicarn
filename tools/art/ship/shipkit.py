@@ -115,6 +115,11 @@ PALETTE = {
     "beakA2": ("#d99a55", 0.55, 0.0),
     "beaktipA": ("#e0784a", 0.5, 0.0),
     "pouchA": ("#e7a07a", 0.6, 0.0),
+    "cabinteal": ("#2f716d", 0.7, 0.0),
+    "cabinteal2": ("#28625f", 0.72, 0.0),
+    "roofteal": ("#21484c", 0.65, 0.0),
+    "roofteal2": ("#2a565a", 0.65, 0.0),
+    "framecream": ("#efe3c6", 0.75, 0.0),
 }
 
 
