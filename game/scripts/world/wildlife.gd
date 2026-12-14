@@ -41,9 +41,14 @@ const SPAWN_RANGE := 190.0
 const DESPAWN_RANGE := 300.0
 ## Islands' centres are this far from their anchor (towards -z).
 const ANCHOR_OFFSET := Vector3(0, 0, 80)
-## Discovering: within this many metres, in plain view, for SIGHT_TIME seconds.
+## Discovering: within this many metres, in plain view, for SIGHT_TIME seconds
+## of one player looking (round 5 video review: was 1 s, too easy to get
+## species for free).
 const SIGHT_RANGE := 18.0
-const SIGHT_TIME := 1.0
+const SIGHT_TIME := 2.0
+## SIGHT_RANGE times this per species size: small animals must be closer
+## to make out (guesses, round 5 video review).
+const SIGHT_SIZE := {"small": 0.6, "medium": 0.8, "large": 1.0, "huge": 1.2}
 ## Writing a field note: this close while it shows a need, for WATCH_TIME s,
 ## standing (nearly) still: slower than WATCH_STILL m/s (walking or creeping
 ## past doesn't count). Guesses (playtest round 3, B4).
@@ -81,7 +86,9 @@ var enabled: bool = true:
 var _pops: Dictionary = {}
 var _pop_tick: float = 0.0
 var _watch_tick: float = 0.0
-## instance id -> seconds seen; "iid:setting" -> seconds watched.
+## "peer:iid" -> seconds that player has looked at it; "peer:iid:setting" ->
+## seconds watched. Kept per player, so two players looking together don't
+## count double.
 var _seen_t: Dictionary = {}
 var _watch_t: Dictionary = {}
 var _social_tick: float = 0.0
@@ -438,8 +445,14 @@ func _watch(dt: float) -> void:
 		if animal == null or not animal.is_inside_tree() or not animal.has_method("is_loose") or not animal.is_loose():
 			continue
 		var sid := str(animal.get("species_id"))
+		# Wren's opening: nothing is found while she greets and leads, and the
+		# hurt animal she leads you to is the first species you find.
+		if _opening_holds(sid):
+			continue
 		var brain: Node = animal.get("brain")
 		var setting: String = brain.call("showing_need") if brain and brain.has_method("showing_need") else ""
+		var size_mult := sight_size_mult(sid)
+		var iid := animal.get_instance_id()
 		for pl in players:
 			var player := pl as Node3D
 			var d := player.global_position.distance_to(animal.global_position)
@@ -450,27 +463,26 @@ func _watch(dt: float) -> void:
 			var off := _view_angle(player, animal)
 			if d > NOTICE_NEAR and off > SIGHT_CONE:
 				continue
-			if d > SIGHT_RANGE * far * night or not _in_view(player, animal):
+			if d > maxf(NOTICE_NEAR, SIGHT_RANGE * far * night * size_mult) or not _in_view(player, animal):
 				continue
-			var iid := animal.get_instance_id()
-			seen_now[iid] = true
-			_seen_t[iid] = float(_seen_t.get(iid, 0.0)) + dt
-			if float(_seen_t[iid]) >= SIGHT_TIME:
+			var pkey := "%d:%d" % [player.get_multiplayer_authority(), iid]
+			seen_now[pkey] = true
+			_seen_t[pkey] = float(_seen_t.get(pkey, 0.0)) + dt
+			if float(_seen_t[pkey]) >= SIGHT_TIME:
 				_on_seen(animal, sid)
 			var still := _is_still(player) and off <= WATCH_CONE
 			if notes_ok and still:
 				_watch_social(player, animal, d, far, dt)
 			if notes_ok and still and setting != "" and d <= WATCH_RANGE * far * maxf(night, 0.7):
-				var key := "%d:%s" % [iid, setting]
+				var key := "%s:%s" % [pkey, setting]
 				watched_now[key] = true
 				_watch_t[key] = float(_watch_t.get(key, 0.0)) + dt
 				if float(_watch_t[key]) >= WATCH_TIME:
 					_on_watched(animal, sid, setting)
-					_watch_t[key] = -INF  # once per animal and need
-			break
+					_watch_t[key] = -INF  # once per player, animal and need
 	# Forget what nobody is looking at any more (watching must be in one go).
 	for k in _seen_t.keys():
-		if not seen_now.has(k) and float(_seen_t[k]) < SIGHT_TIME:
+		if not seen_now.has(k):
 			_seen_t.erase(k)
 	for k in _watch_t.keys():
 		if not watched_now.has(k) and float(_watch_t[k]) > -1.0:
@@ -501,6 +513,19 @@ func _is_still(player: Node3D) -> bool:
 		return true
 	var flat := Vector3((v as Vector3).x, 0.0, (v as Vector3).z)
 	return flat.length() < WATCH_STILL
+
+
+## SIGHT_RANGE multiplier for this species' size (SIGHT_SIZE).
+static func sight_size_mult(species_id: String) -> float:
+	var size := str(SpeciesDB.get_species(species_id).get("size", "small"))
+	return float(SIGHT_SIZE.get(size, 1.0))
+
+
+## True while Wren's opening holds sightings of this species back
+## (Tutorial.discovery_held).
+func _opening_holds(species_id: String) -> bool:
+	var tut := get_node_or_null("/root/Tutorial")
+	return tut != null and tut.has_method("discovery_held") and bool(tut.discovery_held(species_id))
 
 
 ## True while Wren's guided opening is still leading (before her goodbye).
