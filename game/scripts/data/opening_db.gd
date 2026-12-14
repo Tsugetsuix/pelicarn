@@ -21,7 +21,7 @@ const LINES := {
 	"aid": ["It's calm. Go on, gently."],
 	## Said instead of "aid" for these injury cases (InjuryDB ids).
 	"aid_hurt_wing": ["Its wing's hurt. Steady it first, then it can ride in your basket."],
-	"aid_tangled": ["It's caught in old line. Free it first."],
+	"aid_tangled": ["It's caught in old fishing line. Free it first."],
 	"aid_hurt_leg": ["Its leg's hurt. Calm it first, then lift it."],
 	"aided": ["Well done! Let's get it aboard.", "Up the beak ramp. I'll show you the pens."],
 	"register": ["A %s! I'll add it to the archive."],

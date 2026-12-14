@@ -162,9 +162,12 @@ func _watch_hands() -> void:
 		_held_creature = c
 		if c == null:
 			return
-		_toast_queue = _toast_queue.filter(func(q: Array) -> bool: return Time.get_ticks_msec() - int(q[1]) < 250)
-		if _toast.visible and _toast_text.contains("chance"):
-			_toast_left = minf(_toast_left, 0.6)
+		# Catch tips are no longer true once it is in your hands; other toasts stay.
+		retract(CATCH_TIPS)
+
+
+## Words that mark a "catch it now" tip (retracted once this machine's player holds an animal).
+const CATCH_TIPS: Array = ["Now's your chance"]
 
 
 ## Drops the lines from this speaker that are still waiting (not the one showing).

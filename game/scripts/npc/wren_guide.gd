@@ -271,6 +271,9 @@ func _set_beat(b: int) -> void:
 		return
 	if b in DONE_BEATS:
 		_forget_old_lines()
+		# A friend joining now must not replay a line that is no longer true.
+		say_line = ""
+		_talk_t = 0.0
 	beat = b
 	_beat_time = 0.0
 	_path.clear()

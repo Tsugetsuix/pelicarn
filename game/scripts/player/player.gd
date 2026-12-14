@@ -1262,6 +1262,8 @@ func _update_focus() -> void:
 		to.y = 0.0
 		var dist := to.length()
 		if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
+			if GlassCheck.blocks(self, n):
+				continue
 			best = n
 			best_dist = dist
 	_focused = best

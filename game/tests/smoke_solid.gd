@@ -122,6 +122,19 @@ func pen_glass(scene: Node, player: CharacterBody3D) -> void:
 	var door: Vector3 = await walk.call(Vector3(0, 0.3, -8.0), Vector3(0, 0, 1), 140)
 	print("   pen-local z after walking in through the doorway: ", door.z)
 	check(door.z > -4.0, "the doorway lets the player in")
+	# Nothing can be used through the glass (GlassCheck, used by focus and Net._in_reach).
+	var dummy := Node3D.new()
+	pen.add_child(dummy)
+	dummy.position = Vector3(4.4, 0.2, 0.0)
+	player.global_position = pen.to_global(Vector3(6.3, 0.3, 0.0))
+	for i in 3: await physics_frame
+	check(GlassCheck.blocks(player, dummy), "a thing behind the side glass can't be reached from outside")
+	player.global_position = pen.to_global(Vector3(3.2, 0.3, 0.0))
+	for i in 3: await physics_frame
+	check(not GlassCheck.blocks(player, dummy), "the same thing can be reached from inside the pen")
+	dummy.queue_free()
+	player.global_position = pen.to_global(Vector3(0, 0.3, -3.0))
+	for i in 3: await physics_frame
 	# Inside, the camera comes in close (CameraFeel).
 	for i in 60: await process_frame
 	var extra: float = player.get("cam_distance_extra")

@@ -869,7 +869,9 @@ func _in_reach(player: Node3D, target: Node3D) -> bool:
 	var reach := float(player.get("reach")) if player.get("reach") != null else 2.2
 	if player.has_method("in_vertical_reach") and not player.in_vertical_reach(target.global_position, REACH_SLACK):
 		return false
-	return to.length() <= reach + REACH_SLACK
+	if to.length() > reach + REACH_SLACK:
+		return false
+	return not GlassCheck.blocks(player, target)
 
 
 ## Client: ask the host to fly somewhere.
