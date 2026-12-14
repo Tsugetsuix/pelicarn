@@ -50,7 +50,12 @@ func wait_hour() -> bool:
 	var ev := get_node_or_null("/root/Events")
 	if waited_today >= WAIT_HOURS_PER_DAY:
 		if ev:
-			ev.notify("You've waited enough for one day. The rest of it is yours; the hammock is for after 18:00.")
+			var msg := "You've waited enough for one day. The rest of it is yours; the hammock is for after 18:00."
+			var net := get_node_or_null("/root/Net")
+			if net != null and net.has_method("run_for_peer"):
+				net.run_for_peer(1, func() -> void: ev.notify(msg))
+			else:
+				ev.notify(msg)
 		return false
 	waited_today += 1
 	advance_hours(1.0)

@@ -145,6 +145,10 @@ func leave_helm() -> void:
 func set_input(peer: int, new_throttle: int, new_turn: float, new_lift: float) -> void:
 	if peer != pilot_peer:
 		return
+	# While a barrier turns her away, the host's Stop wins over a friend's
+	# packets that were sent before they heard about it.
+	if _turn_away > 0.0:
+		new_throttle = throttle
 	throttle = clampi(new_throttle, -1, max_throttle())
 	turn = clampf(new_turn, -1.0, 1.0)
 	lift = clampf(new_lift, -1.0, 1.0)
