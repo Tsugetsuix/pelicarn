@@ -34,6 +34,7 @@ Happenings="*res://scripts/world/happenings.gd"
 Keepsakes="*res://scripts/autoload/keepsakes.gd"
 Restoration="*res://scripts/world/restoration.gd"
 Achievements="*res://scripts/autoload/achievements.gd"
+Livery="*res://scripts/autoload/livery.gd"
 
 [display]
 

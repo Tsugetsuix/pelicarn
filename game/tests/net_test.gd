@@ -299,6 +299,7 @@ func run_host():
 	await host_restore_check()
 	await host_natures_check()
 	await host_upgrade_check()
+	await host_livery_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -465,6 +466,7 @@ func run_client():
 	await client_restore_check()
 	await client_natures_check()
 	await client_upgrade_check()
+	await client_livery_check()
 	await seconds(1.0)
 	sync.send("done")
 	# Stay until the host has checked everyone's name and chat.
@@ -1111,3 +1113,84 @@ func client_natures_check():
 				and a.brain.social_kind == "groom" and b.brain.social_kind == "groom", 8.0)
 		check(seen, "we see the wild puffins' natures and their grooming")
 	sync.send("natures_seen", index)
+
+
+## Make the ship yours: client 1 opens the paint locker through the host (the
+## picker opens on its own machine), a pick from far away is refused, picks at
+## the locker repaint the ship on every machine, and a photo pinned by client 1
+## hangs in its cabin everywhere.
+func host_livery_check():
+	var lv = root.get_node("Livery")
+	lv.reset()
+	net.push_now()
+	sync.send("livery_go")
+	var got := await wait_for(func(): return lv.current("hull") == 2 and lv.current("balloon") == 1, 25.0)
+	check(got, "a client's paint pick at the locker reached the host")
+	check(lv.current("lights") == 0, "a pick from far from the locker was refused")
+	var look = ship.get_node("ShipLook")
+	var e = look._hull[0]
+	var m = e[0].get_surface_override_material(e[1])
+	check(m is ShaderMaterial and Color(m.get_shader_parameter("albedo")).is_equal_approx(LiveryDB.HULLS[2][1]), "the host's ship is painted blue")
+	var pinned := await wait_for(func(): return lv.cabin_photos.has("Crewmate1"), 20.0)
+	check(pinned, "client 1's photo is pinned in its cabin (host)")
+	net.push_now()
+	sync.send("livery_set")
+	await wait_for(func(): return sync.count("livery_seen") == clients, 25.0)
+
+
+func client_livery_check():
+	if not await wait_for(func(): return sync.count("livery_go") > 0, 60.0):
+		check(false, "the host never started the livery check")
+		return
+	var lv = root.get_node("Livery")
+	await wait_for(func(): return lv.current("hull") == 0, 5.0)
+	var locker = ship.get_node_or_null("PaintLocker")
+	check(locker != null, "client %d: the paint locker is on our ship" % index)
+	if index == 1 and locker:
+		var opened := [false]
+		lv.locker_opened.connect(func(): opened[0] = true)
+		# From the far end of the deck: refused.
+		player.global_position = ship.to_global(Vector3(0, 8.6, 46.0))
+		player.velocity = Vector3.ZERO
+		await seconds(0.5)
+		lv.choose("lights", 1)
+		await seconds(1.0)
+		# At the locker: open it through the host, then pick.
+		player.global_position = locker.global_position + ship.global_basis * Vector3(-1.6, 0.6, 0)
+		player.velocity = Vector3.ZERO
+		await seconds(0.5)
+		net.request_interact(locker)
+		var shown := await wait_for(func(): return opened[0], 10.0)
+		check(shown, "the host opened the paint locker's picker on our machine")
+		var screen = scene.get_node_or_null("LiveryScreen")
+		check(screen != null and screen.is_open(), "the picker is open here")
+		lv.choose("hull", 2)
+		lv.choose("balloon", 1)
+		await seconds(1.0)
+		if screen:
+			screen.close()
+		# A photo for our cabin (headless: a made-up picture).
+		var img := Image.create(320, 180, false, Image.FORMAT_RGB8)
+		img.fill(Color(0.3, 0.6, 0.8))
+		var jpg := PhotoAlbum.thumbnail_jpg(img, lv.THUMB_SIZE)
+		var big := PackedByteArray()
+		big.resize(lv.PHOTO_MAX_BYTES + 10)
+		lv._request_pin.rpc_id(1, big)  # too big: the host ignores it
+		lv.pin_photo(jpg)
+	var painted := await wait_for(func(): return lv.current("hull") == 2 and lv.current("balloon") == 1, 25.0)
+	check(painted, "client %d: we see the new paint job" % index)
+	await wait_for(func(): return sync.count("livery_set") > 0, 25.0)
+	var look = ship.get_node("ShipLook")
+	var e = look._hull[0]
+	var m = e[0].get_surface_override_material(e[1])
+	check(m is ShaderMaterial and Color(m.get_shader_parameter("albedo")).is_equal_approx(LiveryDB.HULLS[2][1]), "client %d: our ship is painted blue" % index)
+	var b = look._balloon[0]
+	var bm = b[0].get_surface_override_material(b[1])
+	check(bm != null and bm.next_pass != null, "client %d: the balloon has its stripes here" % index)
+	check(lv.current("lights") == 0, "client %d: the refused pick never happened" % index)
+	check(lv.cabin_photos.has("Crewmate1"), "client %d: client 1's photo reached us" % index)
+	var ks = root.get_node("Keepsakes")
+	var cab: int = ks.cabin_of("Crewmate1")
+	var pic = ship.get_node_or_null("CrewCabins/Cabin%d/Photo/Look/Picture" % cab) if cab >= 0 else null
+	check(pic != null and pic.material_override.albedo_texture != null, "client %d: the photo hangs in client 1's cabin on our ship" % index)
+	sync.send("livery_seen", index)
