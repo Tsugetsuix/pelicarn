@@ -11,7 +11,7 @@ extends "res://scripts/art/character_anim.gd"
 ## looks the same. A face too: Head_A (man), Head_B (woman), Head_C / Head_D
 ## (old man / old woman, with grey hair and a stoop). Named people (PEOPLE, keyed
 ## by npc_id or the first word of the name) get hand-picked looks. Waves when the player comes close, watches the player with
-## its head, plays "talk"/"talk2" while its dialogue is open and turns to face
+## its head, plays "talk"/"talk2"/"talk3" in turn while its dialogue is open and turns to face
 ## the speaker. Blinks and head turns come from character_anim.gd.
 ## Read-only towards the NPC: it never changes npc.gd state.
 
@@ -25,13 +25,13 @@ const SPECIAL_HATS := ["Hat_Souwester"]
 ## HAIR_COLORS / SKINS; extras: the EXTRAS switched on (the others off).
 const PEOPLE := {
 	"maren": {"head": "Head_D", "hair_style": "Hair_Bun", "hair": 3, "skin": 0, "hat_style": "Hat_Souwester", "shape": "short",
-		"elder": true, "extras": ["Scarf", "Apron"], "idle": "idle_look"},
+		"elder": true, "extras": ["Shawl", "Apron"], "idle": "idle_look"},
 	"bo": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 1, "skin": 3, "hat_style": "Hat_Bandana", "shape": "round",
-		"extras": ["Apron", "Moustache"], "idle": "idle_hips"},
+		"extras": ["Apron", "Moustache", "Kerchief"], "idle": "idle_hips"},
 	"nell": {"head": "Head_B", "hair_style": "Hair_Pony", "hair": 4, "skin": 4, "hat_style": "Hat_Top", "shape": "slim",
-		"extras": ["ToolBelt", "Hammer", "Vest"], "idle": "idle_tend"},
+		"extras": ["ToolBelt", "Hammer", "Vest", "Jumper"], "idle": "idle_tend"},
 	"archivist": {"head": "Head_D", "hair_style": "Hair_Bob", "hair": 3, "skin": 1, "shape": "slim", "elder": true,
-		"extras": ["Glasses", "Vest", "LongCoat"], "idle": "idle_crossed"},
+		"extras": ["Glasses", "Vest", "LongCoat", "Shawl"], "idle": "idle_crossed"},
 	"ada": {"head": "Head_B", "hair_style": "Hair_Bun", "hair": 1, "skin": 5, "hat_style": "Hat_Bandana", "shape": "plain",
 		"extras": ["Glasses", "LongCoat", "Bag"], "idle": "idle_crossed"},
 	"juno": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 6, "skin": 2, "hat_style": "Hat_Brim", "shape": "tall",
@@ -39,17 +39,17 @@ const PEOPLE := {
 	"lio": {"head": "Head_A", "hair_style": "Hair_Long", "hair": 1, "skin": 2, "hat_style": "Hat_Beanie", "shape": "slim",
 		"extras": ["Scarf", "Apron"], "idle": "idle"},
 	"tobias": {"head": "Head_C", "hair_style": "Hair_Short", "hair": 6, "skin": 1, "hat_style": "Hat_Brim", "shape": "round",
-		"extras": ["Beard", "Flower", "Vest"], "idle": "idle_hips"},
+		"extras": ["Beard", "Flower", "Vest", "Kerchief"], "idle": "idle_hips"},
 	"orin": {"head": "Head_C", "hair_style": "Hair_Bald", "hair": 3, "skin": 0, "shape": "tall", "elder": true,
 		"extras": ["Beard", "Pipe", "LongCoat", "Scarf"], "idle": "idle_look"},
 	"agnes": {"head": "Head_D", "hair_style": "Hair_Bun", "hair": 3, "skin": 4, "hat_style": "Hat_Cap", "shape": "short",
-		"elder": true, "extras": ["Scarf", "Glasses"], "idle": "idle_crossed"},
+		"elder": true, "extras": ["Shawl", "Glasses"], "idle": "idle_crossed"},
 	"tam": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 1, "skin": 1, "hat_style": "Hat_Cap", "shape": "round",
-		"extras": ["Beard", "LongCoat"], "idle": "idle_hips"},
+		"extras": ["Beard", "LongCoat", "Jumper"], "idle": "idle_hips"},
 	"bram": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 4, "skin": 0, "hat_style": "Hat_Beanie", "shape": "tall",
-		"extras": ["Beard", "ToolBelt", "Hammer"], "idle": "idle_tend"},
+		"extras": ["Beard", "ToolBelt", "Hammer", "Jumper"], "idle": "idle_tend"},
 	"wynn": {"head": "Head_B", "hair_style": "Hair_Braid", "hair": 5, "skin": 0, "hat_style": "Hat_Brim", "shape": "plain",
-		"extras": ["Flower", "Apron"], "idle": "idle_look"},
+		"extras": ["Flower", "Apron", "Kerchief"], "idle": "idle_look"},
 	"mele": {"head": "Head_B", "hair_style": "Hair_Pony", "hair": 1, "skin": 3, "hat_style": "Hat_Bandana", "shape": "slim",
 		"extras": ["Scarf"], "idle": "idle_hips"},
 	"zahra": {"head": "Head_B", "hair_style": "Hair_Long", "hair": 1, "skin": 2, "hat_style": "Hat_Bandana", "shape": "tall",
@@ -57,7 +57,7 @@ const PEOPLE := {
 	"sigrun": {"head": "Head_B", "hair_style": "Hair_Braid", "hair": 5, "skin": 4, "hat_style": "Hat_Beanie", "shape": "tall",
 		"extras": ["Scarf", "Bag"], "idle": "idle_crossed"},
 	"ilo": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 2, "skin": 2, "hat_style": "Hat_Brim", "shape": "slim",
-		"extras": ["Flower", "Bag", "LongCoat"], "idle": "idle_look"},
+		"extras": ["Flower", "Bag", "LongCoat", "Kerchief"], "idle": "idle_look"},
 }
 ## First names (lower case) with a woman's face / a man's face; others are picked by hash.
 const WOMEN := ["hettie", "dorrit", "wenna", "marigold", "nettie", "tilly"]
@@ -66,7 +66,10 @@ const HAIR_STYLES := ["Hair_Short", "Hair_Bun", "Hair_Braid", "Hair_Bald", "Hair
 ## Styles that fit under a hat.
 const HAT_HAIR := ["Hair_Short", "Hair_Braid", "Hair_Bald", "Hair_Pony", "Hair_Long", "Hair_Bob"]
 const HAT_STYLES := ["Hat_Brim", "Hat_Cap", "Hat_Top", "Hat_Beanie", "Hat_Bandana"]
-const EXTRAS := ["Beard", "Moustache", "Glasses", "Pipe", "Flower", "Apron", "Scarf", "Bag", "ToolBelt", "LongCoat", "Vest", "Hammer"]
+const EXTRAS := ["Beard", "Moustache", "Glasses", "Pipe", "Flower", "Apron", "Scarf", "Bag", "ToolBelt", "LongCoat", "Vest", "Hammer",
+	"Jumper", "Kerchief", "Shawl"]
+## Neck options that fill the jacket's V (art round 6); at most one, never with a Scarf.
+const NECKS := ["Jumper", "Kerchief", "Shawl"]
 const TROUSERS := [Color("6d5643"), Color("4a4f5c"), Color("7a6a4f"), Color("3f4a3c"), Color("5c3f36")]
 const ACCENTS := [Color("d9534f"), Color("f0b33c"), Color("5aa6c8"), Color("8c5bb0"), Color("6fb35a"), Color("e07ba5")]
 const IDLES := ["idle", "idle_look", "idle_hips", "idle_crossed"]
@@ -192,6 +195,15 @@ func _apply() -> void:
 				on[e] = e in person["extras"]
 	else:
 		head_name = ("Head_D" if fem else "Head_C") if _elder else ("Head_B" if fem else "Head_A")
+	if person.is_empty() and not on["Scarf"]:
+		# Hashed, not from `r`, so adding these didn't change anyone's other picks.
+		var nk: int = (h >> 3) % 10
+		if nk < 2:
+			on["Jumper"] = true
+		elif nk < 4:
+			on["Kerchief"] = true
+		elif nk < 5 and (_elder or fem):
+			on["Shawl"] = true
 	if head_name == "Head_B" or head_name == "Head_D":
 		on["Beard"] = false
 		on["Moustache"] = false
@@ -265,8 +277,19 @@ func _show(node_name: String, visible_now: bool) -> void:
 func _on_dialogue(speaker: String, _lines: Array) -> void:
 	if _npc and speaker == str(_npc.get("display_name")):
 		if not _talking:
-			_talk_clip = "talk2" if _talk_clip == "talk" else "talk"
+			_talk_clip = _next_talk_clip()
 		_talking = true
+
+
+## Each conversation uses the next talk clip in turn ("talk3" only when the model has it).
+func _next_talk_clip() -> String:
+	var order: Array[String] = ["talk", "talk2", "talk3"]
+	var i := order.find(_talk_clip)
+	for k in range(1, order.size() + 1):
+		var c: String = order[(i + k) % order.size()]
+		if _anim == null or _anim.has_animation(c):
+			return c
+	return "talk"
 
 
 func _choose(delta: float) -> Array:

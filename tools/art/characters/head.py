@@ -14,25 +14,25 @@ import numpy as np
 import sdf as S
 
 EYE_Z = 1.613
-EYE_X = 0.0328
-EYE_Y = 0.0688
-EYE_R = 0.0135
-IRIS_R = 0.0074
-BROW_Z = 1.639
+EYE_X = 0.0335
+EYE_Y = 0.0672
+EYE_R = 0.0158
+IRIS_R = 0.0091
+BROW_Z = 1.641
 MOUTH = (0.0, 0.094, 1.534)
 HEAD_TOP = 1.745
 CHIN_Z = 1.50
 # Lid lines over each eye: height above the eye centre at u = outward offset.
-LID_UP = 0.0044
-LID_LOW = -0.0071
+LID_UP = 0.0047
+LID_LOW = -0.0080
 
 
 def lid_up(u, age=0.0):
-    return LID_UP - 0.0012 * age - 20.0 * u * u - (0.05 + 0.05 * age) * u
+    return LID_UP - 0.0012 * age - 17.0 * u * u - (0.05 + 0.05 * age) * u
 
 
 def lid_low(u, age=0.0):
-    return LID_LOW + 9.0 * u * u + 0.07 * u - 0.0004 * age
+    return LID_LOW + 8.0 * u * u + 0.06 * u - 0.0004 * age
 
 
 def bend(f, k):
@@ -45,13 +45,17 @@ def bend(f, k):
 
 
 def nose_sdf(size=1.0, age=0.0, tip=1.0):
+    """Bridge from between the brows, a defined ball tip and two nostril wings.
+
+    Round 6: bigger and crisper than round 5 so it reads at game distance."""
     s = size
+    ty = 0.0972 + 0.003 * s
     return S.union(
-        S.capsule((0, 0.083, 1.628), (0, 0.0955 + 0.002 * s, 1.582), 0.0058 * s, 0.0085 * s),
-        S.ellip((0, 0.0955 + 0.002 * s, 1.5745), (0.011 * s * tip, 0.0098 * s, 0.0098 * s * (1 + 0.08 * age))),
-        S.ellip((-0.0118 * s, 0.0905, 1.5685), (0.0078 * s, 0.0074 * s, 0.0068 * s)),
-        S.ellip((0.0118 * s, 0.0905, 1.5685), (0.0078 * s, 0.0074 * s, 0.0068 * s)),
-        k=0.007)
+        S.capsule((0, 0.081, 1.63), (0, ty - 0.003, 1.586), 0.0062 * s, 0.0078 * s),
+        S.ellip((0, ty, 1.5765), (0.0102 * s * tip, 0.0098 * s, 0.0094 * s * (1 + 0.08 * age))),
+        S.ellip((-0.0122 * s, 0.0918, 1.5705), (0.007 * s, 0.0074 * s, 0.0064 * s), deg=(0, 0, 18)),
+        S.ellip((0.0122 * s, 0.0918, 1.5705), (0.007 * s, 0.0074 * s, 0.0064 * s), deg=(0, 0, -18)),
+        k=0.0055)
 
 
 def skull(fem=0.0, age=0.0, jaw=1.0, nose=1.0, cheek=1.0, smile=1.0, width=1.0):
@@ -64,29 +68,36 @@ def skull(fem=0.0, age=0.0, jaw=1.0, nose=1.0, cheek=1.0, smile=1.0, width=1.0):
     jw = (1.0 - 0.13 * fem) * jaw
     cran = S.ellip((0, -0.014, 1.662), (0.079 * w, 0.097, 0.086))
     occ = S.ellip((0, -0.045, 1.655), (0.07 * w, 0.068, 0.08))
-    face = S.ellip((0, 0.018, 1.594), (0.067 * w, 0.071, 0.079))
-    muzzle = S.ellip((0, 0.05, 1.55), (0.037, 0.036, 0.031))
-    fat = S.union(S.ellip((-0.037 * w, 0.034, 1.562), (0.034 * cheek, 0.034, 0.034)),
-                  S.ellip((0.037 * w, 0.034, 1.562), (0.034 * cheek, 0.034, 0.034)))
-    jl = S.capsule((-0.054 * w, -0.008, 1.585), (-0.027 * jw, 0.055, 1.52), 0.019, 0.016 * jw)
-    jr = S.capsule((0.054 * w, -0.008, 1.585), (0.027 * jw, 0.055, 1.52), 0.019, 0.016 * jw)
-    chin = S.ellip((0, 0.063, 1.516), (0.025 * jw, 0.021, 0.019))
+    face = S.ellip((0, 0.016, 1.598), (0.064 * w, 0.07, 0.077))
+    muzzle = S.ellip((0, 0.052, 1.55), (0.036, 0.036, 0.03))
+    fat = S.union(S.ellip((-0.036 * w, 0.038, 1.567), (0.033 * cheek, 0.032, 0.031)),
+                  S.ellip((0.036 * w, 0.038, 1.567), (0.033 * cheek, 0.032, 0.031)))
+    # Cheekbones: a clear plane under the outer eye (gives the face structure).
+    zyg = S.union(S.ellip((-0.05 * w, 0.042, 1.6), (0.018, 0.022, 0.011), deg=(0, 0, 20)),
+                  S.ellip((0.05 * w, 0.042, 1.6), (0.018, 0.022, 0.011), deg=(0, 0, -20)))
+    jl = S.capsule((-0.055 * w, -0.012, 1.588), (-0.028 * jw, 0.054, 1.522), 0.016, 0.014 * jw)
+    jr = S.capsule((0.055 * w, -0.012, 1.588), (0.028 * jw, 0.054, 1.522), 0.016, 0.014 * jw)
+    chin = S.ellip((0, 0.066, 1.52), (0.023 * jw, 0.02, 0.0165))
     # Cheek apples: round, a little high and forward (they lift when smiling).
     ap = 0.0025 * smile
-    cheeks = S.union(S.ellip((-0.038 * w, 0.062, 1.583 + ap), (0.024 * cheek, 0.019, 0.018)),
-                     S.ellip((0.038 * w, 0.062, 1.583 + ap), (0.024 * cheek, 0.019, 0.018)))
-    brow = S.union(S.capsule((-0.047, 0.069, BROW_Z), (-0.012, 0.074, BROW_Z + 0.002), 0.0088 - 0.0012 * fem),
-                   S.capsule((0.047, 0.069, BROW_Z), (0.012, 0.074, BROW_Z + 0.002), 0.0088 - 0.0012 * fem), k=0.012)
-    sockets = S.union(S.ellip((-EYE_X, 0.093, EYE_Z), (0.0205, 0.02, 0.0142)),
-                      S.ellip((EYE_X, 0.093, EYE_Z), (0.0205, 0.02, 0.0142)))
+    cheeks = S.union(S.ellip((-0.037 * w, 0.065, 1.585 + ap), (0.022 * cheek, 0.019, 0.017)),
+                     S.ellip((0.037 * w, 0.065, 1.585 + ap), (0.022 * cheek, 0.019, 0.017)))
+    brow = S.union(S.capsule((-0.049, 0.068, BROW_Z - 0.001), (-0.011, 0.077, BROW_Z + 0.002), 0.0095 - 0.0015 * fem),
+                   S.capsule((0.049, 0.068, BROW_Z - 0.001), (0.011, 0.077, BROW_Z + 0.002), 0.0095 - 0.0015 * fem), k=0.01)
+    sockets = S.union(S.ellip((-EYE_X, 0.092, EYE_Z + 0.001), (0.0225, 0.021, 0.0158)),
+                      S.ellip((EYE_X, 0.092, EYE_Z + 0.001), (0.0225, 0.021, 0.0158)))
     nose_f = nose_sdf(nose, age)
     lip_k = 1.0 - 0.25 * age + 0.1 * fem
-    sm = 7.5 * smile
-    upper_lip = bend(S.ellip((0, 0.0832, 1.5405), (0.0198, 0.0092, 0.0056 * lip_k)), sm)
-    lower_lip = bend(S.ellip((0, 0.0808, 1.5278), (0.0172, 0.0094, 0.0066 * lip_k)), sm * 0.8)
-    slit = bend(S.ellip((0, 0.092, 1.5345), (0.0192, 0.0085, 0.0008)), sm)
-    corners = S.union(S.sphere((-0.0205, 0.0835, 1.5352 + 0.003 * smile), 0.0026),
-                      S.sphere((0.0205, 0.0835, 1.5352 + 0.003 * smile), 0.0026))
+    sm = 10.0 * smile
+    upper_lip = bend(S.union(S.ellip((-0.0068, 0.0836, 1.5408), (0.0146, 0.0088, 0.0055 * lip_k), deg=(0, 6, 0)),
+                             S.ellip((0.0068, 0.0836, 1.5408), (0.0146, 0.0088, 0.0055 * lip_k), deg=(0, -6, 0)), k=0.003), sm)
+    lower_lip = bend(S.ellip((0, 0.0812, 1.5274), (0.0182, 0.0096, 0.0068 * lip_k)), sm * 0.8)
+    slit = bend(S.ellip((0, 0.0925, 1.5345), (0.0215, 0.0092, 0.0009)), sm)
+    corners = S.union(S.sphere((-0.0226, 0.0835, 1.5352 + 0.0035 * smile), 0.0028),
+                      S.sphere((0.0226, 0.0835, 1.5352 + 0.0035 * smile), 0.0028))
+    philtrum = S.capsule((0, 0.0905, 1.5605), (0, 0.0915, 1.5465), 0.0022)
+    nostrils = S.union(S.ellip((-0.0075, 0.0985, 1.5665), (0.0034, 0.0042, 0.0022)),
+                       S.ellip((0.0075, 0.0985, 1.5665), (0.0034, 0.0042, 0.0022)))
     ears = []
     for sx in (-1, 1):
         e = S.ellip((0.077 * sx * w, -0.014, 1.607), (0.0095, 0.02, 0.03 * (1 + 0.12 * age)), deg=(0, 0, -12 * sx))
@@ -114,19 +125,22 @@ def skull(fem=0.0, age=0.0, jaw=1.0, nose=1.0, cheek=1.0, smile=1.0, width=1.0):
         d = S.smin(cran(P), occ(P), 0.022)
         d = S.smin(d, face(P), 0.034)
         d = S.smin(d, muzzle(P), 0.024)
-        d = S.smin(d, fat(P), 0.04)
-        d = S.smin(d, jl(P), 0.026)
-        d = S.smin(d, jr(P), 0.026)
-        d = S.smin(d, chin(P), 0.018)
+        d = S.smin(d, fat(P), 0.034)
+        d = S.smin(d, zyg(P), 0.026)
+        d = S.smin(d, jl(P), 0.02)
+        d = S.smin(d, jr(P), 0.02)
+        d = S.smin(d, chin(P), 0.014)
         d = S.smin(d, cheeks(P), 0.028)
         d = S.smin(d, brow(P), 0.02)
-        d = S.smax(d, -sockets(P), 0.013)
+        d = S.smax(d, -sockets(P), 0.012)
         d = lids(P, d)
-        d = S.smin(d, nose_f(P), 0.009)
-        d = S.smin(d, upper_lip(P), 0.006)
-        d = S.smin(d, lower_lip(P), 0.006)
-        d = S.smax(d, -slit(P), 0.0018)
-        d = S.smax(d, -corners(P), 0.0035)
+        d = S.smin(d, nose_f(P), 0.008)
+        d = S.smax(d, -nostrils(P), 0.0018)
+        d = d + 0.0009 * np.exp(-(np.maximum(philtrum(P), 0.0) / 0.0016) ** 2) * (P[..., 1] > 0.08)
+        d = S.smin(d, upper_lip(P), 0.0045)
+        d = S.smin(d, lower_lip(P), 0.005)
+        d = S.smax(d, -slit(P), 0.0014)
+        d = S.smax(d, -corners(P), 0.003)
         for e in ears:
             d = S.smin(d, e(P), 0.004)
         d = S.smin(d, neck(P), 0.024)
@@ -182,10 +196,14 @@ def skin_paint(co, fem=0.0):
     x, y, z = co.x, co.y, co.z
     r = g = b = 1.0
     # Lips: rosy, following the smile curve.
-    zc = 1.534 + 7.5 * x * x
-    lip = max(0.0, 1 - ((x / 0.0215) ** 2 + ((z - zc) / 0.0118) ** 2)) * (1.0 if y > 0.078 else 0.0)
-    lip = min(1.0, lip * 1.6)
-    r, g, b = r * (1 - 0.06 * lip), g * (1 - 0.26 * lip), b * (1 - 0.22 * lip)
+    zc = 1.534 + 10.0 * x * x
+    lip = max(0.0, 1 - ((x / 0.0238) ** 2 + ((z - zc) / 0.0125) ** 2)) * (1.0 if y > 0.08 else 0.0)
+    lip = min(1.0, lip * 1.8)
+    r, g, b = r * (1 - 0.1 * lip), g * (1 - 0.32 * lip), b * (1 - 0.26 * lip)
+    # Round 6: a clear mouth line (the parting of the lips), fading out past the corners.
+    zl = 1.5345 + 10.0 * x * x
+    ln = np.exp(-((z - zl) / 0.0011) ** 2) * max(0.0, 1 - (abs(x) / 0.0245) ** 4) * (1.0 if y > 0.084 else 0.0)
+    r, g, b = r * (1 - 0.55 * ln), g * (1 - 0.62 * ln), b * (1 - 0.6 * ln)
     # Warm cheeks (a soft blush) and nose tip.
     for cx, cz, cy, k, rad in ((-0.04, 1.58, 0.05, 0.13 + 0.05 * fem, 0.026), (0.04, 1.58, 0.05, 0.13 + 0.05 * fem, 0.026),
                                 (0.0, 1.572, 0.1, 0.09, 0.014)):

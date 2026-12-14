@@ -84,7 +84,9 @@ def gait(c, thigh, knee, arm, elbow, bob, lean, twist, scarf, phase=0.0, bounce=
                 return (flat * (0.35 + 0.65 * stance) + toe, 0, 0)
             c.rot(bone(s, "foot"), foot)
         c.rot(bone(s, "upper_arm"), lambda t, ph=ph, sx=sx: (-arm * S(t + ph), 0, -4 * sx * S(t + ph)))
-        c.rot(bone(s, "forearm"), lambda t, ph=ph: (elbow + elbow * 0.4 * pos(-S(t + ph)), 0, 0))
+        c.rot(bone(s, "forearm"), lambda t, ph=ph: (elbow + elbow * 0.4 * pos(-S(t + ph - 0.5)), 0, 0))
+        # Round 6: the hand trails the swing (overlap), so arms don't read as stiff sticks.
+        c.rot(bone(s, "hand"), lambda t, ph=ph, sx=sx: (-0.25 * arm * S(t + ph - 0.9), 0, sx * 4))
     c.loc("hips", lambda t: (0, 0, -bob * S(t) ** 2 + bounce * C(2 * t)))
     c.rot("hips", lambda t: (0, 2.5 * S(t), -twist * S(t)))
     c.rot("hips", lambda t: (lean * 0.25, 0, 0))
@@ -192,7 +194,7 @@ def make_clips(npc=False):
 
     # Walk: 1 s per cycle (two steps), about 1.05 m per cycle.
     c = clip("walk", 24)
-    gait(c, thigh=26, knee=42, arm=24, elbow=14, bob=0.05, lean=-4, twist=8, scarf=14, bounce=0.008)
+    gait(c, thigh=26, knee=42, arm=28, elbow=16, bob=0.05, lean=-4, twist=9, scarf=14, bounce=0.01)
     clips.append(c)
 
     # Run: 0.625 s per cycle, about 1.9 m per cycle.
@@ -319,6 +321,32 @@ def make_clips(npc=False):
         c.loc(bone(s, "upper_arm"), lambda t: (0, 0, 0.03 * shrug(t)))
     talk_mouth(c, speed=6)
     brows(c, lambda t: (0, 0, 0.016 * shrug(t)))
+    clips.append(c)
+
+    # Talk 3 (round 6): leans in to tell something, a hand to the chest ("I"), then
+    # an open palm towards the listener ("you"), with nods and lifted brows.
+    c = clip("talk3", 96)
+    breathe(c, 0.8)
+    idle_secondary(c)
+
+    def lean(t):
+        return env(t / TAU, 0.08, 0.9, 0.12)
+
+    def me(t):
+        return env(t / TAU, 0.12, 0.45, 0.08)
+
+    def you(t):
+        return env(t / TAU, 0.52, 0.86, 0.08)
+    c.rot("spine", lambda t: (5 * lean(t), 0, 2 * S(t)))
+    c.rot("chest", lambda t: (3 * lean(t), 4 * S(t), 0))
+    c.rot("head", lambda t: (-3 * lean(t) + 5 * pos(S(6 * t)) * lean(t), 4 * S(t + 1), 6 * S(t) - 4 * you(t)))
+    c.rot("upper_arm_L", lambda t: (30 * me(t) + 26 * you(t), 30 * me(t) + 6 * you(t), 0))
+    c.rot("forearm_L", lambda t: (95 * me(t) + 40 * you(t) + 5 * S(5 * t) * you(t), 0, 0))
+    c.rot("hand_L", lambda t: (0, 0, 30 * me(t) - 50 * you(t)))
+    c.rot("upper_arm_R", lambda t: (8 + 6 * S(2 * t), 4, 0))
+    c.rot("forearm_R", lambda t: (14 + 4 * S(2 * t + 1), 0, 0))
+    talk_mouth(c, speed=8, k=0.9)
+    brows(c, lambda t: (0, 0, 0.004 + 0.012 * you(t) - 0.004 * me(t)))
     clips.append(c)
 
     # Wave hello.

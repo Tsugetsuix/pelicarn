@@ -9,6 +9,7 @@ Built by build.py (player: gear.py, NPCs: npcs_grounded.py).
 Coordinates: metres, z up, the character faces +Y, its LEFT is -X ("_L").
 """
 import math
+import os
 
 import numpy as np
 from mathutils import Vector
@@ -111,10 +112,10 @@ def _skeleton():
 
 # Triangle budget scale (style test target ~15-20k for body + one hat). Faces and
 # hands keep more of their budget, they carry the "grounded" read.
-TRI_SCALE = 0.3
+TRI_SCALE = float(os.environ.get("CHAR_TRI_SCALE", "0.45"))
 TRI_KEEP = ("hand_",)
-TRI_FULL = ("head", "brow_", "lash_", "Head_")
-TRI_FLOOR = 150
+TRI_FULL = ("head", "brow_", "lash_", "lipline", "Head_")
+TRI_FLOOR = 400
 
 
 def part(name, m, f, lo, hi, h, tris, weights, group="Body", paint=None, smooth_iter=2):
@@ -203,7 +204,7 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
     """Head (skin + `nose` material on the nose), eyes, lashes, brows, mouth.
 
     kw go to head.skull (jaw, nose, cheek, smile, width)."""
-    tris = kw.pop("tris", 3800)
+    tris = kw.pop("tris", 5200)
     f = H.skull(fem, age, **kw)
     ob = part(name, p["skin"], f, *H.HEAD_BOX, h=0.0021, tris=tris,
               weights=HEAD_W, group=group, paint=_skin_paint(age, fem))
@@ -227,7 +228,7 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
             v = H.lid_up(u, age) + 0.0002
             yy = (rr * rr - u * u - v * v) ** 0.5
             pts.append((c[0] + u * sx, c[1] + yy + 0.0003, c[2] + v + 0.0004 * (i / 6) ** 3,
-                        0.00055 + 0.00065 * (i / 6) ** 1.5))
+                        0.0008 + 0.0008 * (i / 6) ** 1.5))
         lo = (min(q[0] for q in pts) - 0.003, min(q[1] for q in pts) - 0.003, min(q[2] for q in pts) - 0.003)
         hi = (max(q[0] for q in pts) + 0.003, max(q[1] for q in pts) + 0.003, max(q[2] for q in pts) + 0.003)
         part("lash_" + s, p["lash"], S.chain(pts, k=0.0008), lo, hi, h=0.00045, tris=120 if small else 160, weights="head", group=group,
@@ -238,15 +239,29 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
         for i in range(8):
             u = i / 7
             x = sx * (0.0105 + 0.043 * u)
-            z = H.BROW_Z + 0.0062 + 0.0042 * np.sin(np.pi * min(1.0, u * 1.05)) - 0.0075 * u * u + 0.0012 * (1 - u)
-            y = _surface_y(hf, x, z, 0.0, 0.12) - 0.0006
-            r = (0.003 * (1 - 0.45 * u) + 0.0013) * brow_k
+            z = H.BROW_Z + 0.0068 + 0.0048 * np.sin(np.pi * min(1.0, u * 1.1)) - 0.0085 * u * u + 0.0006 * (1 - u)
+            y = _surface_y(hf, x, z, 0.0, 0.12) - 0.0011
+            # Round 6: a crisp tapered stroke (thick inner end, fine tail) instead of a fuzzy caterpillar.
+            r = (0.0026 * (1 - 0.62 * u) + 0.0009) * brow_k
             bp.append((x, y, z, r))
         bf = S.chain(bp, k=0.0025)
-        bf2 = S.displace(bf, lambda P: 0.0002 * np.sin(P[..., 0] * 900 + P[..., 2] * 500))
+        bf2 = S.inter(bf, lambda P, hf=hf: hf(P) - 0.0022)  # flattened against the skin
         part("brow_" + s, brow_col or p["hair"], bf2, (min(0.0, sx * 0.062) - 0.006, 0.04, 1.628),
              (max(0.0, sx * 0.062) + 0.006, 0.1, 1.66), h=0.0008, tris=220 if small else 280, weights="brow_" + s, group=group,
              smooth_iter=1)
+    # Round 6: the parting of the lips as a thin dark stroke (reads as a mouth at
+    # game distance; vertex paint is too coarse for it). Weighted to the `mouth`
+    # bone, which the talk clips squeeze.
+    sm = 10.0 * kw.get("smile", 1.0)
+    lp = []
+    for i in range(9):
+        x = -0.0232 + 0.0464 * i / 8
+        z = H.MOUTH[2] + 0.0005 + sm * x * x
+        y = _surface_y(f, x, z, 0.04, 0.13) - 0.0009
+        e = abs(i - 4) / 4.0
+        lp.append((x, y, z, 0.0011 * (1 - 0.5 * e * e)))
+    part("lipline", p["mouth"], S.chain(lp, k=0.0006), (-0.03, 0.06, 1.52), (0.03, 0.11, 1.55), h=0.00045,
+         tris=140 if small else 200, weights="mouth", group=group, smooth_iter=1)
     m = Vector(H.MOUTH)
     prim(blob("mouth_open", p["mouth"], loc=(0, m.y - 0.016, m.z), size=(0.017, 0.009, 0.01), segs=12), "mouth_open",
          group=group)
@@ -394,7 +409,7 @@ def coat(p, long_tails=True):
         # Waist pinch where the belt goes.
         d = d + 0.003 * np.exp(-((P[..., 2] - 1.0) / 0.02) ** 2)
         return S.smax(d, 0.836 - P[..., 2], 0.002)
-    part("coat", p["coat"], f, (-0.24, -0.17, 0.82), (0.24, 0.17, 1.5), h=0.0036, tris=4200, weights=TORSO_W,
+    part("coat", p["coat"], f, (-0.24, -0.17, 0.82), (0.24, 0.17, 1.5), h=0.0032, tris=6000, weights=TORSO_W,
          paint=_fabric_paint(0.06))
     # Shirt in the V.
     shirt = S.inter(S.offset(base, -0.008), S.offset(wedge, -0.004))
@@ -409,7 +424,7 @@ def coat(p, long_tails=True):
     # Hem band and belt.
     hem = S.inter(S.offset(base, 0.0028), slab(0.83, 0.85))
     part("coat_hem", p["coat_dark"], S.displace(hem, drape(0.9, 0.83, 0.0032, 9, 1)), (-0.22, -0.16, 0.82), (0.22, 0.16, 0.86),
-         h=0.003, tris=700, weights="hips")
+         h=0.0026, tris=1400, weights="hips")
     belt = S.inter(S.offset(base, 0.0045), slab(0.985, 1.015))
     part("belt", p["leather"], belt, (-0.2, -0.15, 0.97), (0.2, 0.15, 1.03), h=0.0025, tris=700, weights="hips",
          paint=_leather_paint)
@@ -473,7 +488,8 @@ def sleeves(p, cuff=True, rolled=False, m=None):
                  tris=500, weights="forearm_" + s)
 
 
-def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0):
+def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0, top=1.03):
+    """top: cut the waist off under a coat (round 6: the seat poked through the coat's back)."""
     m = m or p["trousers"]
     seat = S.ellip((0, -0.012, 0.95), (0.158 * under, 0.118 * under, 0.105))
     legs = [S.chain([(LEG_X * sx, 0.0, 0.95, 0.088 * under), (LEG_X * sx * 1.01, 0.006, KNEE_Z, 0.058),
@@ -490,7 +506,7 @@ def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0):
         ax = np.abs(np.abs(P[..., 0]) - LEG_X)
         d = d + 0.0012 * np.exp(-((P[..., 1] + 0.0) / 0.004) ** 2) * (ax > 0.04) * (P[..., 2] < 0.85)
         return d
-    ff = S.inter(f, lambda P: bottom - P[..., 2])
+    ff = S.inter(f, lambda P: np.maximum(bottom - P[..., 2], P[..., 2] - top))
 
     def w(co):
         s = "L" if co.x < 0 else "R"
@@ -500,7 +516,7 @@ def trousers(p, m=None, bottom=0.3, cuffs=False, under=1.0):
         out = {b: v * k for b, v in lw.items()}
         out["hips"] = out.get("hips", 0) + (1 - k)
         return out
-    part("trousers", m, ff, (-0.2, -0.15, bottom - 0.01), (0.2, 0.14, 1.03), h=0.0036, tris=2600, weights=w,
+    part("trousers", m, ff, (-0.2, -0.15, bottom - 0.01), (0.2, 0.14, top + 0.01), h=0.0036, tris=2600, weights=w,
          paint=_fabric_paint(0.05))
     if cuffs:
         for s, sx in SIDES:

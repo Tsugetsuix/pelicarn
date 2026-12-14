@@ -58,6 +58,9 @@ def model(cid):
         gear.look3_hat(p)
         return False
     import npcs_grounded
+    # The NPC file holds every variant (4 faces, 8 hair styles, 6 hats, 15 extras)
+    # and one NPC shows about a third of it, so its parts get a smaller share.
+    grounded.TRI_SCALE = float(os.environ.get("CHAR_TRI_SCALE_NPC", "0.34"))
     p = grounded.palette(True)
     npcs_grounded.build(p)
     return True
