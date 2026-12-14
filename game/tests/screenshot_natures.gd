@@ -59,6 +59,7 @@ func go():
 	var a = wild(spot.x, spot.z, "brave")
 	var b = wild(spot.x + 2.0, spot.z, "playful")
 	await create_timer(0.5).timeout
+	player.set_first_person(true)  # the animals, not the back of your head
 	# 1. Grooming.
 	Input.action_press("crouch")
 	look(spot + Vector3(1.0, 0.4, 4.2), spot + Vector3(1.0, 0, 0), -14.0)
@@ -68,7 +69,7 @@ func go():
 		if a.brain.social_on:
 			break
 	var mid: Vector3 = (a.global_position + b.global_position) * 0.5
-	look(mid + Vector3(0.3, 0.4, 3.0), mid, -14.0)
+	look(mid + Vector3(0.3, 0.0, 2.2), mid, -30.0)
 	await create_timer(1.2).timeout
 	shot("nat_wild_groom")
 	# 2. A squabble.
@@ -83,7 +84,7 @@ func go():
 			break
 	await create_timer(0.8).timeout
 	mid = (a.global_position + b.global_position) * 0.5
-	look(mid + Vector3(-0.4, 0.4, 3.0), mid, -14.0)
+	look(mid + Vector3(-0.4, 0.0, 2.2), mid, -30.0)
 	await create_timer(0.6).timeout
 	shot("nat_wild_squabble")
 	Input.action_release("crouch")
@@ -108,18 +109,18 @@ func go():
 	c.nature = "greedy"
 	c.treat_today = false
 	var penpos: Vector3 = c.global_position
-	look(penpos + Vector3(0.6, 0.6, 2.8), penpos, -16.0)
+	look(penpos + Vector3(0.6, 0.0, 2.6), penpos, -24.0)
 	await create_timer(2.5).timeout
 	shot("nat_pen_greedy_begs")
 	# 4. Shy: shrinks back from you.
 	c.nature = "shy"
-	look(penpos + Vector3(0.2, 0.6, 1.6), penpos, -22.0)
+	look(penpos + Vector3(0.2, 0.0, 1.5), penpos, -34.0)
 	await create_timer(2.0).timeout
 	shot("nat_pen_shy")
 	# 5. Playful, nobody about all morning: mopes.
 	c.nature = "playful"
 	c.company = 0.0
-	look(penpos + Vector3(0.6, 0.6, 5.5), penpos, -12.0)
+	look(penpos + Vector3(0.6, 0.0, 5.0), penpos, -16.0)
 	await create_timer(2.5).timeout
 	shot("nat_pen_playful_lonely")
 	quit()
