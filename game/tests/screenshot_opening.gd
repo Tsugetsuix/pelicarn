@@ -2,7 +2,7 @@ extends SceneTree
 # Screenshots of the guided opening (Archivist Wren walking the first rescue
 # with you). Needs a display, e.g. xvfb-run:
 #   xvfb-run -a -s "-screen 0 1600x900x24" godot --path game --resolution 1600x900 --script res://tests/screenshot_opening.gd -- /tmp/shots
-# Saves <dir>/opening_01_ramp.png, _02_sneak, _03_first_aid, _04_pen.
+# Saves <dir>/opening_01_ramp.png, _02_sneak, _03_first_aid, _04_table, _05_pen.
 # Uses its own empty save, so your save is untouched.
 var scene; var player; var ship; var hud; var tut
 var dir := "/tmp/shots"
@@ -95,7 +95,23 @@ func go():
 	if c.field_aid.open_ui():
 		c.field_aid.open_ui().simulate(0.9)
 	await wait(1.0)
-	# 4. Aboard: she shows you the free pen.
+	# 4. Aboard: she shows you the treatment table first (beat TABLE).
+	var table = ship.get_node("TreatTableHead")
+	face(ship.to_global(Vector3(0.6, 8.4, -9.5)), table.global_position, -18.0)
+	await wait(3.0)
+	g = tut.guide()
+	if g and g.beat == g.Beat.TABLE:
+		g.global_position = g._table_spot(table)
+		g._path.clear()
+		g._path_key = "table"
+	await wait(1.5)
+	await shot("04_table")
+	table.interact(player)
+	await wait(0.5)
+	if table.open_ui():
+		table.open_ui().simulate(0.8)
+	await wait(1.0)
+	# 5. Then the free pen.
 	var pen = null
 	for e in get_nodes_in_group("enclosure"):
 		pen = e
@@ -114,6 +130,6 @@ func go():
 	pen = g._pen if g and g._pen else pen
 	face(pen.to_global(Vector3(-2.5, 0.4, -12.0)), pen.to_global(Vector3(1.5, 0.0, -4.0)), -16.0)
 	await wait(2.0)
-	await shot("04_pen")
+	await shot("05_pen")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(root.get_node("SaveGame").save_path))
 	quit()

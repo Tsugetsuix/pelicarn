@@ -85,6 +85,16 @@ func day_fraction() -> float:
 	return time_of_day / 24.0
 
 
+## The hammock works from dusk until dawn: SLEEP_FROM .. SLEEP_UNTIL (hours).
+## Before that the day is there to be used (playtest round 3, B11). Guesses.
+const SLEEP_FROM := 18.0
+const SLEEP_UNTIL := 6.0
+
+
+func can_sleep_now() -> bool:
+	return time_of_day >= SLEEP_FROM or time_of_day < SLEEP_UNTIL
+
+
 func is_night() -> bool:
 	return time_of_day < 6.0 or time_of_day >= 20.0
 

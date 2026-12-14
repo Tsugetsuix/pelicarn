@@ -12,7 +12,10 @@ extends Node3D
 ##   TREAT   toss a treat (F)
 ##   AID     first aid with E (the animal's injury case)
 ##   RETURN  walks back up the beak ramp with whoever carries it, adds it to
-##           the archive once aboard, shows a free pen
+##           the archive once aboard
+##   TABLE   stands by the treatment table: lay it there first (one line and
+##           the marker; skipped if you go straight to a pen), then shows a
+##           free pen
 ##   PEN     stands by the pen: feed it
 ##   HANDOFF says goodbye, walks to the head room and is gone; the ship's
 ##           own Archivist (hidden while she exists) is back at the desk.
@@ -33,7 +36,7 @@ signal beat_changed(beat: int)
 ## Fires on the host when her goodbye walk ends, just before she is removed.
 signal handed_off
 
-enum Beat { GREET, LEAD, SNEAK, TREAT, AID, RETURN, PEN, HANDOFF }
+enum Beat { GREET, LEAD, SNEAK, TREAT, AID, RETURN, TABLE, PEN, HANDOFF }
 
 const NPC_MODEL := preload("res://assets/characters/npc/npc.glb")
 const LOOK_SCRIPT := preload("res://scripts/npc/wren_guide_look.gd")
@@ -52,6 +55,8 @@ const ROUTE := {
 }
 const LINKS := [["foot", "ramp_low"], ["ramp_low", "ramp_top"], ["ramp_top", "head"], ["head", "front"],
 	["front", "pen_b"], ["front", "side_r"], ["side_r", "aft_r"], ["aft_r", "gap_r"], ["gap_r", "pen_a"]]
+## How far from the treatment table she stands, towards the deck path (m).
+const TABLE_STAND := 1.6
 ## Where she stands beside a pen (pen-local: outside its front, to the right).
 const PEN_SPOT := Vector3(2.8, 0, -6.3)
 ## The hello at the foot of the beak ramp (ship-local): her spot and the player's.
@@ -219,7 +224,15 @@ func _think(dt: float) -> void:
 			var ship := _ship()
 			if carrier and ship and ship.is_aboard(carrier) and not bool(patient.get("registered")):
 				_register()
-			if carrier and _pen and ship and ship.is_aboard(carrier) \
+			# Aboard and never treated: the treatment table first (if there is one).
+			if bool(patient.get("registered")) and int(patient.get("treatments")) == 0 and _table() != null:
+				_set_beat(Beat.TABLE)
+			elif carrier and _pen and ship and ship.is_aboard(carrier) \
+					and carrier.global_position.distance_to(_pen.global_position) < 9.0:
+				_say_once("pen")
+		Beat.TABLE:
+			var carrier: Node3D = patient.get("carrier")
+			if carrier and _pen and int(patient.get("treatments")) > 0 \
 					and carrier.global_position.distance_to(_pen.global_position) < 9.0:
 				_say_once("pen")
 		Beat.PEN:
@@ -241,6 +254,8 @@ func _implied_beat() -> int:
 		if bool(patient.get("fed_today")) or float(patient.get("recovery")) > 0.0:
 			return Beat.HANDOFF
 		return Beat.PEN
+	if bool(patient.get("registered")) and (int(patient.get("treatments")) > 0 or bool(patient.get("in_treatment"))):
+		return Beat.TABLE
 	if bool(patient.get("aided")) or patient.get("carrier") != null or bool(patient.get("registered")):
 		return Beat.RETURN
 	if bool(patient.get("in_aid")):
@@ -267,6 +282,9 @@ func _set_beat(b: int) -> void:
 			_say(case_key if OpeningDB.LINES.has(case_key) else "aid")
 		Beat.RETURN:
 			_say("aided")
+		Beat.TABLE:
+			if patient and int(patient.get("treatments")) == 0:
+				_say("table")
 		Beat.PEN:
 			_say("feed")
 		Beat.HANDOFF:
@@ -377,7 +395,7 @@ func _move(delta: float) -> void:
 	_plan()
 	var follower := _follower()
 	# Wait for whoever we are walking with.
-	if follower and beat in [Beat.LEAD, Beat.RETURN] and not _path.is_empty():
+	if follower and beat in [Beat.LEAD, Beat.RETURN, Beat.TABLE] and not _path.is_empty():
 		var fd := follower.global_position.distance_to(global_position)
 		var ahead := _follower_ahead(follower)
 		if waiting and (fd < OpeningDB.RESUME_DIST or ahead):
@@ -394,7 +412,7 @@ func _move(delta: float) -> void:
 	if _path.is_empty() or waiting:
 		move_speed = 0.0
 		var look := _face_target
-		if waiting or beat in [Beat.GREET, Beat.PEN, Beat.RETURN, Beat.LEAD]:
+		if waiting or beat in [Beat.GREET, Beat.PEN, Beat.RETURN, Beat.TABLE, Beat.LEAD]:
 			look = follower.global_position if follower else look
 		elif crouch and patient:
 			look = patient.global_position
@@ -437,20 +455,18 @@ func _plan() -> void:
 				_path_anchor = patient.global_position
 				_route_to(_approach_point(dist), null)
 		Beat.RETURN:
-			var carrier: Node3D = patient.get("carrier") if patient else null
-			if carrier == null:
-				# Put down somewhere on the way: wait by it.
-				if patient and (_path_key != "by_patient" or _path_anchor.distance_to(patient.global_position) > 3.0):
-					_path_key = "by_patient"
-					_path_anchor = patient.global_position
-					_route_to(_approach_point(2.5), _ship_local_if_aboard(patient.global_position))
+			_plan_to_pen()
+		Beat.TABLE:
+			var table := _table()
+			if patient and int(patient.get("treatments")) == 0 and table:
+				if _path_key != "table":
+					_path_key = "table"
+					var spot := _table_spot(table)
+					_route_to(spot, _ship().to_local(spot) if _ship() else null)
 				return
-			if _pen == null or not is_instance_valid(_pen) or (_pen.has_method("patient") and _pen.patient() != null):
-				_pen = _free_pen(carrier.global_position)
-				_path_key = ""
-			if _pen and _path_key != "pen":
-				_path_key = "pen"
-				_route_to(_pen.to_global(PEN_SPOT), _ship().to_local(_pen.to_global(PEN_SPOT)))
+			if patient and bool(patient.get("in_treatment")):
+				return
+			_plan_to_pen()
 		Beat.PEN:
 			var pen: Node3D = patient.get("enclosure") if patient else null
 			if pen and _path_key != "pen_in":
@@ -466,6 +482,52 @@ func _plan() -> void:
 					var spot: Vector3 = ship.to_local(arch.global_position) if arch else Vector3(3, 8, -16)
 					_route_to(ship.to_global(spot), spot)
 
+
+## RETURN (and TABLE once treated): walk with the carrier to a free pen, or
+## wait by the patient if it was put down on the way.
+func _plan_to_pen() -> void:
+	var carrier: Node3D = patient.get("carrier") if patient else null
+	if carrier == null:
+		# Put down somewhere on the way: wait by it.
+		if patient and (_path_key != "by_patient" or _path_anchor.distance_to(patient.global_position) > 3.0):
+			_path_key = "by_patient"
+			_path_anchor = patient.global_position
+			_route_to(_approach_point(2.5), _ship_local_if_aboard(patient.global_position))
+		return
+	if _pen == null or not is_instance_valid(_pen) or (_pen.has_method("patient") and _pen.patient() != null):
+		_pen = _free_pen(carrier.global_position)
+		_path_key = ""
+	if _pen and _path_key != "pen":
+		_path_key = "pen"
+		_route_to(_pen.to_global(PEN_SPOT), _ship().to_local(_pen.to_global(PEN_SPOT)))
+
+
+## The treatment table in use (the stand-in in the head room, or the sick
+## bay's once built), nearest the patient; null if there is none.
+func _table() -> Node3D:
+	var best: Node3D = null
+	var from := patient.global_position if patient else global_position
+	for t in get_tree().get_nodes_in_group("treatment_table"):
+		if not t.is_in_group("interactable"):
+			continue
+		if best == null or (t as Node3D).global_position.distance_to(from) < best.global_position.distance_to(from):
+			best = t as Node3D
+	return best
+
+
+## Where she stands by the table: a step from it towards the nearest waypoint.
+func _table_spot(table: Node3D) -> Vector3:
+	var ship := _ship()
+	if ship == null:
+		return table.global_position
+	var local := ship.to_local(table.global_position)
+	var node: Vector3 = ROUTE[_nearest_node(local)]
+	var dir := Vector3(node.x - local.x, 0, node.z - local.z)
+	if dir.length() < 0.1:
+		dir = Vector3.RIGHT
+	var spot := local + dir.normalized() * minf(TABLE_STAND, dir.length())
+	spot.y = DECK_Y
+	return ship.to_global(spot)
 
 ## A point `dist` metres from the patient on our side of it, on dry ground.
 func _approach_point(dist: float) -> Vector3:
@@ -483,7 +545,7 @@ func _approach_point(dist: float) -> Vector3:
 
 
 func _follower() -> Node3D:
-	if beat == Beat.RETURN and patient:
+	if beat in [Beat.RETURN, Beat.TABLE] and patient:
 		var carrier: Node3D = patient.get("carrier")
 		if carrier:
 			return carrier
@@ -841,6 +903,11 @@ func _hide_ship_wren(hide: bool) -> void:
 		arch.remove_from_group("interactable")
 		arch.process_mode = Node.PROCESS_MODE_DISABLED
 	elif arch.has_meta("guide_hidden"):
+		# Another guide still here (a client swapping its own for the host's
+		# puppet): keep the ship's Wren hidden.
+		for g in get_tree().get_nodes_in_group("wren_guide"):
+			if g != self and not g.is_queued_for_deletion():
+				return
 		arch.collision_layer = int(arch.get_meta("guide_hidden"))
 		arch.remove_meta("guide_hidden")
 		arch.visible = true
@@ -858,6 +925,11 @@ func goal() -> Array:
 			if hurt and hurt.get("carrier") != null and not bool(hurt.get("registered")):
 				var short_name: String = hurt.species_short_name() if hurt.has_method("species_short_name") else "animal"
 				return [2, "Carry the %s aboard with Wren." % short_name, self]
+		Beat.TABLE:
+			var table := _table()
+			if hurt and table and hurt.get("carrier") != null and int(hurt.get("treatments")) == 0:
+				var short_name: String = hurt.species_short_name() if hurt.has_method("species_short_name") else "animal"
+				return [2, "Lay the %s on the treatment table first (heals faster)." % short_name, table]
 	return []
 
 

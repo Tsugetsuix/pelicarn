@@ -119,6 +119,9 @@ func go():
 						for i in 30:
 							ui.step(0.05)
 						ui._flinch_t = 0.0
+						# Show the tell before a flinch (amber, trembling): time to let go.
+						ui.set_hold(0)
+						ui._tense_t = 60.0  # (slow software frames: keep it showing)
 					"soothe":
 						ui.set_hold(1)
 						for i in 50:
@@ -135,10 +138,13 @@ func go():
 					"lever":
 						ui._heaves = [0.9]
 						ui.step(0.5)
-				ui._say({"untangle": "A loop comes free!", "splint": "gently...", "soothe": "Trust grows...",
+				ui._say({"untangle": "A loop comes free!", "splint": "It's tensing up...", "soothe": "Trust grows...",
 					"towel": "Wrapped!", "warm": "Warmer...", "lever": "Heave! It budges."}.get(ui.game, ""))
+				ui._flash_t = 60.0
 				await shot("inj_field_" + ui.game)
-				ui.simulate(0.8)
+				# It may have finished by itself while the shot waited (round 3, B13).
+				if is_instance_valid(ui) and not ui._done:
+					ui.simulate(0.8)
 				await frames(3)
 		if player.carried:
 			player.carried = null

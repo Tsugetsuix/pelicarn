@@ -751,24 +751,28 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
-	var status := HudStyle.ink_label("Built" if built else ("%d supplies" % int(u.supplies) if ready else why), 15, true,
-		HudStyle.VERDIGRIS if built else (HudStyle.BRASS_INK if ready else HudStyle.SIGNAL))
+	var ordered := Progress.is_ordered(str(u.id))
+	var overnight := UpgradesDB.is_overnight(str(u.id))
+	var cost_line := "%d supplies" % int(u.supplies) + ("  ·  ready next morning" if overnight else "")
+	var status := HudStyle.ink_label("Built" if built else (cost_line if ready else why), 15, true,
+		HudStyle.VERDIGRIS if built or ordered else (HudStyle.BRASS_INK if ready else HudStyle.SIGNAL))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.custom_minimum_size = Vector2(120, 0)
 	row.add_child(status)
-	if not built:
-		var b := HudStyle.paper_button("Build %s" % u.name if ready else "Build", 15)
+	if not built and not ordered:
+		var verb := "Order" if overnight else "Build"
+		var b := HudStyle.paper_button(verb, 15)
 		b.disabled = not ready
 		b.size_flags_vertical = Control.SIZE_SHRINK_END
 		if ready:
 			var id: String = u.id
-			b.text = "Build %s" % u.name
+			b.text = "%s %s" % [verb, u.name]
 			b.pressed.connect(func() -> void:
 				_play_ui("purchase")
-				Progress.build(id))
+				Progress.order_upgrade(id))
 			b.set_meta("upgrade", id)
-			b.tooltip_text = "Build %s (%d supplies)" % [u.name, u.supplies]
+			b.tooltip_text = ("Order %s (%d supplies): Nell builds it overnight" if overnight else "Build %s (%d supplies)") % [u.name, u.supplies]
 		row.add_child(b)
 	return card
 

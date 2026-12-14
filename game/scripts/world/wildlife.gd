@@ -11,9 +11,10 @@ extends Node
 ## Watching (host, for every player):
 ##   - Seeing an animal close up for a moment discovers its species in the
 ##     archive (Archive.discover). Discovering every species completes the game.
-##   - Staying close while it forages, nests, bathes or sleeps at its bedtime
-##     writes a field note about that need (Archive.add_note), the same as
-##     finding a habitat clue.
+##   - Stopping close by and watching while it forages, nests, bathes or
+##     sleeps at its bedtime writes a field note about that need
+##     (Archive.add_note), the same as finding a habitat clue. Not while
+##     Wren still leads the first rescue.
 ##   - Seeing a hurt animal marks it "spotted": only then does the goal line
 ##     name it and the objective marker point at it.
 ##
@@ -40,9 +41,12 @@ const ANCHOR_OFFSET := Vector3(0, 0, 80)
 ## Discovering: within this many metres, in plain view, for SIGHT_TIME seconds.
 const SIGHT_RANGE := 18.0
 const SIGHT_TIME := 1.0
-## Writing a field note: this close while it shows a need, for WATCH_TIME s.
+## Writing a field note: this close while it shows a need, for WATCH_TIME s,
+## standing (nearly) still: slower than WATCH_STILL m/s (walking or creeping
+## past doesn't count). Guesses (playtest round 3, B4).
 const WATCH_RANGE := 11.0
-const WATCH_TIME := 3.0
+const WATCH_TIME := 4.0
+const WATCH_STILL := 1.5
 ## Binoculars (a tool upgrade) let you see and watch from further away.
 const BINOCULAR_MULT := 1.8
 ## Wild groups (see CreatureNatures.SOCIAL): once a second the host looks for
@@ -413,6 +417,8 @@ func _watch(dt: float) -> void:
 	if players.is_empty():
 		return
 	var far := BINOCULAR_MULT if Progress.is_built("binoculars") else 1.0
+	# While Wren walks the first rescue, notes wait: learning needs is for after.
+	var notes_ok := not _opening_leads()
 	var seen_now := {}
 	var watched_now := {}
 	var subjects: Array = animals() + get_tree().get_nodes_in_group("creature")
@@ -435,8 +441,10 @@ func _watch(dt: float) -> void:
 			_seen_t[iid] = float(_seen_t.get(iid, 0.0)) + dt
 			if float(_seen_t[iid]) >= SIGHT_TIME:
 				_on_seen(animal, sid)
-			_watch_social(player, animal, d, far, dt)
-			if setting != "" and d <= WATCH_RANGE * far * maxf(night, 0.7):
+			var still := _is_still(player)
+			if notes_ok and still:
+				_watch_social(player, animal, d, far, dt)
+			if notes_ok and still and setting != "" and d <= WATCH_RANGE * far * maxf(night, 0.7):
 				var key := "%d:%s" % [iid, setting]
 				watched_now[key] = true
 				_watch_t[key] = float(_watch_t.get(key, 0.0)) + dt
@@ -451,6 +459,21 @@ func _watch(dt: float) -> void:
 	for k in _watch_t.keys():
 		if not watched_now.has(k) and float(_watch_t[k]) > -1.0:
 			_watch_t.erase(k)
+
+
+## Standing (nearly) still: watching, not walking past.
+func _is_still(player: Node3D) -> bool:
+	var v: Variant = player.get("velocity")
+	if not v is Vector3:
+		return true
+	var flat := Vector3((v as Vector3).x, 0.0, (v as Vector3).z)
+	return flat.length() < WATCH_STILL
+
+
+## True while Wren's guided opening is still leading (before her goodbye).
+func _opening_leads() -> bool:
+	var tut := get_node_or_null("/root/Tutorial")
+	return tut != null and tut.has_method("guide_leading") and bool(tut.guide_leading())
 
 
 ## A player watching two wild animals groom, play or squabble for a moment
@@ -504,7 +527,9 @@ func _on_seen(animal: Node3D, sid: String) -> void:
 	if not animal.has_meta("spotted"):
 		animal.set_meta("spotted", true)
 		if animal.is_in_group("creature") and int(animal.get("state")) == 0 and not bool(animal.get("registered")):
-			Events.notify("That %s is limping!" % animal.call("species_short_name"))
+			# The case's own words ("That puffin is covered in oil!").
+			var line := str(InjuryDB.get_case(str(animal.get("injury"))).get("spotted", "That %s looks hurt!"))
+			Events.notify(line % animal.call("species_short_name"))
 	if Archive.discover(sid):
 		var sp := SpeciesDB.get_species(sid)
 		var total := SpeciesDB.all_ids().size()

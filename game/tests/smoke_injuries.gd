@@ -120,7 +120,7 @@ func play_well(u) -> void:
 				u.press_dir(u._end_dir)
 				u.step(0.3)
 			"splint":
-				u.set_hold(0 if u._flinch_t > 0.0 else 1)
+				u.set_hold(0 if u._flinch_t > 0.0 or u._tense_t > 0.0 else 1)
 				u.step(0.05)
 			"soothe":
 				u.set_hold(1 if u._inhaling() else 0)
@@ -199,6 +199,124 @@ func check_field_games():
 		check(not w._started and w._t == 0.0, "%s: the clock waits for the first input" % game)
 		w.simulate(0.5)
 		await frames(1)
+	await check_fair_games()
+
+
+## Splint by the rule like a person (let go 0.25 s after the tell shows).
+func play_splint_human(u, reaction: float) -> void:
+	var guard := 0
+	var seen := -1.0
+	while not u._complete() and u._t < u._duration() and guard < 2000:
+		guard += 1
+		var warned: bool = u._tense_t > 0.0 or u._flinch_t > 0.0
+		if warned and seen < 0.0:
+			seen = u._t
+		elif not warned:
+			seen = -1.0
+		u.set_hold(0 if warned and u._t - seen >= reaction else (1 if not warned else u._hold_override))
+		u.step(0.05)
+
+## A key press as the game sees it.
+func key_event(action: String) -> InputEventAction:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	return e
+
+## Round 3 playtest (B1, B2): following the rule beats holding or mashing,
+## and the first press only starts the clock.
+func check_fair_games():
+	print("2b. fair games: the rule wins, the first press only starts")
+	var holds: Array = []
+	var rules: Array = []
+	for i in 6:
+		var h = make_ui("splint")
+		await frames(1)
+		var guard := 0
+		while not h._complete() and h._t < h._duration() and guard < 2000:
+			guard += 1
+			h.set_hold(1)
+			h.step(0.05)
+		holds.append(finish(h))
+		await frames(1)
+		var r = make_ui("splint")
+		await frames(1)
+		play_splint_human(r, 0.25)
+		rules.append(finish(r))
+		await frames(1)
+	var hold_avg: float = holds.reduce(func(a, b): return a + b, 0.0) / holds.size()
+	var rule_avg: float = rules.reduce(func(a, b): return a + b, 0.0) / rules.size()
+	check(hold_avg <= 0.6, "splint: holding E throughout scores poorly (%.2f)" % hold_avg)
+	check(rule_avg >= 0.9 and rule_avg > hold_avg + 0.3,
+		"splint: letting go 0.25 s after it tenses scores clearly best (%.2f vs %.2f)" % [rule_avg, hold_avg])
+	# The first press starts the clock and is not a move.
+	for game in ["towel", "lever"]:
+		var f = FieldUI.new()
+		f.game = game
+		f.creature_name = "puffin"
+		root.add_child(f)
+		await frames(1)
+		f._input(key_event("interact"))
+		check(f._started and f._misses == 0 and f._folds == 0 and f._heaves.is_empty(),
+			"%s: the first E only starts the clock (misses %d, folds %d, heaves %d)" % [game, f._misses, f._folds, f._heaves.size()])
+		f.simulate(0.5)
+		await frames(1)
+	var m = TreatUI.new()
+	m.game = "medicine"
+	root.add_child(m)
+	await frames(1)
+	m._input(key_event("interact"))
+	check(m._started and m._doses.is_empty(), "medicine: the first E only starts the clock")
+	m.simulate(0.5)
+	await frames(1)
+	# Mashing E (every 0.1 s) scores worse than waiting for the moment.
+	for game in ["towel", "lever"]:
+		var mash = make_ui(game)
+		await frames(1)
+		var guard := 0
+		while not mash._complete() and mash._t < mash._duration() and guard < 2000:
+			guard += 1
+			mash.press_e()
+			mash.step(0.1)
+		var mashed := finish(mash)
+		await frames(1)
+		var good = make_ui(game)
+		await frames(1)
+		play_well(good)
+		var timed := finish(good)
+		await frames(1)
+		check(mashed < timed - 0.2, "%s: mashing E scores worse than timing it (%.2f < %.2f)" % [game, mashed, timed])
+	var mm = TreatUI.new()
+	mm.game = "medicine"
+	root.add_child(mm)
+	await frames(1)
+	mm._started = true
+	var g2 := 0
+	while not mm._complete() and g2 < 200:
+		g2 += 1
+		mm.give_dose()
+		mm._t += 0.1
+		mm._cool = maxf(0.0, mm._cool - 0.1)
+	var med_mash: float = mm.score()
+	mm.simulate(0.5)
+	await frames(1)
+	var mw = TreatUI.new()
+	mw.game = "medicine"
+	root.add_child(mw)
+	await frames(1)
+	mw._started = true
+	g2 = 0
+	while not mw._complete() and g2 < 2000:
+		g2 += 1
+		var cyc: float = fmod(mw._t, mw.BREATH) / mw.BREATH
+		if absf(cyc - 0.75) < 0.02 and mw._cool <= 0.0:
+			mw.give_dose()
+		mw._t += 0.02
+		mw._cool = maxf(0.0, mw._cool - 0.02)
+	var med_good: float = mw.score()
+	mw.simulate(0.5)
+	await frames(1)
+	check(med_mash < med_good - 0.2, "medicine: mashing scores worse than timing (%.2f < %.2f)" % [med_mash, med_good])
 
 
 # --- 3. Wash at the table --------------------------------------------------------------------

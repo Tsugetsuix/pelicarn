@@ -3,6 +3,9 @@ extends Node
 ## upgrades, daily crew jobs and daily gathering spots.
 
 signal changed
+## Nell finished a ship part overnight (host only; clients see `order`
+## go back to "" through the progress section).
+signal part_finished(id: String)
 
 ## Reputation earned per release, by rarity.
 const REPUTATION_FOR := {"common": 1, "uncommon": 2, "rare": 3, "legendary": 5}
@@ -19,6 +22,16 @@ var gathered: Dictionary = {}
 var charted: Array = []
 ## True once every creature is found and every sea is open (the ending).
 var completed: bool = false
+## The ship part Nell is building tonight ("" = none), and when it was
+## ordered (absolute game hours: day * 24 + hour). See UpgradesDB.FINISH_HOUR.
+var order: String = ""
+var order_at: float = 0.0
+## The part Nell finished this morning (for the morning note), and the day.
+var finished: String = ""
+var finished_day: int = 0
+## Seas whose barrier the ship has flown through (the barrier stays up,
+## passable, until the first crossing; scripts/world/sky.gd).
+var crossed: Array = []
 
 ## Seas of the hand-made species (catalogue species carry their own "ocean").
 const HOME_SEA := {
@@ -42,6 +55,11 @@ func reset() -> void:
 	gathered = {}
 	charted = []
 	completed = false
+	order = ""
+	order_at = 0.0
+	finished = ""
+	finished_day = 0
+	crossed = []
 	changed.emit()
 
 
@@ -131,12 +149,16 @@ func why_not(id: String) -> String:
 	var u := UpgradesDB.upgrade(id)
 	if is_built(id):
 		return "Built"
+	if order == id:
+		return "Nell is building it tonight"
 	if u.get("future", false):
 		return "Coming in a later version"
 	if reputation < u.reputation:
 		return "Needs reputation %d" % u.reputation
 	if supplies < u.supplies:
 		return "Needs %d supplies" % u.supplies
+	if order != "" and UpgradesDB.is_overnight(id):
+		return "Nell is busy tonight"
 	return ""
 
 
@@ -152,6 +174,71 @@ func build(id: String) -> bool:
 	changed.emit()
 	Events.notify("Built: %s!" % u.name)
 	return true
+
+
+## The workbench's button: tools are handed over at once, ship parts are
+## paid now and built overnight by Nell (UpgradesDB.is_overnight).
+func order_upgrade(id: String) -> bool:
+	if not multiplayer.is_server():
+		get_node("/root/Net").request_build(id)  # co-op: the host takes the order
+		return false
+	if UpgradesDB.upgrade(id).is_empty():
+		return false
+	var why := why_not(id)
+	if why != "":
+		Events.notify(why)  # e.g. a friend ordered something else a moment ago
+		return false
+	if not UpgradesDB.is_overnight(id):
+		return build(id)
+	var u := UpgradesDB.upgrade(id)
+	supplies -= int(u.supplies)
+	order = id
+	order_at = _now_hours()
+	changed.emit()
+	Events.notify("Nell rolls up her sleeves: \"Leave the %s to me. I'll work on it tonight, it'll be ready in the morning.\"" % str(u.name).to_lower())
+	return true
+
+
+func is_ordered(id: String) -> bool:
+	return order != "" and order == id
+
+
+## Host: Nell finishes tonight's part (called at FINISH_HOUR, or by tests).
+func finish_order() -> bool:
+	if order == "":
+		return false
+	var id := order
+	var u := UpgradesDB.upgrade(id)
+	order = ""
+	order_at = 0.0
+	if not is_built(id):
+		built.append(id)
+	finished = id
+	finished_day = GameClock.day
+	changed.emit()
+	Events.notify("Nell worked through the night: the %s is ready!" % str(u.get("name", id)).to_lower())
+	part_finished.emit(id)
+	return true
+
+
+func _now_hours() -> float:
+	return float(GameClock.day) * 24.0 + GameClock.time_of_day
+
+
+func _order_due() -> bool:
+	return order != "" and _now_hours() - order_at >= UpgradesDB.ORDER_MIN_HOURS
+
+
+## Host: the ship flew through a sea's barrier for the first time.
+func mark_crossed(sea_id: String) -> void:
+	if sea_id in crossed:
+		return
+	crossed.append(sea_id)
+	changed.emit()
+
+
+func has_crossed(sea_id: String) -> bool:
+	return sea_id in crossed
 
 
 func affordable_upgrade() -> Dictionary:
@@ -247,6 +334,8 @@ func gather(spot_id: String, amount: int) -> void:
 func _on_hour_changed(hour: int) -> void:
 	if not multiplayer.is_server():
 		return  # co-op: the host runs the daily routine and syncs the result
+	if hour == UpgradesDB.FINISH_HOUR and _order_due():
+		finish_order()
 	if hour == 7:
 		# New day, new jobs.
 		for crew_id in jobs:
@@ -268,7 +357,8 @@ func _bo_feeds_patients() -> void:
 
 func to_dict() -> Dictionary:
 	return {"supplies": supplies, "reputation": reputation, "built": built, "jobs": jobs, "gathered": gathered,
-		"charted": charted, "completed": completed}
+		"charted": charted, "completed": completed, "order": order, "order_at": order_at,
+		"finished": finished, "finished_day": finished_day, "crossed": crossed}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -279,6 +369,15 @@ func from_dict(d: Dictionary) -> void:
 	gathered = d.get("gathered", {})
 	charted = d.get("charted", [])
 	completed = bool(d.get("completed", false))
+	order = str(d.get("order", ""))
+	order_at = float(d.get("order_at", 0.0))
+	finished = str(d.get("finished", ""))
+	finished_day = int(d.get("finished_day", 0))
+	if d.has("crossed"):
+		crossed = d.get("crossed", [])
+	else:
+		# Saves from before barrier crossings: every open sea counts as crossed.
+		crossed = UpgradesDB.SEAS.keys().filter(func(s: String) -> bool: return UpgradesDB.SEAS[s].upgrade != "" and can_enter_sea(s))
 	changed.emit()
 
 

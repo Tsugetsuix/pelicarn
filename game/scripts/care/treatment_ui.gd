@@ -55,6 +55,13 @@ var _mouse_before: int = Input.MOUSE_MODE_CAPTURED
 ## The clock starts with your first move, not while you read the rules.
 var _started: bool = false
 var _wait_t: float = 0.0
+## The hold key has been up since the panel opened (see _process).
+var _hold_fresh: bool = false
+## Presses while the last one is still settling (mashing): each costs a little.
+var _rushed: int = 0
+## Score lost per rushed press, and at most.
+const RUSH_COST := 0.1
+const RUSH_MAX := 0.4
 ## Seconds of reading time before the clock starts anyway (20 + 15 s game < 60 s table timeout).
 const AUTO_START := 20.0
 # bandage
@@ -135,11 +142,22 @@ func score() -> float:
 				total += float(q)
 			# Doses not given in time: Ada gives the rest, a bit less well.
 			total += 0.3 * float(DOSES - _doses.size())
-			return clampf(total / float(DOSES), 0.0, 1.0)
+			return clampf(total / float(DOSES) * _rush_mult(), 0.0, 1.0)
 		"wash":
 			var got := (float(_spots_done) + (1.0 - _spot_dirt)) / float(WASH_SPOTS)
 			return clampf(got * (1.0 - minf(0.4, 0.06 * _rough)), 0.0, 1.0)
 	return 0.5
+
+
+## Mashing costs: 1 for a calm hand, down to 1 - RUSH_MAX.
+func _rush_mult() -> float:
+	return 1.0 - minf(RUSH_MAX, RUSH_COST * float(_rushed))
+
+
+## A press that came while the last one was still settling.
+func _rush() -> void:
+	_rushed += 1
+	_say("Easy... one at a time.")
 
 
 func _complete() -> bool:
@@ -195,10 +213,14 @@ func _process(delta: float) -> void:
 		if _wait_t > AUTO_START:
 			_started = true
 	if not _started:
-		if _is_hold_game() and _holding():
+		# A hold game starts when you press and hold, but not with the E still
+		# held from opening the panel: that one has to come up first.
+		if not _holding():
+			_hold_fresh = true
+		if _is_hold_game() and _holding() and (_hold_fresh or _hold_override >= 0):
 			_started = true
 		else:
-			_status.text = "Ready when you are: start whenever you like."
+			_status.text = "Ready when you are: press a button to begin." if HudStyle.using_gamepad() else "Ready when you are: press a key to begin."
 			_board.queue_redraw()
 			return
 	_t += delta
@@ -243,11 +265,23 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not _started:
-		var pressed := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed()
+		# The first press (or mouse move in a mouse game) only starts the clock:
+		# it never counts as a move, so it can't land on a frozen board as a
+		# miss (playtest round 3, B2). A hold game reads the key in _process.
+		var pressed := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton \
+			or event is InputEventAction) and event.is_pressed() and not event.is_echo()
 		var stick := event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > DirInput.PRESS_AT \
 			and (event as InputEventJoypadMotion).axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
+		if stick:
+			_dirs.pressed(event)  # arms the stick, so this push isn't counted as a move
 		if pressed or stick or (_mouse_starts() and event is InputEventMouseMotion):
 			_started = true
+			if pressed:
+				_hold_fresh = true
+		if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton \
+				or event is InputEventJoypadMotion:
+			get_viewport().set_input_as_handled()
+		return
 	_game_input(event)
 	# Keep keys away from the rest of the game (Tab, E, movement...).
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton \
@@ -344,7 +378,10 @@ func _thorns_step(delta: float) -> void:
 
 ## Press for a dose of medicine now. Returns its quality (0..1).
 func give_dose() -> float:
-	if _cool > 0.0 or _doses.size() >= DOSES:
+	if _doses.size() >= DOSES:
+		return 0.0
+	if _cool > 0.0:
+		_rush()
 		return 0.0
 	_cool = 0.6
 	var cyc := fmod(_t, BREATH) / BREATH

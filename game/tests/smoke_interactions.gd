@@ -213,5 +213,33 @@ func run():
 	check(facing.dot(to.normalized()) > 0.95, "archivist turned to face the player (%.2f)" % facing.dot(to.normalized()))
 	await close_dialogue()
 
+	print("6. reach up and down (round 3 playtest, B3)")
+	var helm = ship.get_node("Helm")
+	# On the sand right under the helm (ship-local y ~1.5 below a deck at 8).
+	var under: Vector3 = helm.global_position
+	under.y = 1.8
+	await goto(under, ship.global_rotation.y)
+	await physics(4)
+	check(player._focused != helm, "no helm from the sand under the ship (focus: %s, %.1f m below)" % [player._focused, helm.global_position.y - player.global_position.y])
+	check(not root.get_node("Net")._in_reach(player, helm), "and the host refuses an E from down there")
+	var near_helm: Vector3 = helm.global_position + ship.global_basis.z * 1.3 + Vector3.UP * 0.3
+	await goto(near_helm, ship.global_rotation.y)
+	await physics(4)
+	check(root.get_node("Net")._in_reach(player, helm), "standing at the wheel is in reach")
+	check(player.in_vertical_reach(player.global_position + Vector3.UP * 2.0) and player.in_vertical_reach(player.global_position + Vector3.DOWN * 1.2),
+		"a high shelf and an animal down a slope are still in reach")
+
+	print("7. a focused thing that is freed (round 3 playtest, B10)")
+	var prompt = hud.find_children("*", "", true, false).filter(func(n): return n.has_method("_anchor_point"))
+	var gone := Node3D.new()
+	scene.add_child(gone)
+	player._focused = gone
+	gone.free()  # freed this frame, as when a focused animal is removed
+	if not prompt.is_empty():
+		var at = prompt[0]._anchor_point()
+		check(at is Vector3, "the prompt falls back to the player instead of a script error")
+	else:
+		check(false, "found the HUD prompt")
+
 	print("FAILURES ", failures)
 	quit()

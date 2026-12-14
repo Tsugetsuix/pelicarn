@@ -55,7 +55,7 @@ const STEPS := [
 	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak ramp.",
 		"done": "_done_to_wren", "solo": true, "say": ["Archivist Wren", "Got one? Up the beak ramp, I'm in the head room!"]},
 	{"id": "enclosure", "title": "A safe place", "text": "{interact} put it down inside a pen on deck",
-		"done": "_done_enclosure"},
+		"done": "_done_enclosure", "when": "_when_pen_next"},
 	{"id": "feed", "title": "Dinner time", "text": "Take food from the pantry crate, choose it yourself, and put it in the feeding bowl.",
 		"done": "_done_feed"},
 	{"id": "clues", "title": "Watch and learn", "text": "What does it need? Sit quietly near wild ones of its kind and watch them eat, shelter, bathe and sleep.",
@@ -75,10 +75,10 @@ const TIPS := [
 		"when": "_tip_archive"},
 	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} wait an hour: animals do different things at different times",
 		"when": "_tip_wait"},
-	{"id": "night", "title": "Night falls", "text": "Night: some animals sleep, others wake. The hammock skips to morning.",
-		"when": "_tip_night"},
 	{"id": "lantern", "title": "A dark night", "text": "{lantern} light your lantern: you'll make out animals from further away",
 		"when": "_tip_lantern"},
+	{"id": "night", "title": "Night falls", "text": "Night: some animals sleep, others wake. The hammock skips to morning.",
+		"when": "_tip_night"},
 	{"id": "cabin", "title": "Your cabin", "text": "{interact} on your blanket, pennant, rug, lamp or plant to make your cabin yours",
 		"when": "_tip_cabin"},
 	{"id": "workbench", "title": "Nell's workbench", "text": "Nell's workbench turns supplies into rooms, tools and new seas",
@@ -233,6 +233,13 @@ func guide_beat() -> int:
 	return int(g.beat) if g else -1
 
 
+## True while Wren walks the first rescue (any beat before her goodbye).
+## Wildlife holds field notes back meanwhile.
+func guide_leading() -> bool:
+	var b := guide_beat()
+	return b >= 0 and b < GuideScript.Beat.HANDOFF
+
+
 ## Host: Wren leaves at once (skip, tests). She won't come back in this world.
 func dismiss_guide() -> void:
 	_guide_closed = true
@@ -242,6 +249,11 @@ func dismiss_guide() -> void:
 ## Called by the guide when her goodbye walk is over.
 func guide_finished() -> void:
 	_guide_closed = true
+
+
+func _joining() -> bool:
+	var saves := get_node_or_null("/root/SaveGame")
+	return saves != null and bool(saves.get("joining"))
 
 
 func _remove_guides() -> void:
@@ -255,7 +267,12 @@ func _remove_guides() -> void:
 ## Host: start Wren when a new game (or a save part way through the opening)
 ## needs her; take her away when the tutorial ends or is switched off.
 func _update_guide() -> void:
-	if not multiplayer.is_server():
+	# Only the host ever has the real Wren. A machine that started her while
+	# still offline and then joined someone loses its own copy at once (it
+	# gets the host's as a puppet); one joining from the menus never starts
+	# her (playtest round 3, B6).
+	if not multiplayer.is_server() or _joining():
+		_remove_guides()
 		return
 	var g := guide()
 	if g and (not is_active() or not guide_enabled):
@@ -620,6 +637,16 @@ func step_relevant(step: Dictionary) -> bool:
 	return f == "" or not has_method(f) or bool(call(f))
 
 
+## Not while Wren waits at the treatment table for an untreated patient
+## (her TABLE beat): the pen hint waits until it has been treated.
+func _when_pen_next() -> bool:
+	var g := guide()
+	if g == null or int(g.beat) != GuideScript.Beat.TABLE:
+		return true
+	var p: Variant = g.get("patient")
+	return is_instance_valid(p) and int((p as Node).get("treatments")) > 0
+
+
 ## Standing on land near a hurt animal that is still loose.
 func _when_near_hurt() -> bool:
 	var p := _player()
@@ -671,13 +698,17 @@ func _tip_night() -> bool:
 	return GameClock.is_night() and _past("move")
 
 
-## A night out on an island with the lantern still dark.
+## The first dark night (cloudy, wherever you are), or a night out on an
+## island, with the lantern still dark. Hint line only, once.
 func _tip_lantern() -> bool:
 	if not GameClock.is_night() or not _past("move"):
 		return false
 	var me := _player()
 	if me == null or bool(me.get("lantern_on")):
 		return false
+	var hap := get_node_or_null("/root/Happenings")
+	if hap and hap.has_method("night_kind") and str(hap.night_kind()) == "cloudy":
+		return true
 	var ship := get_tree().get_first_node_in_group("ship")
 	return ship == null or not ship.is_aboard(me)
 

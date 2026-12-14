@@ -39,6 +39,8 @@ Last updated: 2026-12-12
 
 - **Guided opening (2026-12-14).** Romke after playing: the start had Wren talking from the boat while you stood on the island; the opening should walk you through the basics before letting you go. Now a new game starts at the foot of the beak ramp with Archivist Wren beside you. She says hello, walks you to the hurt puffin (waiting when you fall behind), crouches and whispers how to creep up (C), toss a treat (F) and give first aid (E), walks back up the ramp with you, adds the puffin to the archive, shows you a free pen and the food crate, then says "from here it's your call" and goes back to her desk in the head room. Lines are short subtitles, input is never blocked, F1 skips. Works in co-op (the host runs her, friends see her). Lines and numbers in `scripts/data/opening_db.gd` are guesses until a playtest.
 
+- **Round 3 playtest fixes (2026-12-14, report `playtests/round3_fable.md`).** The opening keeps its length; Wren now adds one short stop at the treatment table aboard (one line and the marker) before the pen. First-aid and table games are fairer: the first key only starts the clock, mashing costs a little, and the splint warns before each flinch (it tenses up, amber) so letting go wins. Field notes need you to stop and watch (about 4 s, standing still) and never come while Wren is still leading; a daytime nap no longer counts as bedtime. The hammock only works from 18:00 until dawn (a gentle "not sleepy yet" otherwise). E no longer reaches things far above or below you (no helm from the sand). At most one achievement card during the opening (the rest come as one "+N more" card after). The first dark night teaches the lantern key. All numbers are guesses until the next playtest.
+
 ## World map
 
 Decided 2026-12-12 (Romke: take inspiration from One Piece's geography of different oceans, each with its own regions and creatures). Names and lore are our own.
@@ -144,6 +146,10 @@ Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all 
 ## Legends and mending the islands (built 2026-12-14)
 
 Romke chose "Both" as the long-term goal after the first hours: legendary creatures, and restoring damaged island habitats so more wildlife returns, with the legends living on restored islands. Built as described in "Pelicarn legends and restoration.md": 24 damaged patches across the 13 islands (wreckage to carry to the landing's salvage crate, trampled ground to replant, blocked water to heave clear), thriving islands get more wildlife, and the seven legends leave signs once their island thrives, are found caught in old wreckage, need the whole crew near them to come close and keep quiet, and a new tool (rigging knife, chain cutters or pry bar) to free. No markers or quest log. Numbers are first guesses to tune after a playtest.
+## Ship upgrades and progression (2026-12-14)
+
+Romke picked "Nell builds it overnight" for how building feels. Ship parts are ordered at Nell's workbench (supplies paid at once, one order at a time), scaffolding with a work lamp goes up where the part will be, Nell hammers away at night, and the part is there at 06:00 the next morning with a line in the morning note. Tools are still handed over at once. The four sea upgrades are now real parts that change flying: the fog lantern shines a beam ahead, the steam boiler adds a "Full steam" throttle notch (about 30% faster), brass plating means bumps barely stop her, and the storm sails with a bigger gasbag climb and sink 50% faster. Each sea barrier stays up after its upgrade until the ship flies through it the first time, which shows a crossing line and parts the wall. Three new achievements (53 in all). Numbers are first guesses to tune after a playtest.
+
 ## Creature personalities and wild group life (decided 2026-12-14)
 
 Romke chose "both" when asked how creatures should feel more alive:

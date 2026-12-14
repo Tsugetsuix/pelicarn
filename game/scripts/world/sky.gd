@@ -49,6 +49,9 @@ var _zones: Array = []
 var _respawn: float = 0.0
 var _next_id: int = 1
 var _rng := RandomNumberGenerator.new()
+var _ready_done := false
+var _known_crossed: Array = []
+var _cross_check: float = 0.0
 
 
 func _ready() -> void:
@@ -63,6 +66,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_build_barriers()
 	_refresh()
+	_ready_done = true
 	Progress.changed.connect(_refresh)
 	if multiplayer.is_server():
 		for i in SkyDB.SALVAGE_START:
@@ -144,6 +148,45 @@ func _build_barriers() -> void:
 		FlightArt.dress_barrier(b, sea, SkyDB.BARRIER_RADIUS)  # art: per-sea weather wall (scripts/art/flight_art.gd)
 
 
+## The wall of a sea just crossed rolls outwards and sinks away (every machine).
+func _part(b: Node3D) -> void:
+	b.set_meta("parting", true)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_stinger"):
+		audio.play_stinger("discovery")  # rate-limited: once even when several walls part
+	var tw := create_tween()
+	tw.tween_property(b, "scale", Vector3(1.5, 0.02, 1.5), 4.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		b.visible = false
+		b.remove_meta("parting"))
+
+
+## Host: the ship flew into the wall of a sea that is open but not crossed yet.
+func _check_crossing(delta: float) -> void:
+	_cross_check -= delta
+	if _cross_check > 0.0:
+		return
+	_cross_check = 0.25
+	var ship := get_tree().get_first_node_in_group("ship") as Node3D
+	if ship == null:
+		return
+	var pos := ship.global_position
+	for z in _zones:
+		var sea := String(z.sea)
+		if not Progress.can_enter_sea(sea) or Progress.has_crossed(sea):
+			continue
+		var c: Vector3 = z.center
+		var d := Vector2(pos.x - c.x, pos.z - c.z).length()
+		# Inside the wall (or docked at one of the sea's islands).
+		if d < float(z.radius):
+			Progress.mark_crossed(sea)
+			Events.notify(str(SkyDB.BARRIERS.get(sea, {}).get("crossed", "Pelicarn crosses into a new sea!")))
+			var net := get_node_or_null("/root/Net")
+			if net and net.is_online():
+				net.push_now()
+			return
+
+
 ## The locked-sea zone at `pos` (empty when the way is open).
 func locked_zone_at(pos: Vector3) -> Dictionary:
 	for z in _zones:
@@ -216,10 +259,39 @@ func wind_at(pos: Vector3) -> Vector3:
 
 
 func _refresh() -> void:
+	# Animate only a crossing that just happened in flight: one new sea, with
+	# the ship at its wall. A loaded save or the host's state arriving on a
+	# joining friend's machine just hides the walls.
+	var fresh: Array = Progress.crossed.filter(func(x) -> bool: return not _known_crossed.has(x))
+	_known_crossed = Progress.crossed.duplicate()
+	var animate_sea := ""
+	if _ready_done and fresh.size() == 1 and _ship_at_wall(String(fresh[0])):
+		animate_sea = String(fresh[0])
 	for b in _barriers.get_children():
-		(b as Node3D).visible = not Progress.can_enter_sea(String(b.get_meta("sea", "")))
+		var sea := String(b.get_meta("sea", ""))
+		var gone := Progress.can_enter_sea(sea) and Progress.has_crossed(sea)
+		if gone and (b as Node3D).visible and sea == animate_sea:
+			_part(b as Node3D)
+		elif not gone:
+			(b as Node3D).visible = true
+			(b as Node3D).scale = Vector3.ONE
+		elif not b.has_meta("parting"):
+			(b as Node3D).visible = false
 	for s in _streams.get_children():
 		(s as Node3D).visible = Progress.can_enter_sea(String(s.get_meta("sea", "")))
+
+
+func _ship_at_wall(sea: String) -> bool:
+	var ship := get_tree().get_first_node_in_group("ship") as Node3D
+	if ship == null:
+		return false
+	for z in _zones:
+		if String(z.sea) != sea:
+			continue
+		var c: Vector3 = z.center
+		if Vector2(ship.global_position.x - c.x, ship.global_position.z - c.z).length() < float(z.radius) + 60.0:
+			return true
+	return false
 
 
 # --- Salvage -----------------------------------------------------------------------
@@ -228,6 +300,7 @@ func _process(delta: float) -> void:
 	if not multiplayer.is_server():
 		_client_crates(delta)
 		return
+	_check_crossing(delta)
 	_respawn -= delta
 	if _respawn <= 0.0:
 		_respawn = SkyDB.SALVAGE_RESPAWN
