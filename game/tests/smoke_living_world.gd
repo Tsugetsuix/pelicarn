@@ -201,13 +201,20 @@ func run():
 
 	print("7. save and load")
 	hap.today = {"day": clock.day, "night": "cloudy", "event": "aurora", "sighting": {"species": "puffin", "island": island}, "prev_event": ""}
+	keep.friends[0]["nature"] = "playful"
+	clock.waited_today = 2
 	root.get_node("SaveGame").save()
+	clock.waited_today = 0
+	clock._last_hour = -1
 	var cabins_before := str(keep.cabins)
 	keep.reset()
 	hap.reset()
 	root.get_node("SaveGame").load_into(scene)
 	check(str(keep.cabins) == cabins_before, "cabins come back after loading")
 	check(keep.friends.size() == 1 and keep.trophy_count(me) == 3, "friends and keepsakes come back")
+	check(str(keep.friends[0].get("nature", "")) == "playful", "a released friend keeps its nature")
+	check(clock.waited_today == 2, "the hours waited today come back")
+	check(clock._last_hour == int(clock.time_of_day), "loading doesn't fire a stray hour change")
 	check(hap.today.event == "aurora" and hap.is_sighted(island, "puffin"), "today's happenings come back")
 	var morning: Array = load("res://scripts/world/morning_report.gd").lines(self)
 	var has_weather := false

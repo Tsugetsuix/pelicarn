@@ -163,7 +163,17 @@ func leave() -> void:
 	_set_status("Offline")
 	roster_changed.emit()
 	if was_client and _world and is_instance_valid(_world):
-		get_tree().reload_current_scene()
+		# The host's world isn't ours: forget it and go back to the title
+		# (reloading kept SaveGame.joining on, so nothing loaded or saved).
+		var sg := get_node_or_null("/root/SaveGame")
+		if sg:
+			sg.joining = false
+			sg.reset_state()
+		var menus := get_node_or_null("/root/Menus")
+		if menus:
+			menus.change_scene(menus.TITLE_SCENE)
+		else:
+			get_tree().change_scene_to_file("res://scenes/ui/title_screen.tscn")
 	else:
 		_refresh_local_player()
 
@@ -869,7 +879,7 @@ func send_helm_input(throttle: int, turn: float, lift: float) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _helm_input(throttle: int, turn: float, lift: float) -> void:
 	var f := _flight() if is_host() else null
-	if f:
+	if f and is_finite(turn) and is_finite(lift):
 		f.set_input(multiplayer.get_remote_sender_id(), throttle, turn, lift)
 
 
@@ -956,10 +966,15 @@ func _request_treatment_result(path: String, score: float) -> void:
 	if not is_host():
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	var t := _world.get_node_or_null(NodePath(path))
-	if t and t.has_method("finish_for"):
-		run_for_peer(sender, func() -> void: t.finish_for(sender, score))
-		push_now()
+	var player := player_for_peer(sender)
+	var t := _world.get_node_or_null(NodePath(path)) as Node3D if _world else null
+	if player == null or t == null or not t.is_in_group("treatment_table") or not t.has_method("finish_for"):
+		return
+	if player.global_position.distance_to(t.global_position) > 4.0 + REACH_SLACK:
+		return
+	var s := clampf(score, 0.0, 1.0) if is_finite(score) else 0.0
+	run_for_peer(sender, func() -> void: t.finish_for(sender, s))
+	push_now()
 
 
 ## Client: our first aid on a hurt creature (field_aid.gd) finished with `score`.
