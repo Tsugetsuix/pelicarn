@@ -80,6 +80,8 @@ func run():
 	check(not Ar.is_discovered("herring_gull"), "gulls not discovered yet")
 	var gull = wild("herring_gull")[0]
 	gull.brain.settle(20.0)
+	# Crouch: gulls flock, so one startled gull nearby would take them all off.
+	Input.action_press("crouch")
 	await goto(gull.global_position + Vector3(0, 0.5, 6.0))
 	await wait(1.8)
 	check(Ar.is_discovered("herring_gull"), "standing near a gull discovers it")
@@ -95,13 +97,16 @@ func run():
 	gull.brain.routine = "nest"
 	gull.brain._set_state(gull.brain.S.ROUTINE)
 	gull.brain._timer = 30.0
-	player.crouching = true
+	Input.action_press("crouch")
 	await goto(gull.global_position + Vector3(0, 0.5, 4.0))
 	# Watching counts game time; slow headless frames can fall behind the wall clock.
-	await wait(6.0)
+	for i in 24:
+		await wait(0.5)
+		if i >= 11 and Ar.has_note("herring_gull", nest_need):
+			break
 	check(gull.brain.state == gull.brain.S.ROUTINE, "the gull keeps nesting while you crouch nearby (%s)" % gull.brain.state_name())
 	check(Ar.has_note("herring_gull", nest_need), "watching it nest notes its shelter")
-	player.crouching = false
+	Input.action_release("crouch")
 
 	print("5. hurt animals must be spotted")
 	var hurt = get_nodes_in_group("creature").filter(func(c): return c.species_id == "puffin")[0]

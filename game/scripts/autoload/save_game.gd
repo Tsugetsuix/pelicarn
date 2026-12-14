@@ -265,6 +265,9 @@ func save() -> void:
 			"enclosure": enclosures.find(c.enclosure),
 			"treatments": c.treatments,
 			"treat_bonus": c.treat_bonus,
+			"nature": c.nature,
+			"treat_today": c.treat_today,
+			"company": c.company,
 		})
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(save_path.get_base_dir()))
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
@@ -338,6 +341,11 @@ func load_into(world: Node) -> void:
 		c.days_unfed = int(cd.days_unfed)
 		c.treatments = int(cd.get("treatments", 0))
 		c.treat_bonus = float(cd.get("treat_bonus", 0.0))
+		# Older saves had no natures: keep the one it rolled on arrival.
+		if str(cd.get("nature", "")) != "" or CreatureFamilies.family_of(str(cd.species)) == "legendary":
+			c.nature = str(cd.get("nature", ""))
+		c.treat_today = bool(cd.get("treat_today", false))
+		c.company = float(cd.get("company", 0.0))
 		var ei := int(cd.enclosure)
 		if ei >= 0 and ei < enclosures.size():
 			c.enclosure = enclosures[ei]

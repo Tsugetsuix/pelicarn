@@ -47,6 +47,13 @@ const LIST := [
 		"text": "Chart all five seas.",
 		"group": "Field notebook", "scope": "crew", "check": "charted", "goal": 5},
 
+	{"id": "nature_watcher", "steam": "ACH_NATURE_WATCHER", "title": "Nature Watcher",
+		"text": "Quietly watch two wild animals groom each other, play or squabble.",
+		"group": "Field notebook", "scope": "you", "check": "event"},
+	{"id": "ruffled_feathers", "steam": "ACH_RUFFLED_FEATHERS", "title": "Ruffled Feathers",
+		"text": "Watch two wild animals have a squabble. Someone always gives way.",
+		"group": "Field notebook", "scope": "you", "check": "event"},
+
 	# --- Rescue and care ----------------------------------------------------------------
 	{"id": "gently_does_it", "steam": "ACH_GENTLY_DOES_IT", "title": "Gently Does It",
 		"text": "Catch your first hurt creature.",
@@ -135,6 +142,10 @@ const LIST := [
 	{"id": "helping_hand", "steam": "ACH_HELPING_HAND", "title": "Helping Hand",
 		"text": "Hold a patient still while a crewmate treats it.",
 		"group": "Together", "scope": "you", "check": "event"},
+
+	{"id": "sweet_tooth", "steam": "ACH_SWEET_TOOTH", "title": "Sweet Tooth",
+		"text": "Toss a greedy patient the treat it has been begging for.",
+		"group": "Rescue and care", "scope": "you", "check": "event"},
 
 	# --- Secrets (hidden until earned) ---------------------------------------------------
 	{"id": "fair_enough", "steam": "ACH_FAIR_ENOUGH", "title": "Fair Enough",

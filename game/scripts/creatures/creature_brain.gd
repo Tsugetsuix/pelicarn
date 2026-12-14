@@ -16,7 +16,7 @@ extends Node
 ## The brain is "active" while the creature is wild, not carried and not
 ## aboard the ship. Otherwise it does nothing.
 
-enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE, GREET, FOLLOW }
+enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE, GREET, FOLLOW, SOCIAL }
 
 ## Friends (animals the crew set free, meta "friend_id", see Keepsakes): they
 ## never take fright at players. When a player they haven't greeted on this
@@ -35,6 +35,20 @@ const FOLLOW_LEASH := 45.0
 const ROUTINES := {"forage": "food", "nest": "nook", "bathe": "basin"}
 ## Chance, each time it would set off wandering, to do a routine instead.
 const ROUTINE_CHANCE := 0.45
+
+## Wild groups (healthy wildlife, see CreatureNatures.SOCIAL): Wildlife pairs
+## up calm group mates now and then (`start_social`); state SOCIAL walks them
+## together and does the activity (`social_kind`: groom, play, squabble).
+## At bedtime they go to sleep next to a group mate ("huddle"), and in a
+## flocking family one taking fright sends its mates within FLOCK_RANGE off too.
+const FLOCK_RANGE := 10.0
+## Quieter than this (a crouching player), a fright doesn't spread.
+const SNEAK_NOISE := 0.3
+const HUDDLE_RANGE := 10.0
+## Seconds before an animal joins another group activity.
+const SOCIAL_REST := Vector2(25.0, 50.0)
+## Seconds it may take to walk over to its partner before giving up.
+const SOCIAL_MEET_TIME := 9.0
 
 ## Alarm levels: looks up at ALERT_AT ("?"), runs or hides at FLEE_AT ("!").
 const ALERT_AT := 0.35
@@ -96,6 +110,9 @@ var _bubble_y: float = 1.3
 var _last_state: int = -1
 var _blink_t: float = -1.0
 var _was_active: bool = false
+var _last_social: String = ""
+## How loud the loudest player it heard was (flock panic needs a loud one).
+var _heard_noise: float = 0.0
 # Clients: where the host last said the creature is.
 var _net_pos: Vector3
 var _net_yaw: float = 0.0
@@ -103,19 +120,48 @@ var _net_has: bool = false
 ## Friends: players (peer ids) greeted on this visit, and who we're greeting.
 var _greeted: Dictionary = {}
 var _greet_target: Node3D = null
+## Group activity: what (groom, play, squabble, huddle), with whom, which
+## side it plays (0 waits, 1 walks over; in a squabble, `_loses` gives way),
+## seconds left once they have met (`social_on`).
+var social_kind: String = ""
+var social_on: bool = false
+var _partner: Node3D = null
+var _social_role: int = 0
+var _social_t: float = 0.0
+var _social_len: float = 0.0
+var _social_cd: float = 0.0
+var _social_centre: Vector3
+var _loses: bool = false
+var _huddled: bool = false
+## Nature quirks: a sleepy one's nap (seconds left), a playful one's zoomies.
+var _nap_t: float = 0.0
+var _zoom: bool = false
 
 
 func _ready() -> void:
 	creature = get_parent() as Node3D
-	var sid: String = str(creature.get("species_id"))
-	p = CreatureFamilies.params(sid)
+	refresh_params()
 	stamina = float(p.stamina)
+	_social_cd = randf_range(3.0, SOCIAL_REST.x)
 	_timer = randf_range(0.5, 2.5)
 	_make_bubble()
 
 
 func family() -> String:
 	return str(p.get("family", ""))
+
+
+## The creature's nature ("" for none), see CreatureNatures.
+func nature() -> String:
+	return str(creature.get("nature")) if creature and creature.get("nature") != null else ""
+
+
+## Family numbers with the creature's nature on top (again when it changes).
+func refresh_params() -> void:
+	var sid: String = str(creature.get("species_id"))
+	p = CreatureFamilies.params(sid)
+	CreatureNatures.apply(p, nature())
+	stamina = minf(stamina, float(p.stamina))
 
 
 func style() -> String:
@@ -150,7 +196,7 @@ func can_be_caught(_player: Node3D = null) -> bool:
 	match state:
 		S.EAT, S.TIRED, S.CORNERED, S.REST:
 			return true
-		S.IDLE, S.WANDER, S.SEEK_FOOD, S.ROUTINE:
+		S.IDLE, S.WANDER, S.SEEK_FOOD, S.ROUTINE, S.SOCIAL:
 			return alert < ALERT_AT or calm_timer > 0.0
 	return false
 
@@ -158,6 +204,7 @@ func can_be_caught(_player: Node3D = null) -> bool:
 ## A grab that didn't work: it dashes off (or hides) and is now wary.
 func on_grab_failed(player: Node3D) -> void:
 	_threat = player.global_position
+	_heard_noise = 1.0
 	alert = ALERT_MAX
 	_dash_t = 1.5
 	_react()
@@ -165,6 +212,10 @@ func on_grab_failed(player: Node3D) -> void:
 
 ## How much it wriggles once picked up (0 = snug, 1 = a real handful).
 func wriggle_on_pickup() -> float:
+	return clampf(_base_wriggle() + CreatureNatures.extra_wriggle(nature()), 0.0, 1.0)
+
+
+func _base_wriggle() -> float:
 	if calm_timer > 0.0:
 		return 0.05
 	match state:
@@ -174,7 +225,7 @@ func wriggle_on_pickup() -> float:
 			return 0.7
 		S.HIDE:
 			return 0.5
-		S.IDLE, S.WANDER, S.SEEK_FOOD, S.ROUTINE:
+		S.IDLE, S.WANDER, S.SEEK_FOOD, S.ROUTINE, S.SOCIAL:
 			return 0.1 + alert * 0.5
 	return 0.6
 
@@ -182,6 +233,7 @@ func wriggle_on_pickup() -> float:
 ## Slipped out of someone's hands: lands scared and runs.
 func startle(from: Vector3) -> void:
 	_threat = from
+	_heard_noise = 1.0
 	alert = ALERT_MAX
 	stamina = maxf(stamina, float(p.stamina) * 0.5)
 	_react()
@@ -190,6 +242,7 @@ func startle(from: Vector3) -> void:
 ## For tests and cutscenes: calm, and stays calm for `seconds`.
 func settle(seconds: float = 30.0) -> void:
 	alert = 0.0
+	_nap_t = 0.0
 	calm_timer = seconds
 	_set_state(S.IDLE)
 	_timer = seconds
@@ -241,6 +294,8 @@ func mood() -> String:
 			return "Asleep"
 		S.ROUTINE:
 			return {"forage": "Foraging", "nest": "Snug in its nook", "bathe": "Bathing"}.get(routine, "Busy")
+		S.SOCIAL:
+			return {"groom": "Grooming", "play": "Playing", "squabble": "Squabbling", "huddle": "Getting snug"}.get(social_kind, "With its group")
 	return "Skittish"
 
 
@@ -282,6 +337,8 @@ func _physics_process(delta: float) -> void:
 		return
 	calm_timer = maxf(0.0, calm_timer - delta)
 	_dash_t = maxf(0.0, _dash_t - delta)
+	_nap_t = maxf(0.0, _nap_t - delta)
+	_social_cd = maxf(0.0, _social_cd - delta)
 	_excl_t -= delta
 	if _excl_t <= 0.0:
 		_excl_t = 1.0
@@ -295,7 +352,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_friend():
 		alert = 0.0
-		_friend_step(delta)
+		if state != S.SOCIAL:
+			_friend_step(delta)
 	else:
 		_hear(delta)
 	_think(delta)
@@ -318,6 +376,12 @@ func _set_state(s: int) -> void:
 	if state == S.SEEK_FOOD or state == S.EAT:
 		if s != S.EAT:
 			_release_treat()
+	if state == S.SOCIAL:
+		_leave_social()
+	if s != S.WANDER:
+		_zoom = false
+	if state == S.REST and s != S.REST:
+		_huddled = false
 	state = s
 	_repath_t = 0.0
 	_fails = 0
@@ -340,12 +404,14 @@ func _hear(delta: float) -> void:
 	var weighted := Vector3.ZERO
 	var weights := 0.0
 	var radius_mult := 0.35 if state == S.REST else 1.0
+	_heard_noise = maxf(0.0, _heard_noise - delta * 0.3)
 	for n in get_tree().get_nodes_in_group("player"):
 		var pl := n as Node3D
 		var d := _flat(pl.global_position - creature.global_position).length()
 		var noise := noise_of(pl)
 		var radius := float(p.notice_radius) * noise * radius_mult
 		if d < radius:
+			_heard_noise = maxf(_heard_noise, noise)
 			var prox := 1.0 - d / radius
 			# Close and loud is much scarier than far and quiet.
 			gain += float(p.alert_rate) * sqrt(prox) * noise * 1.5
@@ -386,22 +452,24 @@ func noise_of(pl: Node3D) -> float:
 func _think(delta: float) -> void:
 	_timer -= delta
 	# Startled out of anything calm.
-	if alert >= FLEE_AT and state in [S.IDLE, S.WANDER, S.ALERT, S.REST, S.SEEK_FOOD, S.ROUTINE]:
+	if alert >= FLEE_AT and state in [S.IDLE, S.WANDER, S.ALERT, S.REST, S.SEEK_FOOD, S.ROUTINE, S.SOCIAL]:
 		_react()
 	match state:
 		S.IDLE, S.WANDER:
 			if _sleepy():
-				_set_state(S.REST)
+				if not _start_huddle():
+					_set_state(S.REST)
 			elif _look_for_food():
 				pass
 			elif alert >= ALERT_AT and calm_timer <= 0.0:
 				_set_state(S.ALERT)
 			elif state == S.IDLE:
 				_speed_now = 0.0
-				if _timer <= 0.0 and not (randf() < ROUTINE_CHANCE and _start_routine()):
+				if _timer <= 0.0 and not _nature_whim() and not (randf() < ROUTINE_CHANCE and _start_routine()):
 					_start_wander()
 			else:
-				if not _has_target or _move_to(_target, float(p.wander_speed), delta) or _timer <= 0.0:
+				var pace := float(p.wander_speed) * (2.6 if _zoom else 1.0)
+				if not _has_target or _move_to(_target, pace, delta) or _timer <= 0.0:
 					_set_state(S.IDLE)
 					_timer = randf_range(1.5, 4.5)
 		S.REST:
@@ -410,7 +478,11 @@ func _think(delta: float) -> void:
 				_set_state(S.IDLE)
 		S.ROUTINE:
 			_speed_now = 0.0
-			if _look_for_food():
+			if _sleepy():
+				# Bedtime (or a nap) wins over foraging and bathing.
+				routine = ""
+				_set_state(S.IDLE)
+			elif _look_for_food():
 				routine = ""
 			elif alert >= ALERT_AT and calm_timer <= 0.0:
 				routine = ""
@@ -422,6 +494,7 @@ func _think(delta: float) -> void:
 		S.ALERT:
 			_speed_now = 0.0
 			_face(_threat - creature.global_position, delta, true)
+			_curious_step(delta)
 			if _look_for_food():
 				pass
 			elif alert < CALM_AT:
@@ -482,6 +555,8 @@ func _think(delta: float) -> void:
 			else:
 				_speed_now = 0.0
 				_face(_greet_target.global_position - creature.global_position, delta, true)
+		S.SOCIAL:
+			_social_step(delta)
 		S.EAT:
 			_speed_now = 0.0
 			if _timer <= 0.0:
@@ -500,6 +575,7 @@ func _react() -> void:
 	_bubble_t = 1.4
 	scares += 1
 	routine = ""
+	_flock_alarm()
 	if trick == "blink" and _blink_t < 0.0:
 		_blink_t = 0.0
 		_set_state(S.FLEE)
@@ -513,6 +589,8 @@ func _react() -> void:
 
 
 func _sleepy() -> bool:
+	if _nap_t > 0.0 and alert < ALERT_AT:
+		return true
 	var clock := get_node_or_null("/root/GameClock")
 	return clock != null and alert < ALERT_AT and bool(creature.call("is_sleep_time", float(clock.time_of_day)))
 
@@ -604,7 +682,8 @@ func _move_to(to: Vector3, speed: float, delta: float) -> bool:
 	var dir := flat.normalized()
 	_face(dir, delta, false)
 	# Hoppers and fliers move in little bursts when in a hurry.
-	var hopping := (style() == "hop" or style() == "fly") and speed > float(p.wander_speed) * 1.5
+	var hopping := ((style() == "hop" or style() == "fly") and speed > float(p.wander_speed) * 1.5) \
+		or (_zoom and style() != "shell" and style() != "swim")
 	var mult := 1.0
 	if hopping:
 		_hop_t += delta
@@ -795,8 +874,10 @@ func _blink_step(delta: float) -> void:
 func _update_looks(delta: float) -> void:
 	var want_anim := "idle"
 	match state:
-		S.WANDER, S.FLEE, S.SEEK_FOOD, S.GREET, S.FOLLOW:
+		S.WANDER, S.FLEE, S.SEEK_FOOD, S.GREET, S.FOLLOW, S.SOCIAL:
 			want_anim = "walk" if _speed_now > 0.05 or hop_y > 0.0 else "idle"
+			if state == S.SOCIAL and social_on and _speed_now <= 0.05 and social_kind == "groom" and _has_anim("eat"):
+				want_anim = "eat"  # nibbling at each other's fur and feathers
 			if (style() == "fly" or style() == "hop") and state == S.FLEE and _has_anim("fly"):
 				want_anim = "fly"
 		S.REST:
@@ -827,7 +908,7 @@ func _update_looks(delta: float) -> void:
 	hide_amount = move_toward(hide_amount, hide_want, delta * 4.0)
 	var lift_want := 1.6 if str(p.get("trick", "")) == "glide" and state in [S.ALERT, S.FLEE, S.CORNERED] else 0.0
 	lift_y = move_toward(lift_y, lift_want, delta * 1.5)
-	if state not in [S.FLEE, S.WANDER, S.SEEK_FOOD]:
+	if state not in [S.FLEE, S.WANDER, S.SEEK_FOOD, S.SOCIAL]:
 		hop_y = 0.0
 
 
@@ -892,6 +973,9 @@ func _process(delta: float) -> void:
 				audio.play_sfx("munch", creature.global_position, -2.0)
 		elif state == S.FOLLOW:
 			_hello_fx()
+	if social_on and _last_social != social_kind:
+		_on_social_started()
+	_last_social = social_kind if social_on else ""
 
 
 # --- Friends: released animals that remember the crew -------------------------------
@@ -956,6 +1040,275 @@ func mark_greeted(pl: Node3D) -> void:
 	_greeted[pl.get_multiplayer_authority()] = true
 
 
+# --- Natures: little quirks in the wild ---------------------------------------------
+
+## When it would set off wandering, its nature may have other ideas: a sleepy
+## one has a nap, a playful one does zoomies. Returns true if it did one.
+func _nature_whim() -> bool:
+	match nature():
+		"sleepy":
+			if randf() < 0.22:
+				_nap_t = randf_range(8.0, 14.0)
+				_set_state(S.REST)
+				return true
+		"playful":
+			if randf() < 0.3:
+				_start_wander()
+				if state == S.WANDER:
+					_zoom = true
+				return true
+	return false
+
+
+## A curious one that has noticed a quiet player (standing or crouching)
+## comes over for a closer look instead of just staring.
+func _curious_step(delta: float) -> void:
+	if nature() != "brave" or alert > 0.8:
+		return
+	var best: Node3D = null
+	var best_d := 10.0
+	for n in get_tree().get_nodes_in_group("player"):
+		var pl := n as Node3D
+		var d := _flat(pl.global_position - creature.global_position).length()
+		if d < best_d and noise_of(pl) < 0.45:
+			best = pl
+			best_d = d
+	if best and best_d > 2.8:
+		_move_to(best.global_position, float(p.wander_speed) * 0.6, delta)
+
+
+# --- Wild groups (host) ----------------------------------------------------------------
+
+## True when it is calm and free to do something with a group mate.
+func can_socialize() -> bool:
+	if not is_active() or not creature.is_in_group("wildlife") or _social_cd > 0.0:
+		return false
+	# Not during a routine: that's what players watch for field notes.
+	if state not in [S.IDLE, S.WANDER] or alert >= CALM_AT or _sleepy() or _greet_target != null:
+		return false
+	return family() != "legendary"
+
+
+## Host: starts a group activity with `partner` (Wildlife pairs them up; the
+## partner gets the same call with the other role). `seconds` once they meet.
+func start_social(kind: String, partner: Node3D, role: int, seconds: float, loses: bool = false) -> void:
+	social_kind = kind
+	social_on = false
+	_partner = partner
+	_social_role = role
+	_social_t = seconds
+	_social_len = seconds
+	_loses = loses
+	routine = ""
+	_has_target = false
+	_set_state(S.SOCIAL)
+	social_kind = kind  # _set_state cleared the last one
+	_partner = partner
+	_timer = SOCIAL_MEET_TIME
+
+
+## The other animal of the activity, while both are still at it.
+func partner() -> Node3D:
+	if _partner == null or not is_instance_valid(_partner) or not _partner.is_inside_tree():
+		return null
+	var b: Node = _partner.get("brain")
+	if social_kind == "huddle":
+		return _partner if b and int(b.get("state")) == S.REST else null
+	if b == null or int(b.get("state")) != S.SOCIAL or b.get("_partner") != creature:
+		return null
+	return _partner
+
+
+func _social_gap(kind: String = "") -> float:
+	var extra: float = {"small": 0.0, "medium": 0.35, "large": 0.9, "huge": 1.6}.get(str(creature.call("size")), 0.0)
+	match kind if kind != "" else social_kind:
+		"huddle":
+			return 0.55 + extra
+		"play":
+			return 1.4 + extra
+	return 0.75 + extra
+
+
+func _social_step(delta: float) -> void:
+	var mate := partner()
+	if mate == null:
+		if social_kind == "huddle":
+			_huddled = true
+			_set_state(S.REST)
+		else:
+			_end_social()
+		return
+	var to := _flat(mate.global_position - creature.global_position)
+	var d := to.length()
+	if not social_on:
+		if _timer <= 0.0:
+			_end_social()
+			return
+		if d <= _social_gap() + 0.2:
+			if social_kind == "huddle":
+				_huddled = true
+				_face(to, 1.0, false)
+				_set_state(S.REST)
+				return
+			_meet(mate)
+		elif _social_role == 1 or social_kind == "huddle":
+			_move_to(mate.global_position, float(p.wander_speed) * 1.4, delta)
+		else:
+			_speed_now = 0.0
+			_face(to, delta, true)
+		return
+	_social_t -= delta
+	match social_kind:
+		"groom":
+			_speed_now = 0.0
+			_face(to, delta, true)
+		"squabble":
+			_speed_now = 0.0
+			_face(to, delta, false)
+			# Puffed up, taking turns to hop at each other.
+			var k := fmod(_social_len - _social_t + (0.6 if _social_role == 1 else 0.0), 1.2)
+			hop_y = sin(PI * k / 0.45) * 0.16 if k < 0.45 else 0.0
+		"play":
+			# Round and round a little circle, one chasing the other.
+			var ang := (_social_len - _social_t) * 1.7 + (PI * 0.8 if _social_role == 1 else 0.0)
+			var spot := _social_centre + Vector3(sin(ang), 0.0, cos(ang)) * _social_gap()
+			_zoom = true
+			if _move_to(spot, maxf(float(p.wander_speed) * 2.4, 1.5), delta):
+				_speed_now = 0.0
+	if _social_t <= 0.0:
+		_finish_social(mate)
+
+
+## Both have arrived: the activity starts for both (host).
+func _meet(mate: Node3D) -> void:
+	var centre := (creature.global_position + mate.global_position) * 0.5
+	for b in [self, mate.get("brain")]:
+		b.set("social_on", true)
+		b.set("_social_centre", centre)
+
+
+func _finish_social(mate: Node3D) -> void:
+	var kind := social_kind
+	var loser := _loses
+	_end_social()
+	if kind == "squabble" and loser and mate:
+		# Gives way and scurries off a few steps (not scared of players).
+		_threat = mate.global_position
+		alert = FLEE_END + 0.15
+		_dash_t = 0.5
+		_set_state(S.FLEE)
+
+
+## Ends the activity for this animal and its partner (host).
+func _end_social() -> void:
+	var mate := _partner
+	_set_state(S.IDLE)
+	_timer = randf_range(1.0, 3.0)
+	if mate and is_instance_valid(mate):
+		var b: Node = mate.get("brain")
+		if b and b.get("_partner") == creature and int(b.get("state")) == S.SOCIAL:
+			b.call("_end_social")
+
+
+## Leaving state SOCIAL for any reason (scared, food, the end).
+func _leave_social() -> void:
+	social_kind = ""
+	social_on = false
+	_partner = null
+	_zoom = false
+	hop_y = 0.0
+	_social_cd = randf_range(SOCIAL_REST.x, SOCIAL_REST.y)
+
+
+## Bedtime: walk over to a group mate that is already asleep and curl up
+## beside it. Returns true when it set off (false: it just sleeps here).
+func _start_huddle() -> bool:
+	if _huddled or not creature.is_in_group("wildlife") or not CreatureNatures.huddles(family()):
+		return false
+	_huddled = true
+	var sid := str(creature.get("species_id"))
+	var best: Node3D = null
+	var best_d := HUDDLE_RANGE
+	for n in get_tree().get_nodes_in_group("wildlife"):
+		var other := n as Node3D
+		if other == creature or str(other.get("species_id")) != sid:
+			continue
+		var b: Node = other.get("brain")
+		if b == null or int(b.get("state")) != S.REST:
+			continue
+		var d := _flat(other.global_position - creature.global_position).length()
+		if d < best_d:
+			best = other
+			best_d = d
+	if best == null or best_d < _social_gap("huddle") + 0.3:
+		return false
+	start_social("huddle", best, 1, 0.0)
+	return true
+
+
+## Fright spreads through a flock: group mates of its kind nearby take off too
+## (healthy ones flee, hurt ones just look up).
+func _flock_alarm() -> void:
+	if not CreatureNatures.flocks(family()) or is_friend():
+		return
+	# Bumping into a crouching player startles just the one: sneaking pays.
+	if _heard_noise < SNEAK_NOISE:
+		return
+	var sid := str(creature.get("species_id"))
+	for group in ["wildlife", "creature"]:
+		for n in get_tree().get_nodes_in_group(group):
+			var other := n as Node3D
+			if other == creature or str(other.get("species_id")) != sid:
+				continue
+			if _flat(other.global_position - creature.global_position).length() > FLOCK_RANGE:
+				continue
+			var b: Node = other.get("brain")
+			if b and b.has_method("flock_startle"):
+				b.call("flock_startle", _threat, group == "wildlife")
+
+
+## A group mate took fright (host).
+func flock_startle(from: Vector3, flee: bool) -> void:
+	if not is_active() or is_friend() or state not in [S.IDLE, S.WANDER, S.ALERT, S.ROUTINE, S.SOCIAL, S.REST]:
+		return
+	_threat = from
+	_heard_noise = 1.0  # passes it on
+	# A little over the line, so this frame's calming doesn't undo it.
+	alert = maxf(alert, FLEE_AT + 0.2 if flee else 0.6)
+
+
+## Every machine: a call when a group activity starts (the squabble's a squawk).
+func _on_social_started() -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio == null:
+		return
+	var sid := str(creature.get("species_id"))
+	if social_kind == "squabble":
+		if audio.has_method("play_startle"):
+			audio.play_startle(sid, creature.global_position)
+	elif _social_role == 0 or not multiplayer.is_server():
+		if audio.has_method("play_creature_call"):
+			audio.play_creature_call(sid, creature.global_position)
+
+
+## Every machine: how the body leans and puffs during a group activity,
+## from the synced `social_kind` (offsets for creature._update_loose_look).
+## Returns [rotation, scale].
+func social_pose(t: float) -> Array:
+	if state != S.SOCIAL or not social_on:
+		return [Vector3.ZERO, Vector3.ONE]
+	match social_kind:
+		"groom":
+			# Nuzzling: slow nods towards the other one.
+			return [Vector3(0.16 + sin(t * 4.0) * 0.12, 0.0, sin(t * 2.0) * 0.06), Vector3.ONE]
+		"squabble":
+			# Puffed up big, rocking from foot to foot.
+			return [Vector3(-0.08, 0.0, sin(t * 11.0) * 0.1), Vector3(1.14, 1.1, 1.14)]
+		"play":
+			return [Vector3(0.0, 0.0, sin(t * 6.0) * 0.14), Vector3.ONE]
+	return [Vector3.ZERO, Vector3.ONE]
+
+
 # --- Co-op: clients follow the host ---------------------------------------------
 
 ## Host: what clients need to show this creature moving (see Net).
@@ -963,7 +1316,8 @@ func net_state() -> Array:
 	var pos := creature.global_position
 	return [snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01),
 		snappedf(creature.global_rotation.y, 0.01), state, anim_name, snappedf(anim_speed, 0.05),
-		snappedf(hop_y, 0.01), snappedf(lift_y, 0.01), snappedf(hide_amount, 0.05), routine]
+		snappedf(hop_y, 0.01), snappedf(lift_y, 0.01), snappedf(hide_amount, 0.05), routine,
+		social_kind if social_on else ""]
 
 
 ## Client: the host's latest word on this creature.
@@ -980,6 +1334,8 @@ func net_motion(d: Array) -> void:
 	lift_y = float(d[8])
 	hide_amount = float(d[9])
 	routine = str(d[10]) if d.size() > 10 else ""
+	social_kind = str(d[11]) if d.size() > 11 else ""
+	social_on = social_kind != ""
 	if not _net_has or creature.global_position.distance_to(_net_pos) > 4.0:
 		creature.global_position = _net_pos
 	_net_has = true

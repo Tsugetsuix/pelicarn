@@ -10,6 +10,13 @@ extends Node
 ##   messy pen     - turns its nose up                          (stink bubble)
 ##   check-up due  - licks its bandage (treatment table)         (cross bubble)
 ##   a need met    - happy hop, hearts                          (heart bubble)
+##   greedy, no treat yet today  - begs                         (treat bubble)
+##   playful, no company yet     - mopes, flat on the floor      (ball bubble)
+##
+## Its nature (CreatureNatures) also shows when nothing is wrong, and some of
+## it even then: a shy one shrinks back from anyone close, a greedy one begs,
+## a playful one bounces, a sleepy one nods off, a grumpy one turns its back,
+## a curious one watches the nearest player. See _nature_idle().
 ##
 ## It only reads state (creature, enclosure settings, clock), so it runs the
 ## same on every machine in co-op: the host's changes arrive through Net's
@@ -32,6 +39,8 @@ const ISSUES := {
 	"mess": ["mess", "stinky"],
 	"sleep": ["sleep", ""],
 	"checkup": ["medic", "check-up?"],
+	"treat": ["treat", "treat?"],
+	"lonely": ["play", "play?"],
 }
 ## Seconds each issue shows before the next one (when there are several).
 const CYCLE_TIME := 4.0
@@ -173,6 +182,13 @@ func _issues() -> Array:
 		out.append("mess")
 	if creature.has_method("treatment_due") and str(creature.call("treatment_due")) == "mid":
 		out.append("checkup")
+	# Nature wishes (only later in the day, so mornings aren't a list).
+	if GameClock.time_of_day >= CreatureNatures.WISH_FROM_HOUR:
+		var nature := str(creature.get("nature"))
+		if nature == "greedy" and not bool(creature.get("treat_today")):
+			out.append("treat")
+		elif nature == "playful" and float(creature.get("company")) < CreatureNatures.COMPANY_GOAL:
+			out.append("lonely")
 	return out
 
 
@@ -184,6 +200,10 @@ func _met_now() -> Dictionary:
 	var pen: Node = creature.get("enclosure")
 	if pen and pen.has_method("mess_count") and int(pen.call("mess_count")) == 0 and bool(pen.get("settings").get("swept", false)):
 		d["clean"] = true
+	if bool(creature.get("treat_today")):
+		d["treat"] = true
+	if str(creature.get("nature")) == "playful" and float(creature.get("company")) >= CreatureNatures.COMPANY_GOAL:
+		d["company"] = true
 	return d
 
 
@@ -317,8 +337,36 @@ func _behave(delta: float) -> void:
 		"mess":
 			want_yaw = _yaw
 			rot.x = -0.15 + sin(_t * 2.0) * 0.03  # nose in the air
-		"sleep", "":
+		"treat":
+			# Begging: sits up tall towards whoever is closest, bobbing.
+			want_yaw = _yaw_to(_nearest_player(8.0))
+			rot.x = -0.2 + sin(_t * 7.0) * 0.08
+			pos.y += absf(sin(_t * 3.5)) * 0.05
+		"lonely":
+			# Moping: flat on the floor, the odd sigh.
 			want_yaw = _yaw
+			sc = Vector3(1.08, 0.85, 1.08)
+			rot.x = 0.1 + sin(_t * 0.8) * 0.04
+		"sleep":
+			want_yaw = _yaw
+		"":
+			want_yaw = _yaw
+			var idle := _nature_idle(pos, rot, sc)
+			pos = idle[0]
+			rot = idle[1]
+			sc = idle[2]
+			if idle[3] != null:
+				want_yaw = float(idle[3])
+	# A shy one shrinks back from anyone close, whatever else is going on.
+	if issue not in ["happy", "sleep"] and str(creature.get("nature")) == "shy":
+		var near := _nearest_player(2.4)
+		if near:
+			want_yaw = _yaw_to(near) + PI
+			sc = Vector3(1.05, 0.82, 1.05)
+			var away := creature.to_local(near.global_position)
+			away.y = 0.0
+			if away.length() > 0.05:
+				pos -= away.normalized() * 0.25
 	_yaw = lerp_angle(_yaw, want_yaw, 1.0 - exp(-6.0 * delta))
 	rot.y = _yaw
 	# The happy hop (InteractFX.hop) moves the visual itself; leave y alone then.
@@ -329,6 +377,57 @@ func _behave(delta: float) -> void:
 		vis.position.z = pos.z
 	vis.rotation = rot
 	vis.scale = sc
+
+
+## When nothing is wrong, its nature shows. Returns [position, rotation,
+## scale, yaw or null] (offsets from its resting pose; every machine alike).
+func _nature_idle(pos: Vector3, rot: Vector3, sc: Vector3) -> Array:
+	var yaw: Variant = null
+	match str(creature.get("nature")):
+		"greedy":
+			var pl := _nearest_player(5.0)
+			if pl:
+				yaw = _yaw_to(pl)
+				rot.x = -0.18 + sin(_t * 7.0) * 0.07
+		"playful":
+			if _nearest_player(5.0):
+				# Bouncing about, with a spin now and then.
+				pos.y += absf(sin(_t * 5.0)) * 0.12
+				if fmod(_t, 5.0) < 0.6:
+					yaw = _yaw + 0.5
+		"sleepy":
+			# Nods off, slowly, then jerks awake.
+			var k := fmod(_t, 7.0)
+			if k > 3.0:
+				rot.x = minf(0.35, (k - 3.0) * 0.12)
+				sc = Vector3(1.03, 0.94, 1.03)
+		"grumpy":
+			var pl := _nearest_player(3.5)
+			if pl:
+				yaw = _yaw_to(pl) + PI
+				# A huffy little stamp.
+				if fmod(_t, 2.4) < 0.25:
+					pos.y += 0.04
+		"brave":
+			var pl := _nearest_player(9.0)
+			if pl:
+				yaw = _yaw_to(pl)
+				rot.z = sin(_t * 1.3) * 0.12  # head tilt
+	return [pos, rot, sc, yaw]
+
+
+## The player closest to this creature within `within` m (any machine's
+## copy; players are synced), or null.
+func _nearest_player(within: float) -> Node3D:
+	var best: Node3D = null
+	var best_d := within
+	for n in creature.get_tree().get_nodes_in_group("player"):
+		var pl := n as Node3D
+		var d := pl.global_position.distance_to(creature.global_position)
+		if d < best_d:
+			best = pl
+			best_d = d
+	return best
 
 
 func _station(pen: Node3D, kind: String) -> Node3D:

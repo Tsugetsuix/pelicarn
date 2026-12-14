@@ -71,6 +71,19 @@ var treat_bonus: float = 0.0
 var in_treatment: bool = false
 ## Behaviour aboard that shows what it needs (care_mood.gd), on every machine.
 var care_mood: Node = null
+## Its personality (CreatureNatures: shy, greedy, playful, sleepy, grumpy,
+## brave; "" for legendaries). Rolled by the host when it first appears;
+## saved and synced. Shown only by how it behaves.
+var nature: String = "":
+	set(v):
+		nature = v
+		if brain:
+			brain.refresh_params()
+## Nature wishes in care, for today (host; synced, saved; reset each morning):
+## a greedy one got its tossed treat, a playful one's seconds of company.
+var treat_today: bool = false
+var company: float = 0.0
+var _care_tick_t: float = 0.0
 
 @onready var mood_label: Label3D = $MoodLabel
 @onready var body_visual: Node3D = $Animal
@@ -87,6 +100,8 @@ func _ready() -> void:
 	else:
 		add_to_group("creature")
 	found_position = global_position
+	if nature == "" and multiplayer.is_server():
+		nature = CreatureNatures.pick(species_id)
 	display_name = species_short_name() if wild_healthy else "injured " + species_short_name()
 	GameClock.day_started.connect(_on_day_started)
 	_add_carry_gear()
@@ -326,12 +341,13 @@ func _update_loose_look(_delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	if loose:
 		body_visual.position.y = brain.LOOSE_BODY_Y + brain.hop_y + brain.lift_y
+		var pose: Array = brain.social_pose(t)
 		if brain._blink_t < 0.0:
 			var h: float = brain.hide_amount
-			body_visual.scale = Vector3(1.0 + 0.12 * h, 1.0 - 0.3 * h, 1.0 + 0.12 * h)
+			body_visual.scale = Vector3(1.0 + 0.12 * h, 1.0 - 0.3 * h, 1.0 + 0.12 * h) * (pose[1] as Vector3)
 		# Worn out: little panting breaths.
 		var pant: float = sin(t * 9.0) * 0.05 if brain.state == brain.S.TIRED else 0.0
-		body_visual.rotation = Vector3(pant, 0.0, 0.0)
+		body_visual.rotation = Vector3(pant, 0.0, 0.0) + (pose[0] as Vector3)
 	elif carrier != null:
 		if wriggle > 0.12:
 			body_visual.rotation = Vector3(sin(t * 17.0) * 0.25, sin(t * 11.0) * 0.5, sin(t * 23.0) * 0.35) * wriggle
@@ -341,6 +357,8 @@ func _update_loose_look(_delta: float) -> void:
 
 ## Host: a squirming creature may slip out when its carrier sprints or jumps.
 func _physics_process(delta: float) -> void:
+	if state == State.IN_CARE and multiplayer.is_server():
+		_care_tick(delta)
 	if carrier == null or not is_instance_valid(carrier) or not multiplayer.is_server():
 		_carrier_rising = false
 		return
@@ -359,6 +377,52 @@ func _physics_process(delta: float) -> void:
 		slip = randf() < wriggle * 0.05 * delta
 	if slip:
 		slip_out()
+
+
+## Host: nature wishes in its pen. A playful one counts the seconds someone
+## spends close by; a greedy one gobbles a treat tossed into its pen.
+func _care_tick(delta: float) -> void:
+	if enclosure == null or carrier != null or in_treatment:
+		return
+	if nature == "playful" and company < CreatureNatures.COMPANY_GOAL:
+		for n in get_tree().get_nodes_in_group("player"):
+			var pl := n as Node3D
+			if Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() <= CreatureNatures.COMPANY_RANGE \
+					and absf(pl.global_position.y - global_position.y) < 2.5:
+				company = minf(CreatureNatures.COMPANY_GOAL, company + delta)
+				break
+	_care_tick_t -= delta
+	if _care_tick_t > 0.0:
+		return
+	_care_tick_t = 0.5
+	if nature == "greedy" and not treat_today:
+		for n in get_tree().get_nodes_in_group("treat"):
+			var t := n as Node3D
+			if not bool(t.get("landed")) or t.get("eater") != null or t.is_queued_for_deletion():
+				continue
+			if enclosure.contains(t.global_position) or t.global_position.distance_to(global_position) < 2.5:
+				eat_treat(t)
+				break
+
+
+## Host: a greedy patient gobbles a treat in its pen (once a day counts).
+func eat_treat(t: Node3D) -> void:
+	treat_today = true
+	t.set("eater", self)
+	t.call("start_eating", 2.5)
+	var tw := t.create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_callback(t.queue_free)
+	var audio := get_node_or_null("/root/Audio")
+	if audio:
+		audio.play_sfx("munch", global_position, -2.0)
+	var ach := get_node_or_null("/root/Achievements")
+	var by: Variant = t.get_meta("tossed_by") if t.has_meta("tossed_by") else null
+	if ach and by is Node and is_instance_valid(by):
+		ach.award("sweet_tooth", by)
+	var net := get_node_or_null("/root/Net")
+	if net and net.is_online():
+		net.push_now()
 
 
 ## Squirms out of its carrier's arms, lands beside them and runs off.
@@ -516,10 +580,15 @@ func _release(player: Node3D) -> void:
 	if keepsakes and multiplayer.is_server():
 		var island_id: String = wildlife.island_at(start) if wildlife and wildlife.has_method("island_at") else ""
 		friend_id = keepsakes.on_release(species_id, start, player, island_id)
+		if friend_id > 0 and keepsakes.has_method("friend"):
+			var rec: Dictionary = keepsakes.friend(friend_id)
+			if not rec.is_empty():
+				rec["nature"] = nature
 	var freed: Node3D = null
 	if wildlife and wildlife.has_method("add_released") and multiplayer.is_server():
 		freed = wildlife.add_released(species_id, scene_file_path, start)
 	if freed:
+		freed.nature = nature
 		if friend_id > 0:
 			freed.set_meta("friend_id", friend_id)
 			# Everyone here just said goodbye: no hello until the next visit.
@@ -614,6 +683,8 @@ func nightly_recovery(met: Array) -> float:
 		pace *= 1.25  # Dr. Ada's treatments
 	pace *= 1.0 + treat_bonus  # the treatment table mini-games
 	var clean := CLEAN_RECOVERY if enclosure and enclosure.has_method("is_clean") and enclosure.is_clean() else 0.0
+	# Its nature: what helps this one most (CreatureNatures.care_mult).
+	pace *= CreatureNatures.care_mult(self)
 	return (100.0 * share * share / nights + clean) * pace
 
 
@@ -643,6 +714,8 @@ func _on_day_started(_day: int) -> void:
 		Events.notify("The %s went hungry yesterday." % species_short_name())
 	fed_today = false
 	ate_right_food = false
+	treat_today = false
+	company = 0.0
 
 
 func _pass_away() -> void:
