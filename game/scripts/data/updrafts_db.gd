@@ -18,6 +18,7 @@ const SPOTS := {
 	"puffin_isle": [
 		{"at": Vector2(-36, 18), "rise": 26.0, "r": 6.5, "lift": 9.0},  # off the sea cliff
 		{"at": Vector2(14, -12), "rise": 22.0, "r": 6.0, "lift": 8.0},  # over the grassy hill
+		{"at": Vector2(-8, -112), "rise": 40.0, "r": 7.0, "lift": 9.0},  # off the tall north cliffs
 	],
 }
 

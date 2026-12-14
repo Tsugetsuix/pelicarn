@@ -398,6 +398,21 @@ func _plan_puffin_isle() -> void:
 		_job(_swimmer.bind("puffin", center + Vector3(sin(a), 0, cos(a)) * 60.0, 0.08))
 	for i in 5:
 		_job(_flyer.bind("puffin", center + Vector3(-10, 0, 0), _rng.randf_range(18, 40), _rng.randf_range(9, 20), 7.0))
+	# The tall cliffs (scripts/world/puffin_cliffs.gd): a colony on the turf
+	# slope and the clifftop, and puffins standing on the sea-face ledges.
+	var cliffs: Node = get_tree().current_scene.get_node_or_null("Island/PuffinCliffs") if get_tree().current_scene else null
+	if cliffs and cliffs.has_method("top_point"):
+		var colony := center + Vector3(sin(deg_to_rad(166.0)) * 74.0, 0, cos(deg_to_rad(166.0)) * 74.0)
+		for i in 8:
+			_job(func() -> void:
+				var p: Variant = cliffs.top_point(colony - center, 12.0, _rng)
+				if p != null:
+					_animal("puffin", center + (p as Vector3)))
+		for i in 7:
+			_job(func() -> void:
+				var p: Variant = cliffs.ledge_point(_rng)
+				if p != null:
+					_animal("puffin", center + (p as Vector3), "lounge"))
 	_job(_gulls.bind(2))
 	_job(_boats.bind(2))
 	_job(_kite_kid.bind(center + Vector3(22, 0, 8)))
