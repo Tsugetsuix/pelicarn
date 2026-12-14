@@ -42,10 +42,12 @@ var _map_panel: PanelContainer
 var _map_list: VBoxContainer
 var _map_chart: MapAtlas
 var _map_side: VBoxContainer
+var _map_hint: Label
 var _counters_label: Label
 var _workshop_panel: PanelContainer
 var _workshop_list: VBoxContainer
 var _workshop_purse: Label
+var _workshop_foot: Label
 var _options_panel: PanelContainer
 var _options_list: VBoxContainer
 
@@ -163,27 +165,28 @@ func _input(event: InputEvent) -> void:
 				_next_line()
 			get_viewport().set_input_as_handled()
 		return
+	# Esc, the archive key or the controller's back button (B) close a screen.
+	var back := event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive") \
+		or (event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"))
 	if _map_panel.visible:
-		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive"):
+		if back or (InputMap.has_action("helm_map") and event.is_action_pressed("helm_map")):
 			_close_map()
 			get_viewport().set_input_as_handled()
 		return
 	if _options_panel.visible:
-		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive") \
-				or event.is_action_pressed("interact"):
+		if back or (event.is_action_pressed("interact") and not event is InputEventJoypadButton):
 			close_options()
 			get_viewport().set_input_as_handled()
 		return
 	if _workshop_panel.visible:
-		if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("open_archive") \
-				or event.is_action_pressed("interact"):
+		if back or (event.is_action_pressed("interact") and not event is InputEventJoypadButton):
 			_close_workshop()
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("open_archive"):
 		_toggle_archive()
 		get_viewport().set_input_as_handled()
-	elif _archive_panel.visible and event.is_action_pressed("ui_release_mouse"):
+	elif _archive_panel.visible and back:
 		_toggle_archive()
 		get_viewport().set_input_as_handled()
 
@@ -211,6 +214,30 @@ func _on_message(text: String) -> void:
 func _open_screen(c: Control) -> void:
 	HudStyle.open_anim(c)
 	_play_ui("open")
+
+
+## With a controller in hand, puts the focus on a screen's button so the
+## d-pad and A work at once (the mouse doesn't need it).
+func _pad_focus(c: Control) -> void:
+	if c == null or not HudStyle.using_gamepad():
+		return
+	await get_tree().process_frame
+	if is_instance_valid(c) and c.is_visible_in_tree():
+		c.grab_focus()
+
+
+## The first enabled button under a node (or the first one at all).
+func _first_button(root: Node) -> Control:
+	var any: Control = null
+	for n in root.find_children("*", "BaseButton", true, false):
+		var b := n as BaseButton
+		if b.focus_mode == Control.FOCUS_NONE or not b.is_visible_in_tree():
+			continue
+		if not b.disabled:
+			return b
+		if any == null:
+			any = b
+	return any
 
 
 func _close_screen(c: Control) -> void:
@@ -485,6 +512,8 @@ func _build_map() -> void:
 	_map_list.add_child(head)
 	head.add_child(HudStyle.ink_label("Chart of the Five Seas", 28, true))
 	var hint := HudStyle.ink_label("Pick an island to fly there.   Esc to close", 15, false, HudStyle.INK_MUTED)
+	hint.name = "MapHint"
+	_map_hint = hint
 	hint.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(hint)
 	var body := HBoxContainer.new()
@@ -542,11 +571,17 @@ func _open_map() -> void:
 	var sp: Vector3 = ship.global_position
 	_map_chart.set_data(data, Vector2(sp.x, sp.z))
 	_show_island(first_pick if first_pick else ship.current_anchor)
+	_map_hint.text = HudStyle.device_words("Pick an island to fly there.   Esc to close")
 	_open_screen(_map_panel)
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await get_tree().process_frame
 	_map_chart.place_pins()
+	var focus_pin: Control = null
+	for d in data:
+		if first_pick and d.id == first_pick.island_id:
+			focus_pin = d.button
+	_pad_focus(focus_pin if focus_pin else (data[0].button if not data.is_empty() else null))
 
 
 func _pin_style(here: bool) -> StyleBoxFlat:
@@ -643,17 +678,21 @@ func _build_workshop() -> void:
 	_workshop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_workshop_list.add_theme_constant_override("separation", 10)
 	scroll.add_child(_workshop_list)
-	col.add_child(HudStyle.ink_label("Supplies come from releases, crew jobs, salvage and gathering.   Esc to close", 14, false, HudStyle.INK_MUTED))
+	_workshop_foot = HudStyle.ink_label("Supplies come from releases, crew jobs, salvage and gathering.   Esc to close", 14, false, HudStyle.INK_MUTED)
+	col.add_child(_workshop_foot)
 	_workshop_panel.visible = false
 	add_child(_workshop_panel)
 
 
 func _open_workshop() -> void:
 	_fill_workshop()
+	_workshop_foot.text = HudStyle.device_words("Supplies come from releases, crew jobs, salvage and gathering.   Esc to close")
 	_archive_panel.visible = false
 	_open_screen(_workshop_panel)
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await get_tree().process_frame
+	_pad_focus(_first_button(_workshop_list))
 
 
 func _close_workshop() -> void:
@@ -821,7 +860,7 @@ func open_options(enclosure: Node, setting: String) -> void:
 		grid.add_child(b)
 		if first == null:
 			first = b
-	var close := HudStyle.ink_label(str(spec.get("footer", "Click an option. Esc to close.")), 14, false, HudStyle.INK_MUTED)
+	var close := HudStyle.ink_label(HudStyle.device_words(str(spec.get("footer", "Click an option. Esc to close."))), 14, false, HudStyle.INK_MUTED)
 	close.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	close.custom_minimum_size = Vector2(width - 70, 0)
 	_options_list.add_child(close)
@@ -830,6 +869,7 @@ func open_options(enclosure: Node, setting: String) -> void:
 	_fit_options.call_deferred()
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_pad_focus(first)
 
 
 ## Shrinks the picker page to its content (centred), up to the window.

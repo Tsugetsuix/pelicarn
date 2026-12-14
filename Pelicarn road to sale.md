@@ -119,7 +119,7 @@ Crouch (quiet), toss food (lure) and pick up are the three new verbs. Carrying a
 | # | Item | Who |
 | - | - | - |
 | 4.1 | Main menu, pause menu, settings (volume, mouse speed, key rebinding, window mode, quality), several save slots | Sound/UI |
-| 4.2 | Controller support | Sound/UI + Gameplay |
+| 4.2 | Controller support: in (2026-12-14). The whole game plays on a gamepad / Steam Deck: prompts follow the device (Xbox, PlayStation, Nintendo names), controller rebinding in Settings, rumble. Chat still needs a keyboard (Steam Deck: Steam + X) | Sound/UI + Gameplay |
 | 4.3 | Sound for everything you touch, a calm music set per sea, creature calls, ship creaks and engine | Sound/UI |
 | 4.4 | Stable frame rate on an ordinary laptop; check with all islands loaded | Gameplay + Art |
 | 4.5 | A distinct look: lean harder into the pelican ship, brass and warm lamplight so screenshots are recognisable at a glance | Art |

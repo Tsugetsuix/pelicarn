@@ -85,6 +85,13 @@ func _hide() -> void:
 func _process(delta: float) -> void:
 	var ev := get_node_or_null("/root/Events")
 	visible = ev == null or not ev.ui_open
+	if _key.visible:
+		# Follows a switch between keyboard and controller.
+		var cap := _key.get_child(0) as Label
+		var k := HudStyle.key_name("interact")
+		if cap.text != k:
+			cap.text = k
+			_slip.reset_size()
 	if not _slip.visible:
 		return
 	var vp := get_viewport_rect().size

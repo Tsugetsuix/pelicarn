@@ -209,7 +209,7 @@ func skip() -> void:
 		return
 	skipped = true
 	dismiss_guide()
-	Events.notify("Tutorial skipped. The goal line and the archive (Tab) still show what to do next.")
+	Events.notify(HudStyle.keys_plain("Tutorial skipped. The goal line and the archive ({open_archive}) still show what to do next."))
 	finished.emit()
 
 

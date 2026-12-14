@@ -71,6 +71,11 @@ var _pulled: int = 0
 var _jerks: int = 0
 var _twitch_t: float = 1.0
 var _hold_override: int = -1
+## Keys, d-pad and stick as single direction taps.
+var _dirs := DirInput.new()
+var _foot: Label
+## Keyboard or controller when the texts were written (they follow a switch).
+var _pad_mode: bool = false
 # medicine
 var _doses: Array = []
 var _cool: float = 0.0
@@ -169,7 +174,8 @@ func _mouse_starts() -> bool:
 func _holding() -> bool:
 	if _hold_override >= 0:
 		return _hold_override == 1
-	return Input.is_action_pressed("interact") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	return Input.is_action_pressed("interact") or Input.is_action_pressed("jump") \
+		or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
 # --- Play -----------------------------------------------------------------------------
@@ -178,6 +184,10 @@ func _process(delta: float) -> void:
 	if _done:
 		return
 	_flash_t = maxf(0.0, _flash_t - delta)
+	if HudStyle.using_gamepad() != _pad_mode and _info and _foot:
+		_pad_mode = HudStyle.using_gamepad()
+		_info.text = _instructions()
+		_foot.text = _footer_text()
 	if not _started:
 		# Waits for your first move, but not for ever: the table gives up on a
 		# session after TreatmentTable.TIMEOUT, so the clock starts by itself.
@@ -234,11 +244,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _started:
 		var pressed := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed()
-		if pressed or (_mouse_starts() and event is InputEventMouseMotion):
+		var stick := event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > DirInput.PRESS_AT \
+			and (event as InputEventJoypadMotion).axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
+		if pressed or stick or (_mouse_starts() and event is InputEventMouseMotion):
 			_started = true
 	_game_input(event)
 	# Keep keys away from the rest of the game (Tab, E, movement...).
-	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton \
+			or event is InputEventJoypadMotion:
 		get_viewport().set_input_as_handled()
 
 
@@ -246,9 +259,9 @@ func _input(event: InputEvent) -> void:
 func _game_input(event: InputEvent) -> void:
 	match game:
 		"bandage":
-			for i in STEPS.size():
-				if event.is_action_pressed(STEPS[i]):
-					_bandage_key(i)
+			var d := _dirs.pressed(event)
+			if d >= 0:
+				_bandage_key(d)
 			if event is InputEventMouseMotion:
 				_bandage_mouse((event as InputEventMouseMotion).position)
 		"medicine":
@@ -257,9 +270,9 @@ func _game_input(event: InputEvent) -> void:
 			if event.is_action_pressed("interact") or event.is_action_pressed("jump") or click:
 				give_dose()
 		"wash":
-			for i in STEPS.size():
-				if event.is_action_pressed(STEPS[i]):
-					scrub(i)
+			var d := _dirs.pressed(event)
+			if d >= 0:
+				scrub(d)
 			if event is InputEventMouseMotion:
 				_wash_mouse(event as InputEventMouseMotion)
 
@@ -484,9 +497,10 @@ func _build() -> void:
 	_bar.show_percentage = false
 	_bar.value = 100.0
 	box.add_child(_bar)
-	var foot := HudStyle.label(_footer_text(), 15)
-	foot.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(foot)
+	_foot = HudStyle.label(_footer_text(), 15)
+	_foot.modulate = Color(1, 1, 1, 0.6)
+	box.add_child(_foot)
+	_pad_mode = HudStyle.using_gamepad()
 
 
 ## Where the panel sits, from the middle of the screen (pixels at 1600x900).
@@ -500,18 +514,26 @@ func _title_text() -> String:
 
 
 func _footer_text() -> String:
-	return "You can't get this wrong: better work just heals faster. Esc: let Ada finish."
+	return HudStyle.keys_plain("You can't get this wrong: better work just heals faster. {back}: let Ada finish.")
 
 
 func _instructions() -> String:
 	match game:
 		"bandage":
+			if HudStyle.using_gamepad():
+				return "Push the stick (or d-pad) the way that lights up, round and round (up, right, down, left...)."
 			return "Press the keys in the order they light up, round and round (up, right, down, left...), or circle the mouse round the %s." % creature_name
 		"thorns":
-			return "Hold E (or the mouse button) to pull. Keep the needle in the green: too hard and it flinches."
+			if HudStyle.using_gamepad():
+				return HudStyle.keys_plain("Hold {interact} to pull. Keep the needle in the green: too hard and it flinches.")
+			return HudStyle.keys_plain("Hold {interact} (or the mouse button) to pull. Keep the needle in the green: too hard and it flinches.")
 		"medicine":
-			return "Press E (or click) when the breathing circle is at its smallest. Three doses."
+			if HudStyle.using_gamepad():
+				return HudStyle.keys_plain("Press {interact} when the breathing circle is at its smallest. Three doses.")
+			return HudStyle.keys_plain("Press {interact} (or click) when the breathing circle is at its smallest. Three doses.")
 		"wash":
+			if HudStyle.using_gamepad():
+				return "Scrub the dark spot: push the stick (or d-pad) the way it lights up, not too fast."
 			return "Scrub the dark spot: press the key it lights up (or rub the mouse over it), not too fast."
 	return ""
 

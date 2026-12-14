@@ -153,3 +153,8 @@ Romke chose "both" when asked how creatures should feel more alive:
 3. Wild groups: animals of a kind groom each other, play chase, and squabble (puffed up, hopping, until one gives way). At bedtime they sleep snuggled up next to each other. Birds and other flocking animals take off together when one is startled, unless you were sneaking (crouching).
 
 Built in PR "Creature natures and wild group life" (all co-op). Numbers (how often groups do things, how much a nature speeds or slows healing) are first guesses to tune after a playtest.
+
+## Full controller support (decided 2026-12-14)
+
+Romke chose "Yes, full controller": the whole game should be playable on a gamepad, good for the Steam Deck. Built in PR "Full controller support": every action has a button, the mini-games take the stick or d-pad, the map, notebook, workshop and care pickers work with the d-pad (B closes them), the helm camera turns with the right stick, prompts and hints switch between keyboard and controller names (Xbox / Steam Deck, PlayStation or Nintendo, picked from the controller or chosen in Settings), controller buttons can be changed in Settings > Controls, and there is a little rumble on catches and hard landings. The sticks stay fixed (left walks, right looks). Typing a chat line still needs a keyboard (on the Steam Deck, Steam + X opens one).
+

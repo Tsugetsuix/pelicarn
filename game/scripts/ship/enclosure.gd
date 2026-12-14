@@ -336,7 +336,7 @@ const HOW_TO := {
 	"food": "To change it: take food from the pantry crate beside the pen and put it in the bowl.",
 	"nook": "To change it: take a nook kit from Nell's store (workshop) and set it down at the nook spot.",
 	"basin": "To change it: fill a bucket at the water pump and pour it in. An empty bucket scoops it out.",
-	"lamp": "To change it: turn the dial on the lamp post (press E on it).",
+	"lamp": "To change it: turn the dial on the lamp post (press {interact} on it).",
 }
 
 
@@ -344,7 +344,7 @@ const HOW_TO := {
 func picker_spec(setting: String) -> Dictionary:
 	var read_only := setting.begins_with("view:")
 	var s := setting.trim_prefix("view:")
-	var hint := "Not sure? Press Tab to read the archive and your field notes."
+	var hint := HudStyle.keys_plain("Not sure? Press {open_archive} to read the archive and your field notes.")
 	var p := patient()
 	if p:
 		var need_id := SpeciesDB.need_for_setting(p.species_id, s)
@@ -360,7 +360,7 @@ func picker_spec(setting: String) -> Dictionary:
 		"basin": "Basin: what goes in it?", "lamp": "Lamp: when is the space dim?"}
 	return {"title": titles.get(s, s), "options": OPTIONS.get(s, []), "labels": LABELS, "current": settings.get(s, ""),
 		"hint": hint, "read_only": read_only,
-		"footer": (HOW_TO.get(s, "") + " Esc to close.") if read_only else "Click an option. Esc to close."}
+		"footer": HudStyle.keys_plain(HOW_TO.get(s, "") + " Esc to close.") if read_only else "Click an option. Esc to close."}
 
 
 func picker_choose(setting: String, value: String) -> void:

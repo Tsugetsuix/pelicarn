@@ -160,9 +160,10 @@ static func key_name(action: String) -> String:
 	if now - _key_cache_time > 500:
 		_key_cache.clear()
 		_key_cache_time = now
-	if not _key_cache.has(action):
-		_key_cache[action] = _key_name(action)
-	return _key_cache[action]
+	var slot := action + ("#pad" if using_gamepad() else "")
+	if not _key_cache.has(slot):
+		_key_cache[slot] = _key_name(action)
+	return _key_cache[slot]
 
 
 static func _key_name(action: String) -> String:
@@ -217,9 +218,64 @@ static func keyify(text: String) -> String:
 		if b < 0:
 			break
 		var action := out.substr(a + 1, b - a - 1)
-		var name := move_keys() if action == "move" else (look_name() if action == "look" else key_name(action))
-		out = out.substr(0, a) + key_bb(name) + out.substr(b + 1)
+		out = out.substr(0, a) + key_bb(token_name(action)) + out.substr(b + 1)
 	return out
+
+
+## The name for a {token}: an input action, or {move}, {look}, {back} (Esc / B),
+## {accept} (Enter / A).
+static func token_name(action: String) -> String:
+	match action:
+		"move":
+			return move_keys()
+		"look":
+			return look_name()
+		"back":
+			return _pad_or("ui_cancel", "Esc")
+		"accept":
+			return _pad_or("ui_accept", "Enter")
+	return key_name(action)
+
+
+static func _pad_or(action: String, keyboard: String) -> String:
+	if using_gamepad():
+		var s := _settings()
+		if s and s.has_method("pad_name"):
+			var n: String = s.pad_name(action)
+			if n != "":
+				return n
+	return keyboard
+
+
+## Like keyify, but plain text: "{interact} to pick up" -> "E to pick up" (or "X").
+static func keys_plain(text: String) -> String:
+	var out := text
+	var guard := 0
+	while out.find("{") >= 0 and guard < 12:
+		guard += 1
+		var a := out.find("{")
+		var b := out.find("}", a)
+		if b < 0:
+			break
+		out = out.substr(0, a) + token_name(out.substr(a + 1, b - a - 1)) + out.substr(b + 1)
+	return out
+
+
+## Footer text for the device in use: with a controller, "Esc" becomes the
+## back button and "Click" becomes "Pick" (or "Choose").
+static func device_words(text: String) -> String:
+	if not using_gamepad():
+		return text
+	var out := text.replace("Esc", token_name("back"))
+	out = out.replace("Click a", "Pick a").replace("Click one", "Pick one").replace("Click", "Choose")
+	return out.replace("click", "choose")
+
+
+## "Click an option" with the mouse, "Pick an option" with a controller.
+static func click_word(capital := true) -> String:
+	if using_gamepad():
+		return "Pick" if capital else "pick"
+	return "Click" if capital else "click"
 
 
 ## Settings.show_hints (true when there's no Settings autoload).

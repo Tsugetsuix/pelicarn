@@ -26,6 +26,7 @@ var _hint_text: RichTextLabel
 var _hint_left := 0.0
 var _hint_sticky := false
 var _hint_value := ""
+var _pad_mode := false
 
 var _chips: HBoxContainer
 var _chip_supplies: Label
@@ -133,6 +134,11 @@ func goal_visible() -> bool:
 # --- Every frame -----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	# Keyboard <-> controller: redraw the hint's key caps.
+	if HudStyle.using_gamepad() != _pad_mode:
+		_pad_mode = HudStyle.using_gamepad()
+		if _hint_value != "":
+			_hint_text.text = HudStyle.keyify(_hint_value)
 	var vp := get_viewport_rect().size
 	var ui_open := _ui_open()
 	var night := GameClock.is_night()

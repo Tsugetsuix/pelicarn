@@ -43,6 +43,11 @@ func _ready() -> void:
 ## Adds camera shake (0..1; it fades by itself).
 func shake(amount: float) -> void:
 	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+	# A controller in hand feels it too (this machine's player only).
+	if player and player.is_multiplayer_authority():
+		var s := get_node_or_null("/root/Settings")
+		if s and s.has_method("rumble_pulse"):
+			s.rumble_pulse(amount)
 
 
 func _on_picked_up(item: Variant) -> void:

@@ -17,7 +17,7 @@ func get_lines(player: Node3D) -> Array:
 		return rounds
 
 	return ["Nothing to look up right now.",
-		"If you want to read the archive yourself, press Tab."]
+		HudStyle.keys_plain("If you want to read the archive yourself, press {open_archive}.")]
 
 
 func _creature_to_register(player: Node3D) -> Node3D:

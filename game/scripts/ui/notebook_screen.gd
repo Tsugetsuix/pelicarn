@@ -19,6 +19,7 @@ var _page: VBoxContainer
 var _sea := ""
 var _selected := ""
 var _icons := {}
+var _foot: Label
 
 
 func _ready() -> void:
@@ -62,8 +63,8 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("v_separation", 8)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_grid)
-	var foot := HudStyle.ink_label("Tab or Esc to close", 14, false, HudStyle.INK_MUTED)
-	left.add_child(foot)
+	_foot = HudStyle.ink_label("Tab or Esc to close", 14, false, HudStyle.INK_MUTED)
+	left.add_child(_foot)
 
 	# Spine.
 	var spine := ColorRect.new()
@@ -100,7 +101,61 @@ func open() -> void:
 		var found: Array = _ids_of(_sea).filter(func(id): return Archive.is_discovered(id))
 		_selected = found[0] if not found.is_empty() else ""
 	_fill_page()
+	_foot.text = HudStyle.keys_plain("{open_archive} or {back} to close" + (
+		"    {tab_prev} / {tab_next} other seas    {look} scroll" if HudStyle.using_gamepad() else ""))
 	HudStyle.open_anim(self)
+	_pad_focus(_selected)
+
+
+## Controller: shoulder buttons turn to the next sea's page, the right stick
+## scrolls the species list.
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var dir := 0
+	if InputMap.has_action("tab_prev") and event.is_action_pressed("tab_prev"):
+		dir = -1
+	elif InputMap.has_action("tab_next") and event.is_action_pressed("tab_next"):
+		dir = 1
+	if dir == 0:
+		return
+	var seas: Array = IslandsDB.SEA_ORDER
+	_sea = seas[wrapi(seas.find(_sea) + dir, 0, seas.size())]
+	_fill_tabs()
+	_fill_grid()
+	var found: Array = _ids_of(_sea).filter(func(id): return Archive.is_discovered(id))
+	_pad_focus(found[0] if not found.is_empty() else "")
+	get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if not visible or not InputMap.has_action("look_up"):
+		return
+	var v := Input.get_axis("look_up", "look_down")
+	if absf(v) > 0.2:
+		var scroll := _grid.get_parent() as ScrollContainer
+		if scroll:
+			scroll.scroll_vertical += int(v * 900.0 * delta)
+
+
+## With a controller: focus a species tile (or the first tile) after the
+## grid is rebuilt.
+func _pad_focus(id: String) -> void:
+	if not HudStyle.using_gamepad():
+		return
+	await get_tree().process_frame
+	if not visible:
+		return
+	var pick: Control = null
+	for c in _grid.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if pick == null or str(c.get_meta("species", "")) == id:
+			pick = c
+			if str(c.get_meta("species", "")) == id:
+				break
+	if pick:
+		pick.grab_focus()
 
 
 func close() -> void:
@@ -145,7 +200,8 @@ func _fill_tabs() -> void:
 		b.pressed.connect(func() -> void:
 			_sea = id
 			_fill_tabs()
-			_fill_grid())
+			_fill_grid()
+			_pad_focus(""))
 		_tabs.add_child(b)
 
 
@@ -159,6 +215,7 @@ func _fill_grid() -> void:
 func _tile(id: String) -> Control:
 	var found := Archive.is_discovered(id)
 	var b := Button.new()
+	b.set_meta("species", id)
 	b.custom_minimum_size = Vector2(138, 66)
 	b.focus_mode = Control.FOCUS_ALL
 	b.clip_text = true
@@ -208,7 +265,8 @@ func _tile(id: String) -> Control:
 		b.pressed.connect(func() -> void:
 			_selected = sel
 			_fill_grid()
-			_fill_page())
+			_fill_page()
+			_pad_focus(sel))
 	else:
 		b.disabled = true
 		b.tooltip_text = "Not found yet"

@@ -30,6 +30,8 @@ var _turn: float = 0.0
 var _lift: float = 0.0
 var _orbit := Vector2.ZERO  # x = yaw offset, y = pitch offset
 var _orbit_idle: float = 0.0
+## False while the stick (or key) is still held from the last throttle step.
+var _throttle_armed: bool = true
 var _send_timer: float = 0.0
 var _overboard: float = 0.0
 ## Seconds left to ignore "we're the pilot" after letting go (until the host agrees).
@@ -114,9 +116,12 @@ func _enter() -> void:
 	camera.make_current()
 	_panel.visible = true
 	Events.ui_open = true
-	Events.notify("You take the wheel. %s/%s throttle, %s/%s steer, %s climb, %s sink." % [HudStyle.key_name("move_forward"),
-		HudStyle.key_name("move_back"), HudStyle.key_name("move_left"), HudStyle.key_name("move_right"),
-		HudStyle.key_name("jump"), HudStyle.key_name("crouch")])
+	if HudStyle.using_gamepad():
+		Events.notify(HudStyle.keys_plain("You take the wheel. Left stick up/down throttle, left/right steer, {jump} climb, {crouch} sink."))
+	else:
+		Events.notify("You take the wheel. %s/%s throttle, %s/%s steer, %s climb, %s sink." % [HudStyle.key_name("move_forward"),
+			HudStyle.key_name("move_back"), HudStyle.key_name("move_left"), HudStyle.key_name("move_right"),
+			HudStyle.key_name("jump"), HudStyle.key_name("crouch")])
 
 
 func _exit() -> void:
@@ -183,10 +188,21 @@ func _physics_process(delta: float) -> void:
 		_turn = 0.0
 		_lift = 0.0
 	else:
-		if Input.is_action_just_pressed("move_forward"):
-			_set_throttle(_throttle + 1)
-		elif Input.is_action_just_pressed("move_back"):
-			_set_throttle(_throttle - 1)
+		# One throttle step per push: keys tap, the stick has to come back
+		# towards the middle before it steps again.
+		var t := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
+		if _throttle_armed and absf(t) >= 0.6:
+			_throttle_armed = false
+			_set_throttle(_throttle + (1 if t > 0.0 else -1))
+		elif absf(t) < 0.3:
+			_throttle_armed = true
+		# The right stick looks around the ship (like the mouse).
+		if InputMap.has_action("look_left"):
+			var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+			if look.length() > 0.15:
+				_orbit.x = clampf(_orbit.x - look.x * 1.6 * delta, -1.2, 1.2)
+				_orbit.y = clampf(_orbit.y + look.y * 1.0 * delta, -0.25, 0.6)
+				_orbit_idle = 0.0
 		_turn = Input.get_axis("move_left", "move_right")
 		var up := 1.0 if Input.is_action_pressed("jump") else 0.0
 		var down := 1.0 if InputMap.has_action("crouch") and Input.is_action_pressed("crouch") else 0.0
@@ -323,9 +339,15 @@ func _update_hud() -> void:
 	else:
 		_dock.text = ""
 	_dock.visible = _dock.text != ""
-	var leave_key := "{interact} / Esc leave" if cand == null else "Esc leave"
+	var esc := "{pause}" if HudStyle.using_gamepad() else "Esc"
+	var leave_key := ("{interact} / %s leave" % esc) if cand == null else ("%s leave" % esc)
 	var map_key := "  {helm_map} map (autopilot)" if InputMap.has_action("helm_map") else ""
-	_hint.text = "[center]" + HudStyle.keyify("{move_forward}{move_back} throttle  {move_left}{move_right} wheel  {jump} climb  {crouch} sink" + map_key + "  " + leave_key) + "[/center]"
+	var steer := "{move_forward}{move_back} throttle  {move_left}{move_right} wheel"
+	if HudStyle.using_gamepad():
+		steer = "{move} throttle and wheel  {look} look"
+	var hint := "[center]" + HudStyle.keyify(steer + "  {jump} climb  {crouch} sink" + map_key + "  " + leave_key) + "[/center]"
+	if _hint.text != hint:
+		_hint.text = hint
 
 
 # --- Overboard ----------------------------------------------------------------------
