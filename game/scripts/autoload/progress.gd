@@ -3,7 +3,8 @@ extends Node
 ## upgrades, daily crew jobs and daily gathering spots.
 
 signal changed
-## Nell finished a ship part overnight (host and, through sync, clients' HUD).
+## Nell finished a ship part overnight (host only; clients see `order`
+## go back to "" through the progress section).
 signal part_finished(id: String)
 
 ## Reputation earned per release, by rarity.
@@ -157,7 +158,7 @@ func why_not(id: String) -> String:
 	if supplies < u.supplies:
 		return "Needs %d supplies" % u.supplies
 	if order != "" and UpgradesDB.is_overnight(id):
-		return "Nell is busy with the %s tonight" % str(UpgradesDB.upgrade(order).get("name", order)).to_lower()
+		return "Nell is busy tonight"
 	return ""
 
 
@@ -181,10 +182,14 @@ func order_upgrade(id: String) -> bool:
 	if not multiplayer.is_server():
 		get_node("/root/Net").request_build(id)  # co-op: the host takes the order
 		return false
+	if UpgradesDB.upgrade(id).is_empty():
+		return false
+	var why := why_not(id)
+	if why != "":
+		Events.notify(why)  # e.g. a friend ordered something else a moment ago
+		return false
 	if not UpgradesDB.is_overnight(id):
 		return build(id)
-	if why_not(id) != "":
-		return false
 	var u := UpgradesDB.upgrade(id)
 	supplies -= int(u.supplies)
 	order = id

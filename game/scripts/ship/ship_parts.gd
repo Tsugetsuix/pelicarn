@@ -10,28 +10,43 @@ extends Node3D
 ## Placeholder nodes for the art pass (restyle or swap freely, keep the names):
 ##   Pelicarn/ShipParts/SteamBoiler/BoilerL|BoilerR (Drum, Band, Funnel, Smoke)
 ##   Pelicarn/ShipParts/BrassPlating/PlateL<n>|PlateR<n>, BowPlate
-##   Pelicarn/ShipParts/StormRig/FinL|FinR (+ the model's Envelope grows by STORM_SCALE)
+##   Pelicarn/ShipParts/StormRig/SailL|SailR, SparL|SparR (+ the model's gasbag grows by STORM_SCALE)
 ##   Pelicarn/FogLantern/Beam (SpotLight3D) + BeamCone, on while not docked
 ##   Pelicarn/ShipParts/BuildSite (Pole<n>, Plank<n>, Tarp, Crate<n>, WorkLamp)
 
 ## The bigger gasbag: the model's envelope mesh grows by this much (its own
 ## node breathes in the "cruise" animation, so the mesh child is scaled and
 ## the propellers and pennant on it move out to match).
+## Soft light shaft: strongest at the lantern, fading ahead and at its edges.
+const BEAM_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.85, 0.55, 0.3);
+void fragment() {
+	float along = clamp(UV.y, 0.0, 1.0);   // 1 at the lantern (narrow end), 0 far ahead
+	float edge = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a * along * smoothstep(0.0, 0.35, along) * edge;
+}
+"""
+
 const STORM_SCALE := Vector3(1.08, 1.1, 1.12)
 const BOILER_AT := [Vector3(-10.3, 7.0, 47.75), Vector3(10.3, 7.0, 47.75)]
-## Brass plates along both sides of the hull: z positions and rows (y).
-const PLATE_Z := [-12.0, -6.0, 0.0, 6.0, 12.0, 18.0, 24.0, 30.0, 36.0, 42.0, 48.0]
-const PLATE_ROWS := [3.6, 5.6]
-const HULL_X := 7.55
+## Brass plates along both sides of the hull: z positions, and rows of
+## [height, distance from the middle, tilt] (the hull is about 8.6 m wide at
+## the portholes and narrows to the keel; measured from pelicarn.glb).
+## One belt along the lower (wooden) band, so the white hull and portholes stay.
+const PLATE_Z := [-5.0, 1.0, 7.0, 13.0, 19.0, 25.0, 31.0, 37.0, 43.0]
+const PLATE_ROWS := [[3.55, 8.12, 0.3]]
 ## Seconds between Nell's hammer knocks while she builds at night.
 const KNOCK_EVERY := Vector2(2.5, 5.0)
 
-const BRASS := Color(0.86, 0.66, 0.3)
-const DARK_BRASS := Color(0.55, 0.4, 0.2)
+const BRASS := Color(0.78, 0.58, 0.26)
+const DARK_BRASS := Color(0.5, 0.36, 0.18)
 const RED := Color(0.62, 0.2, 0.16)
 const WOOD := Color(0.62, 0.45, 0.28)
 const CANVAS := Color(0.86, 0.8, 0.66)
-const STORM_CANVAS := Color(0.32, 0.36, 0.46)
+const STORM_CANVAS := Color(0.44, 0.5, 0.6)
 
 var ship: Node3D
 var _boiler: Node3D
@@ -128,24 +143,21 @@ func _build_beam() -> void:
 	_beam_cone = MeshInstance3D.new()
 	_beam_cone.name = "BeamCone"
 	var cone := CylinderMesh.new()
-	cone.top_radius = 0.7
-	cone.bottom_radius = 9.0
+	cone.top_radius = 9.0      # far end (the top ends up ahead of the ship)
+	cone.bottom_radius = 0.7   # at the lantern
 	cone.height = 46.0
 	cone.cap_top = false
 	cone.cap_bottom = false
 	cone.radial_segments = 20
-	cone.rings = 1
+	cone.rings = 4
 	_beam_cone.mesh = cone
-	_beam_cone.rotation.x = -PI / 2.0  # lie along -z, narrow end at the lantern
+	_beam_cone.rotation.x = -PI / 2.0  # the cylinder's +y points along -z (ship forward)
 	_beam_cone.position = Vector3(0, 0, -23.5)
 	_beam_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(1.0, 0.85, 0.55, 0.07)
-	mat.no_depth_test = false
+	var mat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = BEAM_SHADER
+	mat.shader = sh
 	_beam_cone.material_override = mat
 	_beam_cone.add_to_group("no_toon")
 	_beam_cone.visible = false
@@ -200,7 +212,7 @@ func _build_plating() -> Node3D:
 	root.name = "BrassPlating"
 	add_child(root)
 	var plate := BoxMesh.new()
-	plate.size = Vector3(0.12, 1.7, 5.2)
+	plate.size = Vector3(0.12, 1.15, 5.9)
 	var rivet := SphereMesh.new()
 	rivet.radius = 0.09
 	rivet.height = 0.18
@@ -208,18 +220,15 @@ func _build_plating() -> Node3D:
 	rivet.rings = 3
 	var n := 0
 	for side in [-1.0, 1.0]:
-		for row in PLATE_ROWS.size():
+		for row in PLATE_ROWS:
 			for z in PLATE_Z:
-				var y: float = PLATE_ROWS[row]
-				# The hull narrows a little towards the keel.
-				var x: float = side * (HULL_X - (0.35 if row == 0 else 0.0))
 				var p := _mesh(root, "Plate%s%d" % ["L" if side < 0 else "R", n], plate,
 					BRASS if (n % 3) != 1 else DARK_BRASS, "brass")
-				p.position = Vector3(x, y, z)
-				p.rotation.z = side * (0.12 if row == 0 else 0.04)
+				p.position = Vector3(side * float(row[1]), float(row[0]), z)
+				p.rotation.z = side * float(row[2])
 				for k in [-2.2, 2.2]:
 					var r := _mesh(p, "Rivet%d" % (0 if k < 0 else 1), rivet, DARK_BRASS, "metal")
-					r.position = Vector3(side * 0.07, 0.6, k)
+					r.position = Vector3(side * 0.07, 0.38, k)
 				n += 1
 	var bow := _mesh(root, "BowPlate", _cyl(2.6, 3.2, 0.2), BRASS, "brass")
 	bow.position = Vector3(0, 4.2, -21.2)
@@ -233,25 +242,28 @@ func _build_storm_rig() -> Node3D:
 	var root := Node3D.new()
 	root.name = "StormRig"
 	add_child(root)
-	# Fins on the sides of the gasbag (it sits at ship (0, 30, 10)).
-	var half_w := 11.0
-	var mi := _first_mesh(_envelope) if _envelope else null
-	if mi:
-		half_w = mi.get_aabb().size.x * 0.5 * STORM_SCALE.x
+	# A triangular storm sail on each side, from the rail up to the gasbag.
 	for side in [-1.0, 1.0]:
-		var fin := MeshInstance3D.new()
-		fin.name = "FinL" if side < 0 else "FinR"
-		var prism := PrismMesh.new()
-		prism.size = Vector3(9.0, 4.2, 0.18)
-		prism.left_to_right = 0.0
-		fin.mesh = prism
-		fin.material_override = ArtKit.material(STORM_CANVAS, "canvas")
-		fin.position = Vector3(side * (half_w + 1.6), 30.0, 26.0)
-		fin.rotation = Vector3(0, side * PI / 2.0, side * -PI / 2.0)
-		root.add_child(fin)
-		var spar := _mesh(root, "Spar%s" % ("L" if side < 0 else "R"), _cyl(0.1, 0.1, 9.2), WOOD, "wood")
-		spar.position = Vector3(side * (half_w + 0.4), 30.0, 26.0)
-		spar.rotation.x = PI / 2.0
+		var x: float = side * 9.2
+		var sail := MeshInstance3D.new()
+		sail.name = "SailL" if side < 0 else "SailR"
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var a := Vector3(x, 11.4, 41.0)
+		var b := Vector3(x, 11.4, 31.0)
+		var c := Vector3(x * 0.86, 24.5, 31.5)
+		st.set_normal(Vector3(side, 0, 0))
+		for v in [a, b, c, a, c, b]:
+			st.set_uv(Vector2(0.5 + (v.z - 36.0) / 12.0, (v.y - 11.4) / 13.1))
+			st.add_vertex(v)
+		sail.mesh = st.commit()
+		sail.material_override = ArtKit.material(STORM_CANVAS, "canvas")
+		root.add_child(sail)
+		var boom := _mesh(root, "Spar%s" % ("L" if side < 0 else "R"), _cyl(0.12, 0.12, 10.6), WOOD, "wood")
+		boom.position = Vector3(x, 11.3, 36.0)
+		boom.rotation.x = PI / 2.0
+		var ring := _mesh(root, "Ring%s" % ("L" if side < 0 else "R"), _sphere(0.28), BRASS, "brass")
+		ring.position = Vector3(x * 0.86, 24.6, 31.5)
 	return root
 
 

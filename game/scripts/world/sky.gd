@@ -50,6 +50,7 @@ var _respawn: float = 0.0
 var _next_id: int = 1
 var _rng := RandomNumberGenerator.new()
 var _ready_done := false
+var _known_crossed: Array = []
 var _cross_check: float = 0.0
 
 
@@ -258,10 +259,18 @@ func wind_at(pos: Vector3) -> Vector3:
 
 
 func _refresh() -> void:
+	# Animate only a crossing that just happened in flight: one new sea, with
+	# the ship at its wall. A loaded save or the host's state arriving on a
+	# joining friend's machine just hides the walls.
+	var fresh: Array = Progress.crossed.filter(func(x) -> bool: return not _known_crossed.has(x))
+	_known_crossed = Progress.crossed.duplicate()
+	var animate_sea := ""
+	if _ready_done and fresh.size() == 1 and _ship_at_wall(String(fresh[0])):
+		animate_sea = String(fresh[0])
 	for b in _barriers.get_children():
 		var sea := String(b.get_meta("sea", ""))
 		var gone := Progress.can_enter_sea(sea) and Progress.has_crossed(sea)
-		if gone and (b as Node3D).visible and _ready_done:
+		if gone and (b as Node3D).visible and sea == animate_sea:
 			_part(b as Node3D)
 		elif not gone:
 			(b as Node3D).visible = true
@@ -270,6 +279,19 @@ func _refresh() -> void:
 			(b as Node3D).visible = false
 	for s in _streams.get_children():
 		(s as Node3D).visible = Progress.can_enter_sea(String(s.get_meta("sea", "")))
+
+
+func _ship_at_wall(sea: String) -> bool:
+	var ship := get_tree().get_first_node_in_group("ship") as Node3D
+	if ship == null:
+		return false
+	for z in _zones:
+		if String(z.sea) != sea:
+			continue
+		var c: Vector3 = z.center
+		if Vector2(ship.global_position.x - c.x, ship.global_position.z - c.z).length() < float(z.radius) + 60.0:
+			return true
+	return false
 
 
 # --- Salvage -----------------------------------------------------------------------

@@ -144,6 +144,10 @@ Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all 
 ## Legends and mending the islands (built 2026-12-14)
 
 Romke chose "Both" as the long-term goal after the first hours: legendary creatures, and restoring damaged island habitats so more wildlife returns, with the legends living on restored islands. Built as described in "Pelicarn legends and restoration.md": 24 damaged patches across the 13 islands (wreckage to carry to the landing's salvage crate, trampled ground to replant, blocked water to heave clear), thriving islands get more wildlife, and the seven legends leave signs once their island thrives, are found caught in old wreckage, need the whole crew near them to come close and keep quiet, and a new tool (rigging knife, chain cutters or pry bar) to free. No markers or quest log. Numbers are first guesses to tune after a playtest.
+## Ship upgrades and progression (2026-12-14)
+
+Romke picked "Nell builds it overnight" for how building feels. Ship parts are ordered at Nell's workbench (supplies paid at once, one order at a time), scaffolding with a work lamp goes up where the part will be, Nell hammers away at night, and the part is there at 06:00 the next morning with a line in the morning note. Tools are still handed over at once. The four sea upgrades are now real parts that change flying: the fog lantern shines a beam ahead, the steam boiler adds a "Full steam" throttle notch (about 30% faster), brass plating means bumps barely stop her, and the storm sails with a bigger gasbag climb and sink 50% faster. Each sea barrier stays up after its upgrade until the ship flies through it the first time, which shows a crossing line and parts the wall. Three new achievements (53 in all). Numbers are first guesses to tune after a playtest.
+
 ## Creature personalities and wild group life (decided 2026-12-14)
 
 Romke chose "both" when asked how creatures should feel more alive:

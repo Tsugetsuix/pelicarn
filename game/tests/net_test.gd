@@ -939,6 +939,10 @@ func host_upgrade_check():
 	pr.order_at = float(clock.day) * 24.0 + clock.time_of_day - 10.0
 	clock.skip_to_hour(6.2)
 	check(pr.is_built("map_room") and pr.order == "", "Nell finished it at dawn (host)")
+	# A sea barrier crossed on the host goes away on every machine.
+	if not pr.is_built("fog_lantern"):
+		pr.build("fog_lantern")
+	pr.mark_crossed("greenmantle")
 	net.push_now()
 	await wait_for(func(): return sync.count("upgrade_built") == clients, 20.0)
 
@@ -950,6 +954,10 @@ func client_upgrade_check():
 	var pr = root.get_node("Progress")
 	if index == 1:
 		await wait_for(func(): return pr.supplies >= 30, 5.0)
+		# Orders are only taken at the workbench.
+		player.global_position = ship.to_global(Vector3(-6, 8.6, 44.0))
+		player.velocity = Vector3.ZERO
+		await seconds(0.5)
 		pr.order_upgrade("map_room")
 	var ordered := await wait_for(func(): return pr.order == "map_room", 15.0)
 	check(ordered, "we see the map room on order")
@@ -965,6 +973,17 @@ func client_upgrade_check():
 		return s == null or s.is_queued_for_deletion(), 5.0)
 	check(gone, "the scaffolding is gone on our ship")
 	check(ship.get_node("MapRoom").visible, "the map room appears on our ship")
+	var walls_gone := await wait_for(func():
+		if not pr.has_crossed("greenmantle"):
+			return false
+		var bars = scene.get_node_or_null("Sky/Barriers")
+		if bars == null:
+			return false
+		for b in bars.get_children():
+			if String(b.get_meta("sea", "")) == "greenmantle" and b.visible and not b.has_meta("parting"):
+				return false
+		return true, 15.0)
+	check(walls_gone, "the crossed Mistbank is gone on our machine too")
 	sync.send("upgrade_built", index)
 
 
