@@ -136,3 +136,13 @@ Romke answered four design questions:
 4. Daily happenings: weather events (rainbow after a shower, warm rain, sea fog, shooting stars, northern lights) and rare sightings only, told in the morning note. Nothing that acts as a to-do list.
 
 Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all co-op). Numbers (sight ranges, unlock counts, chances) are first guesses to tune after a playtest.
+
+## Creature personalities and wild group life (decided 2026-12-14)
+
+Romke chose "both" when asked how creatures should feel more alive:
+
+1. Personalities: every animal has a nature: shy, greedy, playful, sleepy, grumpy or curious (legendaries are one of a kind and have none). It changes how it is caught (a shy one hears you sooner, a greedy one can't resist a treat, a curious one walks up to you if you stand still) and what helps it heal best in its pen (shy: the right nook; sleepy: the right lamp; grumpy: a swept pen; greedy: a treat tossed into its pen; playful: someone keeping it company for a while). Gentle: the right thing speeds healing up a bit, the wrong thing slows it a little, it never fails a rescue.
+2. Shown by behaviour, not popups: a shy one shrinks back when you come close, a greedy one begs, a playful one bounces about (and mopes when nobody visits), a sleepy one nods off, a grumpy one turns its back, a curious one watches you. Only the pen's record (press E empty-handed on its nook or basin) names it in one line. Released animals keep their nature as friends.
+3. Wild groups: animals of a kind groom each other, play chase, and squabble (puffed up, hopping, until one gives way). At bedtime they sleep snuggled up next to each other. Birds and other flocking animals take off together when one is startled, unless you were sneaking (crouching).
+
+Built in PR "Creature natures and wild group life" (all co-op). Numbers (how often groups do things, how much a nature speeds or slows healing) are first guesses to tune after a playtest.

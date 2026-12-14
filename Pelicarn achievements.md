@@ -1,6 +1,6 @@
 # Pelicarn achievements
 
-Built 2026-12-13 (thread "Add achievements system"). Romke asked for the base now: at least 25 good achievements, 3 to 5 of them hidden; the rest can be added closer to launch. There are 39, 5 of them hidden.
+Built 2026-12-13 (thread "Add achievements system"). Romke asked for the base now: at least 25 good achievements, 3 to 5 of them hidden; the rest can be added closer to launch. There are 42, 5 of them hidden.
 
 ## How it works
 
@@ -32,12 +32,15 @@ Each achievement already has a Steam "API name" (the second column). When the ga
 | Stuff of Legends | Discover a legendary creature. | crew | `ACH_STUFF_OF_LEGENDS` |
 | Charted Waters | Chart a sea: discover every creature that lives in it. | crew | `ACH_CHARTED_WATERS` |
 | Master Cartographer | Chart all five seas. | crew | `ACH_MASTER_CARTOGRAPHER` |
+| Nature Watcher | Quietly watch two wild animals groom each other, play or squabble. | you | `ACH_NATURE_WATCHER` |
+| Ruffled Feathers | Watch two wild animals have a squabble. Someone always gives way. | you | `ACH_RUFFLED_FEATHERS` |
 
 ### Rescue and care
 
 | Achievement | How to get it | Who | Steam API name |
 | - | - | - | - |
 | Gently Does It | Catch your first hurt creature. | you | `ACH_GENTLY_DOES_IT` |
+| Sweet Tooth | Toss a greedy patient the treat it has been begging for. | you | `ACH_SWEET_TOOTH` |
 | Homeward Bound | Nurse a creature back to health and release it where it was found. | crew | `ACH_HOMEWARD_BOUND` |
 | Second Nature | Release 10 creatures. | crew | `ACH_SECOND_NATURE` |
 | Safe Harbour | Release 25 creatures. | crew | `ACH_SAFE_HARBOUR` |
