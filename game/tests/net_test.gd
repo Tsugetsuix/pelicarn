@@ -566,6 +566,8 @@ func host_guide_check():
 	if not have:
 		tut.guide_enabled = false
 		return
+	# Round 5 video review: no free discoveries while she leads.
+	check(tut.discovery_held("herring_gull") and tut.discovery_held("puffin"), "nothing is discovered while Wren leads (host decides)")
 	await seconds(2.0)
 	sync.send("guide_at", tut.guide().global_position)
 	await wait_for(func(): return sync.count("saw_guide") == clients, 30.0)
@@ -576,6 +578,45 @@ func host_guide_check():
 	check(tut.guide() == null and ship.get_node("Archivist").visible, "guide gone on the host, ship's Wren back")
 	sync.send("guide_gone")
 	await wait_for(func(): return sync.count("saw_guide_gone") == clients, 30.0)
+	host_sight_per_player_check()
+
+
+## Round 5 video review: the sighting timer is kept per player, so two
+## players looking at one animal don't make it count double.
+func host_sight_per_player_check():
+	var wild = root.get_node("Wildlife")
+	var players: Array = get_nodes_in_group("player")
+	var animal: Node3D = null
+	for w in get_nodes_in_group("wildlife"):
+		if w.is_loose():
+			animal = w
+			break
+	if animal == null or players.size() < 2:
+		check(false, "a wild animal and two players to test sighting with")
+		return
+	var two: Array = players.slice(0, 2)
+	var keep: Array = two.map(func(p): return [p.global_position, p.look_yaw, p.busy])
+	var sides := [Vector3(0, 0, 4), Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(0, 0, -4), Vector3(3, 0, 3), Vector3(-3, 0, -3)]
+	var placed := 0
+	for p in two:
+		for side in sides.slice(placed * 3) + sides:
+			p.global_position = animal.global_position + side + Vector3.UP * 0.6
+			var d: Vector3 = animal.global_position - p.global_position
+			p.look_yaw = atan2(-d.x, -d.z)
+			p.busy = false
+			if wild._in_view(p, animal):
+				break
+		placed += 1
+	wild._seen_t.clear()
+	wild._watch(0.25)
+	var iid := animal.get_instance_id()
+	var keys: Array = wild._seen_t.keys().filter(func(k): return str(k).ends_with(":%d" % iid))
+	var each_ok: bool = keys.all(func(k): return absf(float(wild._seen_t[k]) - 0.25) < 0.001)
+	check(keys.size() == 2 and each_ok, "two players looking at one animal each count their own time (%s)" % [keys.map(func(k): return [k, wild._seen_t[k]])])
+	for i in two.size():
+		two[i].global_position = keep[i][0]
+		two[i].look_yaw = keep[i][1]
+		two[i].busy = keep[i][2]
 
 
 func client_guide_check():
