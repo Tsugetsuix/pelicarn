@@ -142,6 +142,8 @@ func delete_slot(i: int) -> void:
 func reset_state() -> void:
 	GameClock.day = 1
 	GameClock.time_of_day = GameClock.start_hour
+	GameClock._last_hour = int(GameClock.time_of_day)
+	GameClock.waited_today = 0
 	GameClock.paused = false
 	Archive.data = {}
 	Progress.reset()
@@ -209,7 +211,7 @@ func save() -> void:
 		return
 	var data := {
 		"version": 2,
-		"clock": {"day": GameClock.day, "time": GameClock.time_of_day},
+		"clock": {"day": GameClock.day, "time": GameClock.time_of_day, "waited_today": GameClock.waited_today},
 		"archive": Archive.data,
 		"progress": Progress.to_dict(),
 		"player": _vec(_host_player().global_position),
@@ -228,7 +230,7 @@ func save() -> void:
 	if anchor:
 		data.ship_anchor = anchor.island_id
 		location = str(anchor.get("island_name"))
-		if anchor != ship.current_anchor and ship.is_aboard(_host_player()):
+		if (anchor != ship.current_anchor or ship.traveling) and ship.is_aboard(_host_player()):
 			var local: Vector3 = ship.global_transform.affine_inverse() * _host_player().global_position
 			data.player = _vec(anchor.global_transform * local)
 	data.meta = {
@@ -250,6 +252,17 @@ func save() -> void:
 		data.enclosures.append(e.settings.duplicate())
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
 	for c in get_tree().get_nodes_in_group("creature"):
+		var on_ship: bool = ship != null and c.get_parent() == ship
+		var local: Vector3 = c.position
+		var at: Vector3 = c.global_position
+		var by: Node3D = c.carrier
+		if by and is_instance_valid(by):
+			at = by.global_position
+			if ship and ship.is_aboard(by):
+				on_ship = true
+				local = ship.global_transform.affine_inverse() * at
+				if anchor and (anchor != ship.current_anchor or ship.traveling):
+					at = anchor.global_transform * local
 		data.creatures.append({
 			"species": c.species_id,
 			"state": c.state,
@@ -257,11 +270,11 @@ func save() -> void:
 			"recovery": c.recovery,
 			"fed_today": c.fed_today,
 			"ate_right_food": c.ate_right_food,
-			"on_ship": ship != null and c.get_parent() == ship,
-			"local_position": _vec(c.position),
+			"on_ship": on_ship,
+			"local_position": _vec(local),
 			"days_unfed": c.days_unfed,
 			"found": _vec(c.found_position),
-			"position": _vec(c.global_position),
+			"position": _vec(at),
 			"enclosure": enclosures.find(c.enclosure),
 			"treatments": c.treatments,
 			"treat_bonus": c.treat_bonus,
@@ -288,6 +301,8 @@ func load_into(world: Node) -> void:
 		return
 	GameClock.day = int(data.clock.day)
 	GameClock.time_of_day = float(data.clock.time)
+	GameClock.waited_today = int(data.clock.get("waited_today", 0))
+	GameClock._last_hour = int(GameClock.time_of_day)
 	Archive.data = data.archive
 	for id in Archive.data:
 		Archive.data[id].rescues = int(Archive.data[id].rescues)

@@ -117,6 +117,8 @@ func _build_glass_walls() -> void:
 		while y < GLASS_WALL + GLASS_RISE - 0.05:
 			var band := 0.5
 			var top := minf(y + band, GLASS_WALL + GLASS_RISE)
+			if front and y < GLASS_DOOR_H:
+				top = minf(top, GLASS_DOOR_H)  # the glass above the doorway starts right at its top
 			var half := _glass_half_width(top)
 			if front and y < GLASS_DOOR_H:
 				# Panels either side of the doorway.

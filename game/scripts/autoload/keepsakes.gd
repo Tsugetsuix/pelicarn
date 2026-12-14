@@ -337,7 +337,8 @@ func from_dict(d: Dictionary) -> void:
 		trophies.append({"species": str(t.species), "day": int(t.day), "by": (t.by as Array).duplicate()})
 	for f in d.get("friends", []):
 		friends.append({"id": int(f.id), "species": str(f.species), "island": str(f.island),
-			"at": (f.at as Array).duplicate(), "day": int(f.day), "by": (f.by as Array).duplicate()})
+			"at": (f.at as Array).duplicate(), "day": int(f.day), "by": (f.by as Array).duplicate(),
+			"nature": str(f.get("nature", ""))})
 	_next_friend = int(d.get("next_friend", friends.size() + 1))
 	changed.emit()
 
