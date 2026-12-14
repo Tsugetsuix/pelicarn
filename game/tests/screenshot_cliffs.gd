@@ -12,7 +12,7 @@ var ids := ["puffin_isle", "gullrock", "saltmere", "hollowwood", "reedmarsh", "b
 var views := ["aerial", "coast", "close"]
 ## Hand-made islands: node path and the direction (from the centre) of their rocky side.
 const HAND := {
-	"puffin_isle": ["Island", Vector3(-1, 0, 0.6)],
+	"puffin_isle": ["Island", Vector3(-0.35, 0, -1)],
 	"bramble_isle": ["BrambleIsle", Vector3(0.3, 0, -1)],
 	"shell_cay": ["ShellCay", Vector3(-1, 0, -0.4)],
 	"redrock": ["Redrock", Vector3(0.2, 0, -1)],
