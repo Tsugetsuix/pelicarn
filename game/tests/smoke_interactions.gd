@@ -99,6 +99,15 @@ func run():
 	check(lit_count(c) == geo.size(), "every mesh glows (%d of %d)" % [lit_count(c), geo.size()])
 	check(events.any(func(e): return e[0] == "focus" and e[1] == c), "focus_changed(puffin) emitted")
 	print("   prompt: ", player._prompt)
+	var hm = FX.highlight_material()
+	check(hm.shader == FX.OUTLINE_SHADER and hm.next_pass == null, "focus is a thin outline only: no glow washing over the thing")
+	var people := 0
+	for n in get_nodes_in_group("interactable"):
+		if FX.is_person(n):
+			people += 1
+			if FX.highlight_geometry(n).size() > 0:
+				people = -999
+	check(people > 0, "people (NPCs, crew) never get an outline over their faces (%d checked)" % people)
 	await goto(c.global_position + Vector3(12, 0.3, 1.4), 0.0)
 	check(player._focused != c and lit_count(c) == 0, "glow removed when focus moves away")
 	var restored := true
@@ -116,6 +125,7 @@ func run():
 	check(lit_count(c) == 0, "no glow while carried")
 	await frames(20)
 	check(c.position.length() < 0.12, "eased into the hands (offset %.3f)" % c.position.length())
+	check(Vector2(c.body_visual.position.x - c._rest_pos.x, c.body_visual.position.z - c._rest_pos.z).length() < 0.02, "the animal sits in its basket, not off to one side (%s)" % c.body_visual.position)
 	await physics(3)
 	check(player._drop_plan.get("ok", false), "room to put it down on open ground")
 	await frames(3)
@@ -142,8 +152,14 @@ func run():
 
 	print("3. walls")
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
+	# Mid-hop and pacing off to one side (a pen pose) when it is picked up.
+	c.body_visual.position += Vector3(0.6, 0.0, 0.2)
+	FX.hop(c.body_visual, 0.3, 0.6)
+	await frames(5)
 	await press("interact")
 	check(player.carried == c, "picked up again")
+	await frames(45)
+	check(c.body_visual.position.distance_to(c._rest_pos) < 0.05, "picked up mid-hop off to one side: back in its basket (%s)" % c.body_visual.position)
 	var p0: Vector3 = player.global_position
 	# Wall face 1.05 in front: the usual spot is blocked, a closer one fits.
 	var wall := make_wall(p0 + Vector3(0, 1.0, -1.15))

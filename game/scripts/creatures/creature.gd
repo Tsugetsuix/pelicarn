@@ -93,6 +93,8 @@ var field_aid: Node = null
 @onready var mood_label: Label3D = $MoodLabel
 @onready var body_visual: Node3D = $Animal
 @onready var _rest_y: float = $Animal.position.y
+## Where the model sits in its basket/crate (the Animal node's scene position).
+@onready var _rest_pos: Vector3 = $Animal.position
 ## The model's animations (idle, walk, sleep, maybe fly), if it has any.
 var anim: AnimationPlayer = null
 
@@ -412,10 +414,30 @@ func _update_loose_look(_delta: float) -> void:
 		if field_aid:
 			field_aid.pose(body_visual, t)
 	elif carrier != null:
+		# Never drifts off its basket/crate sideways while carried.
+		body_visual.position.x = _rest_pos.x
+		body_visual.position.z = _rest_pos.z
 		if wriggle > 0.12:
 			body_visual.rotation = Vector3(sin(t * 17.0) * 0.25, sin(t * 11.0) * 0.5, sin(t * 23.0) * 0.35) * wriggle
 		elif state != State.READY:
 			body_visual.rotation = Vector3.ZERO
+
+
+## Looks only: the model back in its resting place in the basket or crate.
+func _settle_in_gear() -> void:
+	# Stop a hop or squash still running from its last pose.
+	InteractFX._begin_pos(body_visual)
+	InteractFX._end_pos(body_visual)
+	InteractFX._begin_scale(body_visual)
+	InteractFX._end_scale(body_visual)
+	body_visual.position = _rest_pos
+	body_visual.rotation = Vector3.ZERO
+	body_visual.scale = Vector3.ONE
+	_loose_look = false
+	if has_node("Basket"):
+		$Basket.visible = size() == "small"
+	if has_node("CarryGear"):
+		$CarryGear.visible = true
 
 
 ## Host: a squirming creature may slip out when its carrier sprints or jumps.
@@ -507,6 +529,10 @@ func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
 			if audio:
 				audio.play_sfx("wriggle_squeak", global_position, -3.0)
 	super.on_picked_up(by, carry_point)
+	# Back into its basket/crate first: a loose, pacing or first-aid pose
+	# left the model offset, and the hop below would keep it there (Romke's
+	# playtest: the animal sat off its carry crate).
+	_settle_in_gear()
 	# A startled little hop in the basket (looks only).
 	InteractFX.hop(body_visual, 0.14, 0.36)
 
