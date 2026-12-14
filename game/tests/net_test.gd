@@ -271,6 +271,7 @@ func run_host():
 	await host_living_check()
 	await host_restore_check()
 	await host_natures_check()
+	await host_upgrade_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -433,6 +434,7 @@ func run_client():
 	await client_living_check()
 	await client_restore_check()
 	await client_natures_check()
+	await client_upgrade_check()
 	await seconds(1.0)
 	sync.send("done")
 	# Stay until the host has checked everyone's name and chat.
@@ -914,6 +916,58 @@ func client_restore_check():
 
 ## Natures and wild groups: a patient's nature and two wild puffins grooming
 ## each other look the same on every machine.
+## Ship upgrades: client 1 orders a part at the workbench, the host takes the
+## order (supplies paid, scaffolding on every machine), and at dawn Nell's
+## finished part shows up for everyone.
+func host_upgrade_check():
+	var pr = root.get_node("Progress")
+	pr.supplies = 30
+	pr.reputation = 20
+	if pr.is_built("map_room"):
+		pr.built.erase("map_room")
+	pr.order = ""
+	pr.changed.emit()
+	net.push_now()
+	sync.send("upgrade_go")
+	var got := await wait_for(func(): return pr.order == "map_room", 15.0)
+	check(got, "a client's workbench order reached the host")
+	check(pr.supplies == 30 - int(UpgradesDB.upgrade("map_room").supplies), "the host took the supplies for it")
+	check(not pr.is_built("map_room"), "it isn't built straight away")
+	net.push_now()
+	await wait_for(func(): return sync.count("upgrade_ordered") == clients, 20.0)
+	var clock = root.get_node("GameClock")
+	pr.order_at = float(clock.day) * 24.0 + clock.time_of_day - 10.0
+	clock.skip_to_hour(6.2)
+	check(pr.is_built("map_room") and pr.order == "", "Nell finished it at dawn (host)")
+	net.push_now()
+	await wait_for(func(): return sync.count("upgrade_built") == clients, 20.0)
+
+
+func client_upgrade_check():
+	if not await wait_for(func(): return sync.count("upgrade_go") > 0, 60.0):
+		check(false, "the host never started the upgrade check")
+		return
+	var pr = root.get_node("Progress")
+	if index == 1:
+		await wait_for(func(): return pr.supplies >= 30, 5.0)
+		pr.order_upgrade("map_room")
+	var ordered := await wait_for(func(): return pr.order == "map_room", 15.0)
+	check(ordered, "we see the map room on order")
+	var site_ok := await wait_for(func():
+		var s = ship.get_node_or_null("ShipParts/BuildSite")
+		return s != null and s.get_meta("upgrade", "") == "map_room", 5.0)
+	check(site_ok, "Nell's scaffolding shows on our ship")
+	sync.send("upgrade_ordered", index)
+	var built := await wait_for(func(): return pr.is_built("map_room") and pr.order == "", 30.0)
+	check(built, "the finished map room reached us")
+	var gone := await wait_for(func():
+		var s = ship.get_node_or_null("ShipParts/BuildSite")
+		return s == null or s.is_queued_for_deletion(), 5.0)
+	check(gone, "the scaffolding is gone on our ship")
+	check(ship.get_node("MapRoom").visible, "the map room appears on our ship")
+	sync.send("upgrade_built", index)
+
+
 func host_natures_check():
 	var wl = root.get_node("Wildlife")
 	var pf = puffin()

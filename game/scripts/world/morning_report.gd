@@ -49,6 +49,9 @@ static func lines(tree: SceneTree) -> Array:
 			out.append(["heart", "The %s is nearly well (%d%%)." % [name, int(c.recovery)]])
 		else:
 			out.append(["heart", "The %s is recovering (%d%%)." % [name, int(c.recovery)]])
+	if progress and str(progress.finished) != "" and int(progress.finished_day) == _day(tree):
+		var f: Dictionary = UpgradesDB.upgrade(str(progress.finished))
+		out.push_front(["upgrade", "Nell finished the %s overnight. Go and have a look!" % str(f.get("name", "")).to_lower()])
 	if progress:
 		var u: Dictionary = progress.affordable_upgrade()
 		if not u.is_empty():
@@ -67,6 +70,10 @@ static func lines(tree: SceneTree) -> Array:
 	else:
 		out.append(["rumour", rumour(tree, ship, archive)])
 	return out
+
+
+static func _day(tree: SceneTree) -> int:
+	return tree.root.get_node("GameClock").day if tree.root.has_node("GameClock") else 1
 
 
 ## One rumour line: usually about a species not yet in the archive.

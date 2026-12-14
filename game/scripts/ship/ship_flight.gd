@@ -18,8 +18,8 @@ extends Node
 signal pilot_changed(peer_id: int)
 
 ## Throttle telegraph: step -> fraction of MAX_SPEED.
-const THROTTLE := {-1: -0.3, 0: 0.0, 1: 0.34, 2: 0.67, 3: 1.0}
-const THROTTLE_NAMES := {-1: "Slow astern", 0: "Stop", 1: "Slow ahead", 2: "Half ahead", 3: "Full ahead"}
+const THROTTLE := {-1: -0.3, 0: 0.0, 1: 0.34, 2: 0.67, 3: 1.0, 4: UpgradesDB.FULL_STEAM}
+const THROTTLE_NAMES := {-1: "Slow astern", 0: "Stop", 1: "Slow ahead", 2: "Half ahead", 3: "Full ahead", 4: "Full steam"}
 const MAX_SPEED := 24.0
 const ACCEL := 3.0            # m/s per second (heavy)
 const MAX_YAW := 0.32         # rad/s at full wheel
@@ -139,9 +139,14 @@ func leave_helm() -> void:
 func set_input(peer: int, new_throttle: int, new_turn: float, new_lift: float) -> void:
 	if peer != pilot_peer:
 		return
-	throttle = clampi(new_throttle, -1, 3)
+	throttle = clampi(new_throttle, -1, max_throttle())
 	turn = clampf(new_turn, -1.0, 1.0)
 	lift = clampf(new_lift, -1.0, 1.0)
+
+
+## The top throttle notch: 4 ("Full steam") once the steam boiler is built.
+static func max_throttle() -> int:
+	return 4 if Progress.is_built("steam_boiler") else 3
 
 
 func _pilot_present() -> bool:
@@ -269,7 +274,8 @@ func _fly(delta: float) -> void:
 	speed = move_toward(speed, target_speed, ACCEL * delta)
 	var steer := clampf(0.45 + absf(speed) / 10.0, 0.45, 1.0)
 	yaw_rate = move_toward(yaw_rate, -turn * MAX_YAW * steer, YAW_ACCEL * delta)
-	vspeed = move_toward(vspeed, lift * MAX_CLIMB, CLIMB_ACCEL * delta)
+	var climb := MAX_CLIMB * (UpgradesDB.STORM_CLIMB if Progress.is_built("storm_sails") else 1.0)
+	vspeed = move_toward(vspeed, lift * climb, CLIMB_ACCEL * delta)
 	var sky := _sky()
 	var want_wind: Vector3 = sky.wind_at(ship.global_position) if sky else Vector3.ZERO
 	in_stream = want_wind.length() > 1.0
@@ -296,7 +302,7 @@ func _fly(delta: float) -> void:
 	# deck stays easy to walk).
 	var spd := clampf(absf(speed) / MAX_SPEED, 0.0, 1.0)
 	_roll = lerpf(_roll, clampf(yaw_rate / MAX_YAW, -1.0, 1.0) * LEAN_ROLL * spd, 1.0 - exp(-1.5 * delta))
-	_pitch = lerpf(_pitch, clampf(vspeed / MAX_CLIMB, -1.0, 1.0) * 0.025, 1.0 - exp(-1.5 * delta))
+	_pitch = lerpf(_pitch, clampf(vspeed / climb, -1.0, 1.0) * 0.025, 1.0 - exp(-1.5 * delta))
 	_move_ship(Transform3D(Basis.from_euler(Vector3(_pitch, _yaw, _roll)), pos))
 
 
@@ -365,9 +371,12 @@ func _bump_ahead(pos: Vector3, vel: Vector3) -> Vector3:
 
 
 func _bump(dir: Vector3) -> void:
-	speed = -signf(speed) * minf(absf(speed) * 0.35 + 1.0, 4.0)
-	wind = -dir * 2.0
-	_stun = 1.6
+	# Brass plating: the hull shrugs a bump off (shorter stop, smaller bounce).
+	var plated := Progress.is_built("brass_plating")
+	var bounce := UpgradesDB.PLATED_BOUNCE if plated else 1.0
+	speed = -signf(speed) * minf(absf(speed) * 0.35 + 1.0, 4.0) * bounce
+	wind = -dir * 2.0 * bounce
+	_stun = UpgradesDB.PLATED_STUN if plated else 1.6
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_sfx"):
 		audio.play_sfx("ship_bump", ship.global_position)

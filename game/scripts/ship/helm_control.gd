@@ -172,7 +172,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _set_throttle(v: int) -> void:
-	_throttle = clampi(v, -1, 3)
+	_throttle = clampi(v, -1, FlightScript.max_throttle())
 	_send(true)
 
 
@@ -199,6 +199,10 @@ func _send(now: bool) -> void:
 	var flight := _flight()
 	if flight == null:
 		return
+	if _throttle == 4:
+		var ach := get_node_or_null("/root/Achievements")
+		if ach and ach.has_method("unlock"):
+			ach.unlock("full_steam")  # this machine's pilot; unlock() ignores repeats
 	if multiplayer.is_server():
 		flight.set_input(_local_peer(), _throttle, _turn, _lift)
 	elif now:
@@ -208,7 +212,7 @@ func _send(now: bool) -> void:
 
 ## Test helper: steer as if keys were held (throttle step, wheel, lift).
 func test_controls(throttle_step: int, wheel: float, climb: float) -> void:
-	_throttle = clampi(throttle_step, -1, 3)
+	_throttle = clampi(throttle_step, -1, FlightScript.max_throttle())
 	_turn = wheel
 	_lift = climb
 	_send(true)
@@ -296,7 +300,7 @@ static func compass(deg: float) -> String:
 func _update_hud() -> void:
 	var flight := _flight()
 	var bars := ""
-	for i in range(1, 4):
+	for i in range(1, FlightScript.max_throttle() + 1):
 		bars += "■" if _throttle >= i else "□"
 	var tname: String = FlightScript.THROTTLE_NAMES.get(_throttle, "")
 	var hdg: float = flight.heading()

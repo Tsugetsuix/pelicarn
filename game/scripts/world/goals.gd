@@ -178,8 +178,12 @@ static func _progress_goals(progress: Node, tree: SceneTree, ship: Node) -> Arra
 	# Things to start.
 	var u: Dictionary = progress.affordable_upgrade()
 	if not u.is_empty():
-		goals.append([8, "You can afford the %s. Build it at Nell's workbench." % u.name.to_lower(),
+		var verb := "Order" if UpgradesDB.is_overnight(str(u.id)) else "Build"
+		goals.append([8, "You can afford the %s. %s it at Nell's workbench." % [u.name.to_lower(), verb],
 			_ship_node(ship, "Workbench")])
+	if str(progress.order) != "":
+		var o: Dictionary = UpgradesDB.upgrade(str(progress.order))
+		goals.append([9, "Nell is building the %s tonight. It'll be ready in the morning." % str(o.get("name", "")).to_lower(), null])
 	var fetchers := {"ada": ["Dr. Ada", "Agnes's seaweed salve on Gullrock Skerries", "the sick bay"],
 		"juno": ["Juno", "Tam's log page in Saltmere Harbour", "the map room"]}
 	for crew_id in fetchers:

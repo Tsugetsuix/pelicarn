@@ -200,10 +200,13 @@ func run():
 	Pr.supplies = 20; Pr.reputation = 3; Pr.changed.emit()
 	await frames(2)
 	for b in hud._workshop_list.find_children("*", "Button", true, false):
-		if not b.disabled and b.text.begins_with("Build Second"):
+		if not b.disabled and b.text.begins_with("Order Second"):
 			b.pressed.emit()
 	await frames(2)
 	hud._close_workshop()
+	# Ship parts are built overnight by Nell (UpgradesDB.FINISH_HOUR); skip the night's work.
+	check(Pr.order == "enclosure_2", "the workbench orders the second enclosure")
+	Pr.finish_order()
 	for id in ["galley", "crows_nest", "fog_lantern"]:
 		print("   build ", id, ": ", Pr.build(id))
 	print("   built=", Pr.built, " supplies=", Pr.supplies, " steam: ", Pr.why_not("steam_boiler"))

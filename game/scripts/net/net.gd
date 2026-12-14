@@ -894,9 +894,10 @@ func request_build(id: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _request_build(id: String) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	# Only a player who is in the game can build (Progress.build checks the cost).
+	# Only a player who is in the game can build (Progress checks the cost;
+	# ship parts become Nell's overnight order, tools are handed over).
 	if is_host() and player_for_peer(sender) != null:
-		run_for_peer(sender, func() -> void: Progress.build(id))
+		run_for_peer(sender, func() -> void: Progress.order_upgrade(id))
 		push_now()
 
 
