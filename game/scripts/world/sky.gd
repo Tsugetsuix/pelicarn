@@ -406,7 +406,7 @@ func crate_near_ship(ship: Node3D, range_m: float) -> Node3D:
 	var best_d := INF
 	for c in crates():
 		var crate := c as Node3D
-		if crate.get_meta("reel_t", -1.0) >= 0.0:
+		if crate.get_meta("reel_t", -1.0) >= 0.0 or bool(crate.get_meta("net_reel", false)):
 			continue
 		var d := hull_distance(ship, crate.global_position)
 		if d <= range_m and d < best_d:

@@ -403,8 +403,8 @@ func put_food(item: CareItem) -> bool:
 func serve_waiting_food(p: Node) -> void:
 	if not multiplayer.is_server() or not bool(settings.get("bowl", false)):
 		return
-	settings["bowl"] = false
-	p.feed(settings.food)
+	if p.feed(settings.food):
+		settings["bowl"] = false
 
 
 ## Host: pour a full bucket into the basin, or scoop the basin out with an

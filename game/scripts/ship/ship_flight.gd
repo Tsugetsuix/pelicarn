@@ -353,7 +353,11 @@ func _collect(n: Node) -> void:
 func _keep_off_ground(pos: Vector3, delta: float) -> Vector3:
 	var need := 0.0
 	var basis := Basis.from_euler(Vector3(0.0, _yaw, 0.0))
-	for p in KEEL:
+	var keel: Array = KEEL
+	var aft := ship.get_node_or_null("AftDeck") as Node3D
+	if aft and aft.visible:
+		keel = KEEL + [Vector3(0, 1, 62), Vector3(0, 1, 86)]
+	for p in keel:
 		var w: Vector3 = pos + basis * p
 		var hit := _ray(w + Vector3.UP * 60.0, w - Vector3.UP * CLEARANCE)
 		if not hit.is_empty():

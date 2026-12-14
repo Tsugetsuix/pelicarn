@@ -177,7 +177,9 @@ static func care_mult(creature: Node) -> float:
 		"grumpy":
 			var pen: Node = creature.get("enclosure")
 			var clean: bool = pen != null and pen.has_method("is_clean") and bool(pen.call("is_clean"))
-			return 1.2 if clean else 0.85
+			if clean:
+				return 1.2
+			return 1.0 if pen != null and pen.has_method("mess_count") and int(pen.call("mess_count")) == 0 else 0.85
 	return 1.0
 
 

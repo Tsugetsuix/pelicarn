@@ -587,6 +587,8 @@ func slip_out() -> bool:
 # --- Carrying -----------------------------------------------------------
 
 func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
+	# Remembered for the treatment table: how well its pen was looking after it.
+	set_meta("needs_met_at_pickup", needs_met().size() if enclosure else 0)
 	enclosure = null
 	if multiplayer.is_server():
 		var w: float = brain.wriggle_on_pickup() if is_loose() else 0.0
@@ -850,7 +852,7 @@ func _on_day_started(_day: int) -> void:
 		if state == State.IN_CARE and recovery >= 100.0:
 			state = State.READY
 			Events.notify("The %s is up and about again. It looks ready to go home!" % species_short_name())
-	else:
+	elif state == State.IN_CARE:
 		days_unfed += 1
 		if days_unfed >= DAYS_WITHOUT_FOOD_LIMIT:
 			_pass_away()

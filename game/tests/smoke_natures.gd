@@ -141,6 +141,17 @@ func run():
 	var no_treat: float = c.nightly_recovery(met)
 	c.treat_today = true
 	check(c.nightly_recovery(met) > no_treat, "greedy heals better after its treat")
+	# Grumpy: a pen with no droppings yet is neutral, droppings cost, swept helps.
+	c.nature = "grumpy"
+	enc.settings.mess = 0
+	enc.settings.swept = false
+	check(is_equal_approx(Natures.care_mult(c), 1.0), "grumpy: no droppings yet is no penalty")
+	enc.settings.mess = 1
+	check(Natures.care_mult(c) < 1.0, "grumpy: droppings slow it")
+	enc.settings.mess = 0
+	enc.settings.swept = true
+	check(Natures.care_mult(c) > 1.0, "grumpy: a swept pen helps")
+	enc.settings.swept = false
 
 	print("4. pen behaviour and wishes")
 	player.global_position = enc.global_position + Vector3(8, 0.3, 8)
