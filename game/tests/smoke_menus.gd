@@ -175,6 +175,29 @@ func run():
 	title._refresh_menu()
 	check(not title._continue.visible and title._load.disabled, "no saves: Continue hidden")
 
+	print("9. loading picture (round 5 video review: no black screen)")
+	menus.change_scene("res://scenes/world/test_island.tscn")
+	var shown = null
+	for i in 400:
+		await process_frame
+		if menus.loading_screen() != null:
+			shown = menus.loading_screen()
+			break
+	check(shown != null, "loading the world shows the loading picture")
+	if shown:
+		await frames(2)
+		var pics: Array = shown.find_children("*", "TextureRect", true, false).filter(func(t): return t.texture != null)
+		check(pics.size() >= 2, "with the picture and the logo (%d)" % pics.size())
+		check(shown.tip_text() != "" and not shown.tip_text().contains("{"), "and a tip with its keys filled in (%s)" % shown.tip_text())
+	var loaded := false
+	for i in 2000:
+		await process_frame
+		if current_scene != null and current_scene.is_in_group("world") and menus.loading_screen() == null and not menus._changing:
+			loaded = true
+			break
+	check(loaded, "the world is loaded and the picture fades away")
+	await frames(5)
+
 	for i in range(1, 4):
 		sg.delete_slot(i)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + "pelicarn_save.json.migrated"))

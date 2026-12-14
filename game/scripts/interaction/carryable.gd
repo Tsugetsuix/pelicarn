@@ -6,6 +6,10 @@ extends StaticBody3D
 ## Any player can carry it, which keeps it co-op-ready.
 
 const CarryFeel := preload("res://scripts/interaction/carry_feel.gd")
+## Seconds an animal takes to be lowered from the hands when put down (a
+## gentle lower, not a drop; push 1 part B). Other things keep DROP_TIME.
+const PUT_DOWN_TIME := 0.45
+const DROP_TIME := 0.18
 
 @export var display_name: String = "object"
 
@@ -67,8 +71,12 @@ func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 	global_position = hit.position if hit else spot
 	global_rotation = Vector3(0.0, facing_y, 0.0)
 	collision_layer = _collision_layer
-	# Looks only: it's already on the ground; its visuals ease down from the hands.
-	InteractFX.ease_visual_from(self, from, 0.18)
+	# Looks only: it's already on the ground; its visuals ease down from the
+	# hands (an animal slowly and evenly, set down with care).
+	if is_in_group("creature"):
+		InteractFX.ease_visual_from(self, from, PUT_DOWN_TIME, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+	else:
+		InteractFX.ease_visual_from(self, from, DROP_TIME)
 
 
 ## A small "no" shake while carried (e.g. there's no room to put it down).

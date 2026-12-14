@@ -3,8 +3,24 @@ extends Node
 ## the carrier's hands, then lets it sway and bob a little as they move.
 ## It only moves the thing relative to the hands; it removes itself as soon
 ## as the thing is put down.
+##
+## Careful carry (push 1 part B, concept 07): a small animal in its basket is
+## held a little higher and further out (BASKET_HOLD; character_anim.gd puts
+## both hands on the basket's sides), the basket is deeper (BASKET_SHAPE) so
+## the animal sits in it and peeks out over the rim, breathing and looking
+## about now and then (looks only, every machine).
 
 const EASE_TIME := 0.15
+## Added to the carry point for a small animal's basket (metres: up, back).
+const BASKET_HOLD := Vector3(0.0, 0.16, 0.05)
+## The basket while carried: narrower and deeper (scale of its mesh).
+const BASKET_SHAPE := Vector3(0.62, 1.7, 0.62)
+## How far the animal sinks into the deeper basket, and how much it peeks up.
+const PEEK_SINK := 0.02
+const PEEK_UP := 0.035
+## How far it looks left and right (radians), and how often (seconds).
+const PEEK_TURN := 0.55
+const PEEK_EVERY := 2.6
 
 var item: Node3D
 var carrier: Node3D
@@ -15,6 +31,14 @@ var _phase := 0.0
 var _tilt := Vector3.ZERO
 var _lift := 0.0
 var _wiggle := 0.0
+var _basket: Node3D = null
+var _basket_pos := Vector3.ZERO
+var _basket_scale := Vector3.ONE
+var _hold := Vector3.ZERO
+var _peek_t := 0.0
+var _peek_yaw := 0.0
+var _peek_want := 0.0
+var _peek_wait := 0.8
 
 
 ## Call right after the item was parented to the hands. `from` is where it
@@ -27,7 +51,41 @@ func setup(the_item: Node3D, by: Node3D, from: Transform3D) -> void:
 		var rel := hands.global_transform.affine_inverse() * from
 		_from_pos = rel.origin
 		_from_rot = rel.basis.orthonormalized().get_rotation_quaternion()
+	_setup_basket()
 	_apply(0.0)
+
+
+## A small animal in its basket: hold it out, deepen the basket.
+func _setup_basket() -> void:
+	if item == null or not item.is_in_group("creature") or not item.has_method("size") \
+			or str(item.call("size")) != "small":
+		return
+	_basket = item.get_node_or_null("Basket") as Node3D
+	if _basket == null:
+		return
+	_hold = BASKET_HOLD
+	_basket_pos = _basket.position
+	_basket_scale = _basket.scale
+	var height := 0.18
+	var mi := _basket as MeshInstance3D
+	if mi and mi.mesh:
+		height = mi.mesh.get_aabb().size.y * _basket_scale.y
+	_basket.scale = _basket_scale * BASKET_SHAPE
+	# Its bottom stays where it was; the deeper sides come up round the animal.
+	_basket.position = _basket_pos + Vector3(0.0, height * (BASKET_SHAPE.y - 1.0) * 0.5, 0.0)
+
+
+func _exit_tree() -> void:
+	if _basket and is_instance_valid(_basket):
+		_basket.scale = _basket_scale
+		_basket.position = _basket_pos
+		_basket = null
+		# The animal back on its resting spot (no peek left over).
+		var body := item.get("body_visual") as Node3D if item and is_instance_valid(item) else null
+		var rest: Variant = item.get("_rest_y") if body else null
+		if body and rest != null:
+			body.position.y = float(rest)
+			body.rotation.y = 0.0
 
 
 ## A quick side-to-side "no" shake, e.g. when there's no room to put it down.
@@ -72,6 +130,30 @@ func _apply(delta: float) -> void:
 		_wiggle = maxf(0.0, _wiggle - delta)
 		shake = sin(_wiggle * 40.0) * 0.22 * (_wiggle / 0.45)
 
-	item.position = _from_pos * (1.0 - e) + Vector3(0.0, bob + _lift, 0.0)
+	item.position = _from_pos * (1.0 - e) + _hold * e + Vector3(0.0, bob + _lift, 0.0)
 	var sway := Quaternion.from_euler(Vector3(_tilt.x, shake, _tilt.z))
 	item.quaternion = _from_rot.slerp(Quaternion.IDENTITY, e) * sway
+	if _basket:
+		_peek(delta)
+
+
+## The animal peeks out over the rim: breathes, pops up a little and looks
+## about now and then (after its startled hop on being picked up).
+func _peek(delta: float) -> void:
+	_peek_t += delta
+	if _peek_t < 0.5:
+		return
+	var body := item.get("body_visual") as Node3D
+	var rest: Variant = item.get("_rest_y")
+	if body == null or rest == null:
+		return
+	_peek_wait -= delta
+	if _peek_wait <= 0.0:
+		_peek_wait = randf_range(PEEK_EVERY * 0.6, PEEK_EVERY * 1.4)
+		_peek_want = 0.0 if absf(_peek_want) > 0.01 else randf_range(-PEEK_TURN, PEEK_TURN)
+	_peek_yaw = lerpf(_peek_yaw, _peek_want, 1.0 - exp(-4.0 * delta))
+	var up := absf(_peek_yaw) / PEEK_TURN
+	body.position.y = float(rest) - PEEK_SINK + PEEK_UP * up + sin(_peek_t * 2.4) * 0.004
+	# A wriggling animal sets its own turn (creature.gd); a calm one looks about.
+	if float(item.get("wriggle")) <= 0.12:
+		body.rotation.y = _peek_yaw

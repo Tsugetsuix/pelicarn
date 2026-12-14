@@ -171,6 +171,13 @@ func run_host():
 		check(ac != null and ac.in_aid and ac.field_aid.user_peer == aid_peer and not ac.is_loose(),
 			"host: the client is giving the puffin first aid; it holds still (%s)" % (ac.injury if ac else "?"))
 		check(ac != null and ac.field_aid.open_ui() == null, "host: the client's first-aid game didn't open on the host")
+		# Push 1 part B: the close shot is only theirs; we see them kneel.
+		var CC = load("res://scripts/care/care_closeup.gd")
+		check(CC.current(self) == null and player.camera.current, "host: no close shot here, our own camera stays")
+		var aider: Node3D = net.player_for_peer(aid_peer)
+		await seconds(0.2)
+		check(aider != null and aider.has_meta("care_pose") and str(aider.get_meta("care_pose").pose) == "kneel",
+			"host: the client kneels by the puffin (from the synced first aid)")
 		sync.send("aid_seen")
 		if clients >= 2:
 			# Watch for the helper here (client 1 finishes soon after it sees one).
@@ -298,6 +305,7 @@ func run_host():
 	await host_living_check()
 	await host_restore_check()
 	await host_natures_check()
+	await host_release_check()
 	await host_upgrade_check()
 	await host_livery_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
@@ -465,6 +473,7 @@ func run_client():
 	await client_living_check()
 	await client_restore_check()
 	await client_natures_check()
+	await client_release_check()
 	await client_upgrade_check()
 	await client_livery_check()
 	await seconds(1.0)
@@ -568,6 +577,8 @@ func host_guide_check():
 	if not have:
 		tut.guide_enabled = false
 		return
+	# Round 5 video review: no free discoveries while she leads.
+	check(tut.discovery_held("herring_gull") and tut.discovery_held("puffin"), "nothing is discovered while Wren leads (host decides)")
 	await seconds(2.0)
 	sync.send("guide_at", tut.guide().global_position)
 	await wait_for(func(): return sync.count("saw_guide") == clients, 30.0)
@@ -578,6 +589,45 @@ func host_guide_check():
 	check(tut.guide() == null and ship.get_node("Archivist").visible, "guide gone on the host, ship's Wren back")
 	sync.send("guide_gone")
 	await wait_for(func(): return sync.count("saw_guide_gone") == clients, 30.0)
+	host_sight_per_player_check()
+
+
+## Round 5 video review: the sighting timer is kept per player, so two
+## players looking at one animal don't make it count double.
+func host_sight_per_player_check():
+	var wild = root.get_node("Wildlife")
+	var players: Array = get_nodes_in_group("player")
+	var animal: Node3D = null
+	for w in get_nodes_in_group("wildlife"):
+		if w.is_loose():
+			animal = w
+			break
+	if animal == null or players.size() < 2:
+		check(false, "a wild animal and two players to test sighting with")
+		return
+	var two: Array = players.slice(0, 2)
+	var keep: Array = two.map(func(p): return [p.global_position, p.look_yaw, p.busy])
+	var sides := [Vector3(0, 0, 4), Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(0, 0, -4), Vector3(3, 0, 3), Vector3(-3, 0, -3)]
+	var placed := 0
+	for p in two:
+		for side in sides.slice(placed * 3) + sides:
+			p.global_position = animal.global_position + side + Vector3.UP * 0.6
+			var d: Vector3 = animal.global_position - p.global_position
+			p.look_yaw = atan2(-d.x, -d.z)
+			p.busy = false
+			if wild._in_view(p, animal):
+				break
+		placed += 1
+	wild._seen_t.clear()
+	wild._watch(0.25)
+	var iid := animal.get_instance_id()
+	var keys: Array = wild._seen_t.keys().filter(func(k): return str(k).ends_with(":%d" % iid))
+	var each_ok: bool = keys.all(func(k): return absf(float(wild._seen_t[k]) - 0.25) < 0.001)
+	check(keys.size() == 2 and each_ok, "two players looking at one animal each count their own time (%s)" % [keys.map(func(k): return [k, wild._seen_t[k]])])
+	for i in two.size():
+		two[i].global_position = keep[i][0]
+		two[i].look_yaw = keep[i][1]
+		two[i].busy = keep[i][2]
 
 
 func client_guide_check():
@@ -636,6 +686,9 @@ func carry_puffin():
 	check(aiding and c.field_aid.user_peer == net.local_peer_id(),
 		"E on the hurt puffin: the host started our first aid (%s), its game opened here" % c.injury)
 	check(player.carried == null and not c.is_loose(), "not carried yet, and it holds still during the first aid")
+	var CC = load("res://scripts/care/care_closeup.gd")
+	var cc = CC.current(self)
+	check(cc != null and cc.camera().current and cc.player == player, "the close shot on the puffin opened here, for our own player")
 	sync.send("aid_open")
 	if clients >= 2:
 		# Client 2 comes over and holds it still; finish once it says so.
@@ -651,6 +704,8 @@ func carry_puffin():
 	check(got, "picked up the puffin (the host agreed)")
 	check(c.aided and absf(c.aid_score - 0.85) < 0.02, "our first aid result reached the host (score %.2f)" % c.aid_score)
 	check(c.get_parent() == player.carry_point, "puffin in our hands")
+	var back := await wait_for(func(): return CC.current(self) == null and player.camera.current, 3.0)
+	check(back, "the close shot blended back to our own camera")
 	await seconds(0.3)
 	sync.send("carrying", load("res://scripts/world/goals.gd").current(self))
 	await seconds(0.5)
@@ -689,6 +744,10 @@ func help_first_aid():
 	await press("interact")
 	var holding := await wait_for(func(): return c.field_aid.helper_peer == net.local_peer_id(), 5.0)
 	check(holding, "our E holds it still for them (the host agreed)")
+	await seconds(0.2)
+	check(player.has_meta("care_pose") and str(player.get_meta("care_pose").pose) == "kneel"
+		and load("res://scripts/care/care_closeup.gd").current(self) == null,
+		"holding it still: we kneel too, without a close shot of our own")
 	sync.send("helping")
 	var carried_by := [null]
 	var done := await wait_for(func():
@@ -1113,6 +1172,87 @@ func client_natures_check():
 				and a.brain.social_kind == "groom" and b.brain.social_kind == "groom", 8.0)
 		check(seen, "we see the wild puffins' natures and their grooming")
 	sync.send("natures_seen", index)
+
+
+## The release moment (push 1 C): the host frees a healed patient that
+## client 1 was "carrying"; every machine sees the basket and the animal in
+## state RELEASE; client 1 (the releaser) skips it with E, through the host.
+## The rescue counts once.
+func host_release_check():
+	var Ar = root.get_node("Archive")
+	await wait_for(func(): return sync.count("release_ready") == clients, 60.0)
+	var c1 = null
+	for r in sync.received("release_ready"):
+		if int(r[1]) == 1:
+			c1 = net.player_for_peer(r[0])
+	if c1 == null:
+		check(false, "client 1's player for the release check")
+		sync.send("release", [])
+		return
+	var p = load("res://scenes/props/injured_puffin.tscn").instantiate()
+	scene.add_child(p)
+	await frames(2)
+	p.global_position = c1.global_position + Vector3(0, 0.5, 0)
+	p.state = 2
+	p.recovery = 100.0
+	p.injury = ""
+	var before: int = int(Ar.data.get("puffin", {}).get("rescues", 0))
+	var known_before: Array = get_nodes_in_group("wildlife")
+	p._release(c1)
+	var freed = null
+	for w in get_nodes_in_group("wildlife"):
+		if w not in known_before:
+			freed = w
+	check(freed != null and freed.brain.state == freed.brain.S.RELEASE, "host: the freed puffin is in its release moment")
+	check(int(Ar.data.puffin.rescues) == before + 1, "host: the rescue counted once")
+	if freed == null:
+		sync.send("release", [])
+		return
+	check(freed.brain.release_peer == c1.get_multiplayer_authority(), "host: it knows who let it go (peer %d)" % freed.brain.release_peer)
+	net.push_now()
+	var started := Time.get_ticks_msec()
+	sync.send("release", [net._net_id(freed), c1.get_multiplayer_authority(), before + 1])
+	var ended := await wait_for(func(): return freed.brain.state != freed.brain.S.RELEASE, 15.0)
+	var took := float(Time.get_ticks_msec() - started) / 1000.0
+	check(ended, "host: the release moment ends (%.1f s)" % took)
+	check(sync.count("release_skipped") > 0 and took < float(load("res://scripts/creatures/release_moment.gd").DONE_AT) - 0.5, "host: the releaser's E cut it short (%.1f s)" % took)
+	await wait_for(func(): return sync.count("release_seen") == clients, 20.0)
+	check(int(Ar.data.puffin.rescues) == before + 1, "host: still counted once")
+
+
+func client_release_check():
+	sync.send("release_ready", index)
+	if not await wait_for(func(): return sync.count("release") > 0, 60.0):
+		check(false, "the host never started the release check")
+		return
+	var info: Array = sync.received("release")[0][1]
+	if info.size() < 3:
+		sync.send("release_seen", index)
+		return
+	var id := int(info[0])
+	var find := func():
+		for w in get_nodes_in_group("wildlife"):
+			if w.has_meta("net_id") and int(w.get_meta("net_id")) == id:
+				return w
+		return null
+	var seen := await wait_for(func():
+		var w = find.call()
+		return w != null and w.brain.state == w.brain.S.RELEASE and w.get_node_or_null("ReleaseMoment") != null, 8.0)
+	check(seen, "we see the release moment (state and looks)")
+	var w = find.call()
+	check(w != null and w.brain.release_peer == int(info[1]), "we know who let it go")
+	check(scene.find_child("ReleaseBasket", true, false) != null, "the basket is set down here too")
+	var rescues_ok := await wait_for(func(): return int(root.get_node("Archive").data.get("puffin", {}).get("rescues", 0)) == int(info[2]), 5.0)
+	check(rescues_ok, "the rescue count reached us (once)")
+	if index == 1 and w:
+		await seconds(1.0)
+		w.get_node("ReleaseMoment").skip()
+		sync.send("release_skipped", index)
+	var ended := await wait_for(func():
+		var x = find.call()
+		return x == null or x.brain.state != x.brain.S.RELEASE, 15.0)
+	check(ended, "and we see it end")
+	sync.send("release_seen", index)
 
 
 ## Make the ship yours: client 1 opens the paint locker through the host (the

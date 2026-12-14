@@ -240,6 +240,24 @@ func guide_leading() -> bool:
 	return b >= 0 and b < GuideScript.Beat.HANDOFF
 
 
+## Round 5 video review: no free discoveries. While Wren greets and leads
+## (GREET, LEAD) nothing is found; after that, until her patient's species
+## is in the notebook, only that species can be (so the hurt animal is the
+## first one you find). False once she is gone (skipped or finished).
+func discovery_held(species_id: String) -> bool:
+	var g := guide()
+	if g == null:
+		return false
+	if int(g.beat) <= GuideScript.Beat.LEAD:
+		return true
+	var p: Variant = g.get("patient")
+	if p == null or not is_instance_valid(p) or not (p is Node3D) or int(g.beat) >= GuideScript.Beat.HANDOFF:
+		return false
+	var psid := str((p as Node3D).get("species_id"))
+	var archive := get_node_or_null("/root/Archive")
+	return psid != species_id and archive != null and not bool(archive.is_discovered(psid))
+
+
 ## Host: Wren leaves at once (skip, tests). She won't come back in this world.
 func dismiss_guide() -> void:
 	_guide_closed = true

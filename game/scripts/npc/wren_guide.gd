@@ -209,7 +209,7 @@ func _think(dt: float) -> void:
 	_watch_scares()
 	match beat:
 		Beat.GREET:
-			if _beat_time > OpeningDB.GREET_SECONDS or near_d > 8.0:
+			if (_beat_time > OpeningDB.GREET_SECONDS and not is_talking()) or near_d > 8.0:
 				_set_beat(Beat.LEAD)
 		Beat.LEAD:
 			if _players_near(patient.global_position, OpeningDB.SNEAK_RANGE) \
@@ -217,7 +217,8 @@ func _think(dt: float) -> void:
 				_set_beat(Beat.SNEAK)
 		Beat.SNEAK:
 			if _crouched_near():
-				_set_beat(Beat.TREAT)
+				# A treat already lying by it: no "toss it a treat" (round 5).
+				_set_beat(Beat.AID if _treat_near() else Beat.TREAT)
 		Beat.TREAT:
 			if _treat_near():
 				_set_beat(Beat.AID)
@@ -270,6 +271,9 @@ func _set_beat(b: int) -> void:
 		return
 	if b in DONE_BEATS:
 		_forget_old_lines()
+		# A friend joining now must not replay a line that is no longer true.
+		say_line = ""
+		_talk_t = 0.0
 	beat = b
 	_beat_time = 0.0
 	_path.clear()
@@ -287,7 +291,8 @@ func _set_beat(b: int) -> void:
 		Beat.RETURN:
 			_say("aided")
 		Beat.TABLE:
-			if patient and int(patient.get("treatments")) == 0:
+			# Not while it is already on the table (never ask for what's done).
+			if patient and int(patient.get("treatments")) == 0 and not bool(patient.get("in_treatment")):
 				_say("table")
 		Beat.PEN:
 			_say("feed")
@@ -371,8 +376,11 @@ func _speak(delta: float) -> void:
 	if _say_t <= 0.0 and not _queue.is_empty():
 		say_line = _queue.pop_front()
 		say_serial += 1
-		_say_t = OpeningDB.SAY_GAP
-		_talk_t = 2.4
+		# Round 5 video review: each line gets its reading time; she stands
+		# and faces whoever listens meanwhile (_move), and the next line waits
+		# until this one's subtitle is gone.
+		_talk_t = OpeningDB.line_seconds(say_line)
+		_say_t = _talk_t + OpeningDB.LINE_HOLD + OpeningDB.LINE_PAUSE
 
 
 ## Every machine: show a new line as a subtitle when this machine's player is near.
@@ -426,10 +434,17 @@ func _move(delta: float) -> void:
 	else:
 		waiting = false
 	var crouch := beat in [Beat.SNEAK, Beat.TREAT, Beat.AID]
-	if _path.is_empty() or waiting:
+	# Round 5 video review: she talked and ran off. While a line is being
+	# read she stands and turns to the nearest player (the goodbye walk to
+	# the desk goes on: by then the lines are done).
+	var talking := _talk_t > 0.0 and beat != Beat.HANDOFF
+	if _path.is_empty() or waiting or talking:
 		move_speed = 0.0
 		var look := _face_target
-		if waiting or beat in [Beat.GREET, Beat.PEN, Beat.RETURN, Beat.TABLE, Beat.LEAD]:
+		var listener := _nearest_player_to(global_position)
+		if talking and listener:
+			look = listener.global_position
+		elif waiting or beat in [Beat.GREET, Beat.PEN, Beat.RETURN, Beat.TABLE, Beat.LEAD]:
 			look = follower.global_position if follower else look
 		elif crouch and patient:
 			look = patient.global_position

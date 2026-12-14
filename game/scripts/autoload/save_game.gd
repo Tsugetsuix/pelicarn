@@ -269,6 +269,7 @@ func save() -> void:
 			"registered": c.registered,
 			"recovery": c.recovery,
 			"fed_today": c.fed_today,
+			"fed_at": c.fed_at,
 			"ate_right_food": c.ate_right_food,
 			"on_ship": on_ship,
 			"local_position": _vec(local),
@@ -355,6 +356,7 @@ func load_into(world: Node) -> void:
 		c.registered = cd.registered
 		c.recovery = float(cd.recovery)
 		c.fed_today = cd.fed_today
+		c.fed_at = float(cd.get("fed_at", -1.0))
 		c.ate_right_food = cd.get("ate_right_food", true)
 		c.days_unfed = int(cd.days_unfed)
 		c.treatments = int(cd.get("treatments", 0))

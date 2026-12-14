@@ -21,7 +21,7 @@ const LINES := {
 	"aid": ["It's calm. Go on, gently."],
 	## Said instead of "aid" for these injury cases (InjuryDB ids).
 	"aid_hurt_wing": ["Its wing's hurt. Steady it first, then it can ride in your basket."],
-	"aid_tangled": ["It's caught in old line. Free it first."],
+	"aid_tangled": ["It's caught in old fishing line. Free it first."],
 	"aid_hurt_leg": ["Its leg's hurt. Calm it first, then lift it."],
 	"aided": ["Well done! Let's get it aboard.", "Up the beak ramp. I'll show you the pens."],
 	"register": ["A %s! I'll add it to the archive."],
@@ -34,10 +34,11 @@ const LINES := {
 		"I'll be in the head room if you need me."],
 }
 
-## Wren stops and waits when nobody is closer to her than this (m).
-const WAIT_DIST := 12.0
-## ...and walks on once someone is this close again (m).
-const RESUME_DIST := 7.0
+## Wren stops and waits when nobody is closer to her than this (m). Round 5
+## video review: was 12, she got far ahead while you looked around.
+const WAIT_DIST := 6.0
+## ...and walks on once someone is this close again (m) (was 7).
+const RESUME_DIST := 3.5
 ## Further than this from every player, she catches up out of sight (m).
 const CATCH_UP_DIST := 40.0
 ## Trying to walk but hardly moving for this long counts as stuck (s).
@@ -56,8 +57,15 @@ const CROUCH_NEAR := 10.0
 const TREAT_NEAR := 7.0
 ## Players further away than this don't hear her lines (m).
 const HEAR_RANGE := 30.0
-## Seconds between two of her lines.
-const SAY_GAP := 3.6
+## Reading time of a line (round 5 video review, guesses): characters per
+## second, the shortest a line shows, and how long a subtitle stays after it
+## has been read. Wren stands, faces you and doesn't walk on for the reading
+## time; her next line comes LINE_HOLD + LINE_PAUSE later, so her subtitles
+## never pile up behind each other.
+const READ_PACE := 15.0
+const LINE_MIN := 2.5
+const LINE_HOLD := 1.0
+const LINE_PAUSE := 0.2
 ## Seconds she spends saying hello before she walks.
 const GREET_SECONDS := 6.5
 ## A new game that has run less than this (s) starts with the hello at the ramp.
@@ -66,3 +74,9 @@ const GREET_WINDOW := 4.0
 const HANDOFF_MAX := 30.0
 ## Seconds between two "this way!" calls while she waits.
 const WAIT_CALL_GAP := 14.0
+
+
+## Seconds a line needs to be read (at least LINE_MIN). Also used by the HUD's
+## subtitles (hud_feed.gd), which then stay LINE_HOLD longer.
+static func line_seconds(line: String) -> float:
+	return maxf(LINE_MIN, line.length() / READ_PACE)

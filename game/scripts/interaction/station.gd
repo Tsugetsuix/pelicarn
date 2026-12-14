@@ -62,9 +62,10 @@ func _local_held() -> Node3D:
 ## The pantry crate: a picker of foods (see care_source.gd for the others).
 func picker_spec(_setting: String) -> Dictionary:
 	var options: Array = enclosure.OPTIONS.food
-	return {"title": "Pantry crate: which food?", "options": options, "labels": enclosure.LABELS, "current": "",
+	var spec := {"title": "Pantry crate: which food?", "options": options, "labels": enclosure.LABELS, "current": "",
 		"hint": CareSource.hint_for(get_tree(), "food", enclosure), "read_only": false,
 		"footer": "Click a food to carry it, then put it in the bowl. Esc to close."}
+	return CareSource.with_known(spec, get_tree(), "food", enclosure)
 
 
 func picker_choose(setting: String, value: String) -> void:

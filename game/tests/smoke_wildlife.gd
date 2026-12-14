@@ -101,7 +101,7 @@ func run():
 	Input.action_press("crouch")
 	await goto(gull.global_position + Vector3(0, 0.5, 6.0))
 	face(gull)
-	await wait(1.8)
+	await wait(2.6)  # SIGHT_TIME 2 s (round 5 video review)
 	check(Ar.is_discovered("herring_gull"), "standing near a gull discovers it")
 	check(Ar.discovered_count() > before, "the notebook count goes up (%d -> %d)" % [before, Ar.discovered_count()])
 
@@ -206,6 +206,7 @@ func run():
 	check(Wild._view_angle(player, gull) > Wild.WATCH_CONE, "looking away (%.0f deg off)" % Wild._view_angle(player, gull))
 	check(not Ar.has_note("herring_gull", nest_need), "no field note with your back to it")
 	gull.brain.settle(0.0)
+	gull.brain.routine = "nest"  # (a pairing up may have ended it meanwhile)
 	gull.brain._set_state(gull.brain.S.ROUTINE)
 	gull.brain._timer = 60.0
 	await goto_watch(gull)
@@ -229,7 +230,8 @@ func run():
 	check(Goals.target(self) == null, "no marker on an unseen hurt animal (%s)" % Goals.current(self))
 	hurt.brain.settle(20.0)
 	await goto(hurt.global_position + Vector3(0, 0.6, 5.0))
-	await wait(1.6)
+	face(hurt)
+	await wait(2.6)
 	check(hurt.has_meta("spotted"), "seeing it marks it spotted")
 	var want_line: String = str(load("res://scripts/data/injury_db.gd").get_case(hurt.injury).get("spotted", "")) % hurt.species_short_name()
 	check(hurt.injury == "" or spotted_msgs.has(want_line), "the spotted message uses its case's words (%s: %s)" % [hurt.injury, want_line])

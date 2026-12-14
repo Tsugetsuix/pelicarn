@@ -647,6 +647,7 @@ func _get_creatures() -> Array:
 			"id": _net_id(c), "species": c.species_id, "scene": c.scene_file_path,
 			"state": int(c.state), "registered": c.registered, "recovery": c.recovery,
 			"fed_today": c.fed_today, "ate_right_food": c.ate_right_food, "days_unfed": c.days_unfed,
+			"fed_at": snappedf(float(c.get("fed_at")), 0.001),
 			"found": _vec(c.found_position),
 			"enclosure": str(_world.get_path_to(c.enclosure)) if c.enclosure else "",
 			"carrier": carrier_peer, "where": where,
@@ -692,6 +693,7 @@ func _set_creatures(v: Variant) -> void:
 		c.registered = rec.registered
 		c.recovery = float(rec.recovery)
 		c.fed_today = rec.fed_today
+		c.fed_at = float(rec.get("fed_at", -1.0))
 		c.ate_right_food = rec.ate_right_food
 		c.days_unfed = int(rec.days_unfed)
 		c.found_position = _unvec(rec.found)
@@ -792,6 +794,29 @@ func _request_toss() -> void:
 		push_now()
 
 
+## Client: the player who set an animal free ends its release moment early
+## (E or jump; see release_moment.gd).
+func request_skip_release(animal: Node3D) -> void:
+	if animal and animal.has_meta("net_id"):
+		_request_skip_release.rpc_id(1, int(animal.get_meta("net_id")))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_skip_release(id: int) -> void:
+	if not is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if player_for_peer(sender) == null:
+		return
+	for c in get_tree().get_nodes_in_group("wildlife"):
+		if c.has_meta("net_id") and int(c.get_meta("net_id")) == id:
+			var b: Node = c.get("brain")
+			# Only the one who let it go may cut the goodbye short.
+			if b and int(b.get("release_peer")) == sender:
+				b.call("skip_release")
+			return
+
+
 ## Client: ask the host to use `target` (or put down what we carry, when null).
 func request_interact(target: Node3D) -> void:
 	var path := ""
@@ -854,7 +879,9 @@ func _in_reach(player: Node3D, target: Node3D) -> bool:
 	var reach := float(player.get("reach")) if player.get("reach") != null else 2.2
 	if player.has_method("in_vertical_reach") and not player.in_vertical_reach(target.global_position, REACH_SLACK):
 		return false
-	return to.length() <= reach + REACH_SLACK
+	if to.length() > reach + REACH_SLACK:
+		return false
+	return not GlassCheck.blocks(player, target)
 
 
 ## Client: ask the host to fly somewhere.

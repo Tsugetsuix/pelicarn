@@ -13,7 +13,7 @@ const MAX_WAITING := 2
 ## A toast that waited longer than this (a screen was open, someone talked) is dropped.
 const STALE_MSEC := 6000
 const STAMP_SECONDS := 3.2
-const SUB_SECONDS := 4.2
+# Subtitles stay for their reading time (OpeningDB.line_seconds) + LINE_HOLD.
 
 var _toast: PanelContainer
 var _toast_label: Label
@@ -162,9 +162,12 @@ func _watch_hands() -> void:
 		_held_creature = c
 		if c == null:
 			return
-		_toast_queue = _toast_queue.filter(func(q: Array) -> bool: return Time.get_ticks_msec() - int(q[1]) < 250)
-		if _toast.visible and _toast_text.contains("chance"):
-			_toast_left = minf(_toast_left, 0.6)
+		# Catch tips are no longer true once it is in your hands; other toasts stay.
+		retract(CATCH_TIPS)
+
+
+## Words that mark a "catch it now" tip (retracted once this machine's player holds an animal).
+const CATCH_TIPS: Array = ["Now's your chance"]
 
 
 ## Drops the lines from this speaker that are still waiting (not the one showing).
@@ -240,7 +243,7 @@ func _process(delta: float) -> void:
 					next = _sub_queue.pop_front()
 				_sub_name.text = str(next[0]).to_upper()
 				_sub_text.text = next[1]
-				_sub_left = SUB_SECONDS + str(next[1]).length() * 0.035
+				_sub_left = OpeningDB.line_seconds(str(next[1])) + OpeningDB.LINE_HOLD
 				_sub.reset_size()
 				_fade(_sub, true)
 	else:
