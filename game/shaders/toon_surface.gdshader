@@ -50,6 +50,16 @@ uniform float backlight : hint_range(0.0, 2.0) = 0.55;        // only on foliage
 // Grounded material detail: 0 auto, 1 paint, 2 wood, 3 metal, 4 stone, 5 ground, 6 canvas, 7 none.
 uniform float detail_kind = 0.0;
 uniform float detail_strength : hint_range(0.0, 2.0) = 1.0;
+// Island rock palette (per island, set on each node by scripts/art/look_rock.gd as
+// linear colours): rock_a / rock_b = the two stone colours the strata swing between
+// (rock_a.a = how much the palette replaces the surface's own colour, rock_b.a =
+// band contrast), rock_moss = what grows on ledges and up-facing rock (moss, dry
+// scrub, snow; a = amount), rock_x = (strata per metre, sea waterline 0/1, crack
+// strength, block size). rock_a.a = 0 (the default) keeps the plain stone/earth look.
+instance uniform vec4 rock_a = vec4(0.0);
+instance uniform vec4 rock_b = vec4(0.0);
+instance uniform vec4 rock_moss = vec4(0.0);
+instance uniform vec4 rock_x = vec4(0.9, 1.0, 1.0, 1.0);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -142,6 +152,95 @@ int detail_of() {
 	return 1;
 }
 
+// Layered island rock: tilted strata bands with dark crevices under each ledge and
+// a lit lip on top, blocky vertical joints inside the bands (each block its own
+// tone), rain streaks, moss/scrub/snow on ledges and up-facing rock, a dark wet band
+// with algae at the sea. prop = rock props (keep their own hue when saturated).
+vec3 rock_face(vec3 base, vec3 n, float near, float k, float prop, out float h, out float cav) {
+	vec3 wp = world_pos;
+	// Faces are patterned along x or z (whichever they face across), blended with
+	// sharp weights so the pattern never stretches where a coast turns.
+	vec2 an = abs(n.xz) + 0.0001;
+	vec2 tw = pow(an, vec2(4.0));
+	tw /= tw.x + tw.y;
+	float freq = max(rock_x.x, 0.15);
+	float warp = (fbm2(vec2(wp.x * 0.035 + 3.0, wp.z * 0.035)) - 0.5) * 3.0
+		+ (fbm2(wp.xz * 0.22 + 7.0) - 0.5) * 0.45;
+	float yy = wp.y * freq + warp;
+	float band = floor(yy);
+	float f = fract(yy);
+	float bh = hash13(vec3(band, 2.0, 9.0));
+	float bh2 = hash13(vec3(band, 5.0, 1.0));
+	// Palette: swing between the two stone colours per band, now and then a pale band.
+	vec3 pal = mix(rock_a.rgb, rock_b.rgb, smoothstep(0.25, 0.75, bh));
+	pal = mix(pal, mix(pal, vec3(lum(pal)) * vec3(1.12, 1.08, 1.0), 0.5) * 1.3, step(0.84, bh2));
+	float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+	float keep = prop * smoothstep(0.04, 0.16, sat);
+	// Props keep some of their own light and dark parts.
+	pal *= mix(1.0, clamp(lum(base) / max(lum(pal), 0.02), 0.6, 1.5), 0.5 * prop);
+	vec3 c = mix(base, pal, rock_a.a * (1.0 - keep) * mix(1.0, 0.75, prop));
+	float contrast = rock_b.a;
+	c *= 1.0 + (bh - 0.5) * 0.3 * contrast;
+	// Blocks: vertical joints inside each band, offset per band (both projections).
+	float bs = max(rock_x.w, 0.2);
+	float block = 0.0;
+	float joint = 0.0;
+	float streak = 0.0;
+	for (int i = 0; i < 2; i++) {
+		float w = i == 0 ? tw.x : tw.y;
+		if (w < 0.02) {
+			continue;
+		}
+		float u = i == 0 ? wp.z : wp.x;
+		// Uneven joint spacing, leaning a little, not every joint runs the full band.
+		float jx = u / (2.6 * bs) + bh * 5.0 + (vnoise2(vec2(u * 0.17, band * 1.7)) - 0.5) * 1.1 + f * 0.18;
+		float jid = floor(jx);
+		float jf = fract(jx);
+		block += w * hash13(vec3(band, jid, 3.0 + float(i)));
+		float jh = hash13(vec3(band, jid, 8.0));
+		joint += w * smoothstep(0.93, 0.99, abs(jf * 2.0 - 1.0)) * step(0.55, jh) * step(fract(jh * 7.0) * 0.7, f);
+		streak += w * smoothstep(0.55, 0.85, vnoise2(vec2(u * 1.1, wp.y * 0.06 + band * 0.3)));
+	}
+	joint *= aa_fade(wp, 1.0 / bs) * rock_x.z;
+	c *= 0.95 + 0.09 * block;
+	// Ledges: crevice at the bottom of each band, lit lip at its top.
+	// Not every band boundary is a ledge, so the visible layers are unevenly spaced.
+	float crev = (1.0 - smoothstep(0.0, 0.08, f)) * aa_fade(wp, freq * 6.0) * step(0.3, bh);
+	float lip = smoothstep(0.86, 0.99, f);
+	c *= 1.0 - (crev * 0.42 + joint * 0.32) * k;
+	c *= 1.0 + lip * 0.1 * k;
+	// Big soft mottling and rain streaks running down from the ledges.
+	c *= 0.9 + 0.2 * fbm3(wp * 0.18 + 4.0);
+	c *= 1.0 - streak * 0.12 * (1.0 - f) * k;
+	// Fine grain close up.
+	c *= 1.0 + (vnoise3(wp * 5.0) - 0.5) * 0.1 * near * k;
+	// Growth on ledges and up-facing rock (moss, scrub, snow).
+	float up = n.y;
+	float mp = fbm3(wp * vec3(0.32, 0.5, 0.32) + 21.0);
+	float ma = rock_moss.a;
+	// Mostly on ledge tops and gentle up-facing rock, a few patches on the faces.
+	float ledge = lip * smoothstep(0.4, 0.62, mp);
+	float patch = smoothstep(0.7 - ma * 0.12, 0.8 - ma * 0.1, mp + up * 0.3);
+	// Props (stacks, peaks, boulders) get only a few patches so their shapes still read.
+	float moss = (ledge + patch * mix(0.6, 0.15, prop) + smoothstep(0.25, 0.6, up) * smoothstep(0.45, 0.6, mp)) * ma * 1.4;
+	moss *= ma > 0.0 ? smoothstep(-0.3, 0.05, up) : 0.0;
+	moss = clamp(moss, 0.0, 1.0);
+	vec3 mcol = rock_moss.rgb * (0.82 + 0.3 * vnoise3(wp * 2.2) * (0.5 + 0.5 * near));
+	c = mix(c, mcol, moss);
+	// Sea: dark wet band with a green-brown algae line just above the water.
+	float wl = 0.0;
+	if (rock_x.y > 0.5) {
+		float wave = (vnoise2(wp.xz * 0.25) - 0.5) * 0.9;
+		wl = 1.0 - smoothstep(0.15, 1.1, wp.y + wave);
+		float algae = smoothstep(0.1, 0.5, wp.y + wave) * (1.0 - smoothstep(0.5, 0.95, wp.y + wave));
+		c = mix(c, c * vec3(0.62, 0.66, 0.62), wl * 0.6);
+		c = mix(c, c * vec3(0.55, 0.75, 0.45), algae * 0.4 * (1.0 - moss));
+	}
+	h = ((1.0 - crev) * 0.5 + lip * 0.3 - joint * 0.6 + block * 0.2) * mix(0.5, 1.0, near);
+	cav = crev * 0.7 + joint * 0.5 + streak * 0.1;
+	return c;
+}
+
 // Returns the detailed colour; writes the bump height (h), roughness change and cavity (AO).
 vec3 grounded_detail(int kind, vec3 col, vec3 n_world, vec3 vtx, out float h, inout float rough, out float cav) {
 	float dist = length(vtx);
@@ -206,6 +305,11 @@ vec3 grounded_detail(int kind, vec3 col, vec3 n_world, vec3 vtx, out float h, in
 		h = brushed * 0.25 * near + patina * 0.3;
 		cav = patina * 0.3;
 		return c;
+	} else if (kind == 4 && rock_a.a > 0.0) {
+		// Island rock props share the island's strata, moss and colours.
+		vec3 c = rock_face(col, n_world, near, k, 1.0, h, cav);
+		rough = clamp(rough + 0.05, 0.0, 1.0);
+		return c;
 	} else if (kind == 4) {
 		// Stone: broad mottling, soft strata, lichen on top faces, thin dark cracks.
 		float m = fbm3(world_pos * 0.55);
@@ -269,10 +373,16 @@ vec3 grounded_detail(int kind, vec3 col, vec3 n_world, vec3 vtx, out float h, in
 		float strata = vnoise2(vec2(world_pos.y * 3.2, (world_pos.x - world_pos.z) * 0.12));
 		float stones = smoothstep(0.62, 0.8, vnoise3(world_pos * 2.6)) * near;
 		vec3 sidec = col * (0.82 + 0.26 * strata) * (1.0 + 0.16 * stones * k);
+		float side_h = strata * 0.5 + stones * 0.6;
+		float side_cav = (1.0 - strata) * 0.25;
+		if (rock_a.a > 0.0 && top < 0.999) {
+			// Island cliffs and banks: layered rock in the island's colours.
+			sidec = rock_face(col, n_world, near, k, 0.0, side_h, side_cav);
+		}
 		vec3 c = mix(sidec, topc, top);
-		h = mix(strata * 0.5 + stones * 0.6, small * 0.4 + peb * 0.5 * (1.0 - green) + clover * 0.2, top) * near;
+		h = mix(side_h, small * 0.4 + peb * 0.5 * (1.0 - green) + clover * 0.2, top) * near;
 		rough = clamp(rough - wet * sand * 0.35 - snow * 0.2, 0.0, 1.0);
-		cav = (1.0 - top) * (1.0 - strata) * 0.25;
+		cav = (1.0 - top) * side_cav;
 		return c;
 	} else if (kind == 6) {
 		// Canvas / cloth: soft weave close up, gentle folds and dust.
