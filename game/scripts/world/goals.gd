@@ -49,6 +49,12 @@ static func _best(tree: SceneTree) -> Array:
 	for g in _progress_goals(progress, tree, ship):
 		if g[0] < best[0]:
 			best = g
+	# The guided opening: while Archivist Wren walks with you, follow her.
+	var guide: Node = tree.get_first_node_in_group("wren_guide")
+	if guide and guide.has_method("goal") and not guide.is_queued_for_deletion():
+		var gg: Array = guide.goal()
+		if not gg.is_empty() and int(gg[0]) <= int(best[0]):
+			best = gg
 	if best[1] != "":
 		return best
 	return [100, "Explore! Find animals you haven't met yet.", null]

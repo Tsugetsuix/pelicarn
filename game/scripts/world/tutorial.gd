@@ -17,10 +17,18 @@ extends Node
 ##   target  optional function name returning a Node3D for the objective
 ##           marker (otherwise the marker follows Goals.target_point).
 ##   hold    optional seconds the card stays before it can complete (reward cards).
+##   hesitate optional seconds before its key hint shows (default HudTutorial.HESITATE).
+##   solo    true: "say" is only said when Wren isn't walking with you (the
+##           guided opening's Wren speaks for herself then).
 ## To add or swap a step: add a dictionary here and a `_done_<name>` function.
 ##
 ## TIPS are one-off cards shown the first time they become relevant
 ## (id, title, text, when = function name).
+##
+## The guided opening: on the host, while the first rescue is still ahead,
+## Archivist Wren walks it with you (scripts/npc/wren_guide.gd, lines and
+## numbers in OpeningDB). This autoload starts her (`_update_guide`), removes
+## her on skip, and registers her Net section "guide" so clients see her.
 
 signal step_started(step: Dictionary)
 signal step_completed(step: Dictionary)
@@ -29,28 +37,29 @@ signal tip_requested(tip: Dictionary)
 signal chatter(speaker: String, line: String)
 signal finished
 
-const INTRO := [
-	["Archivist Wren", "Ahoy, new hand! I'm Wren. We fly island to island, getting to know every creature out there."],
-	["Archivist Wren", "Someone heard a hurt animal crying on this island. Have a look round. I'll be aboard."],
-]
+const GuideScript := preload("res://scripts/npc/wren_guide.gd")
 
 ## The first hour only points the way; it doesn't hand you the answers.
 ## Catching tips and the like come as TIPS after you've had a go yourself.
 const STEPS := [
 	{"id": "move", "title": "Find your feet", "text": "{move} walk    {look} look    {jump} jump    {sprint} run",
 		"done": "_done_move"},
-	{"id": "find", "title": "Something's hurt", "text": "Explore the island. Get close to animals to add them to your notebook, and find the hurt one.",
+	{"id": "find", "title": "Something's hurt", "text": "Walk with Wren and find the hurt animal.",
 		"done": "_done_find", "progress": "_progress_find"},
-	{"id": "pick_up", "title": "Gently does it", "text": "{interact} catch it gently",
-		"done": "_done_pick_up", "when": "_when_near_hurt"},
-	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak to Wren.",
-		"done": "_done_to_wren", "say": ["Archivist Wren", "Got one? Up the beak ramp, I'm in the head room!"]},
+	{"id": "sneak", "title": "Creep up", "text": "{crouch} crouch and creep closer",
+		"done": "_done_sneak", "when": "_when_near_hurt", "hesitate": 3.0},
+	{"id": "treat", "title": "A little treat", "text": "{toss} toss a treat near it",
+		"done": "_done_treat", "when": "_when_near_hurt", "hesitate": 3.0},
+	{"id": "pick_up", "title": "First aid", "text": "{interact} help it, gently",
+		"done": "_done_pick_up", "when": "_when_near_hurt", "hesitate": 4.0},
+	{"id": "to_wren", "title": "Bring it aboard", "text": "Carry it up Pelicarn's beak ramp.",
+		"done": "_done_to_wren", "solo": true, "say": ["Archivist Wren", "Got one? Up the beak ramp, I'm in the head room!"]},
 	{"id": "enclosure", "title": "A safe place", "text": "{interact} put it down inside a pen on deck",
 		"done": "_done_enclosure"},
 	{"id": "feed", "title": "Dinner time", "text": "Take food from the pantry crate, choose it yourself, and put it in the feeding bowl.",
 		"done": "_done_feed"},
 	{"id": "clues", "title": "Watch and learn", "text": "What does it need? Sit quietly near wild ones of its kind and watch them eat, shelter, bathe and sleep.",
-		"done": "_done_clues", "progress": "_progress_clues",
+		"done": "_done_clues", "progress": "_progress_clues", "solo": true,
 		"say": ["Archivist Wren", "Its friends out there know best. Watch them, and your notebook fills itself."]},
 	{"id": "stations", "title": "Make it feel at home", "text": "{open_archive} your notebook shows what you have learned",
 		"done": "_done_stations", "progress": "_progress_stations"},
@@ -97,11 +106,28 @@ var _world_time: float = 0.0
 var _world_id: int = 0
 var _caught_up: bool = false
 var _last_player_pos := Vector3.INF
-var _intro_said: bool = false
+## Wren walks the first rescue with you (the guided opening). Off by default
+## in `--script` test runs, so other tests keep the ship's own Wren; tests of
+## the opening switch it on.
+var guide_enabled: bool = not ("--script" in OS.get_cmdline_args())
+## The opening is over (or not needed) in this world: don't start Wren again.
+var _guide_closed: bool = false
+## Someone crept up on / tossed a treat near the hurt animal (opening steps).
+var _sneaked: bool = false
+var _treated: bool = false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_register_net.call_deferred()
+
+
+## Co-op: clients see the host's Wren (Net is loaded after this autoload).
+func _register_net() -> void:
+	var net := get_node_or_null("/root/Net")
+	if net and net.has_method("register_section"):
+		net.register_section("guide", func() -> Variant: return GuideScript.net_state(get_tree()),
+			func(v: Variant) -> void: GuideScript.net_apply(get_tree(), v))
 
 
 func reset() -> void:
@@ -117,7 +143,10 @@ func reset() -> void:
 	_tip_cooldown = 8.0
 	_caught_up = false
 	_world_time = 0.0
-	_intro_said = false
+	_sneaked = false
+	_treated = false
+	_guide_closed = false
+	_remove_guides()
 
 
 func to_dict() -> Dictionary:
@@ -131,7 +160,12 @@ func from_dict(d: Dictionary) -> void:
 	skipped = d.get("skipped", false)
 	play_time = float(d.get("play_time", 0.0))
 	index = clampi(int(d.get("index", 0)), 0, STEPS.size())
-	_intro_said = index > 0
+	# Steps can be added over time: resume at the first step not yet done.
+	if not done_ids.is_empty():
+		for i in STEPS.size():
+			if STEPS[i].id not in done_ids:
+				index = mini(index, i)
+				break
 	_caught_up = false
 
 
@@ -170,12 +204,105 @@ func skip() -> void:
 	if skipped:
 		return
 	skipped = true
+	dismiss_guide()
 	Events.notify("Tutorial skipped. The goal line and the archive (Tab) still show what to do next.")
 	finished.emit()
 
 
 func step_ids() -> Array:
 	return STEPS.map(func(s): return s.id)
+
+
+# --- The guided opening (Wren walks the first rescue with you) ------------------
+
+## Wren while she walks with you (the host's guide or a client's copy), or null.
+func guide() -> Node3D:
+	for g in get_tree().get_nodes_in_group("wren_guide"):
+		if not g.is_queued_for_deletion() and not bool(g.get("_finished")):
+			return g as Node3D
+	return null
+
+
+## Her beat (WrenGuide.Beat), or -1 when she isn't here.
+func guide_beat() -> int:
+	var g := guide()
+	return int(g.beat) if g else -1
+
+
+## Host: Wren leaves at once (skip, tests). She won't come back in this world.
+func dismiss_guide() -> void:
+	_guide_closed = true
+	_remove_guides()
+
+
+## Called by the guide when her goodbye walk is over.
+func guide_finished() -> void:
+	_guide_closed = true
+
+
+func _remove_guides() -> void:
+	if not is_inside_tree():
+		return
+	for g in get_tree().get_nodes_in_group("wren_guide"):
+		if not bool(g.get("puppet")):
+			g.queue_free()
+
+
+## Host: start Wren when a new game (or a save part way through the opening)
+## needs her; take her away when the tutorial ends or is switched off.
+func _update_guide() -> void:
+	if not multiplayer.is_server():
+		return
+	var g := guide()
+	if g and (not is_active() or not guide_enabled):
+		dismiss_guide()
+		return
+	if g or _guide_closed or not is_active() or not guide_enabled:
+		return
+	var start := _guide_start_beat()
+	if start < 0:
+		_guide_closed = true
+		return
+	var world := _world()
+	var hurt := GuideScript.find_patient(get_tree())
+	var w: Node3D = GuideScript.new()
+	w.name = "WrenGuide"
+	world.add_child(w)
+	w.begin(start, hurt)
+
+
+## The beat to start Wren at, or -1 when the game is past the first aid
+## (the ship's own Wren takes it from there) or there is nobody to help.
+func _guide_start_beat() -> int:
+	if GuideScript.find_patient(get_tree()) == null:
+		return -1
+	for c in _creatures():
+		if c.registered or c.aided or c.carrier != null or _in_care(c):
+			return -1
+	if index == 0 and play_time < OpeningDB.GREET_WINDOW:
+		return GuideScript.Beat.GREET
+	return GuideScript.Beat.LEAD
+
+
+func _guide_past(b: int) -> bool:
+	return guide_beat() > b
+
+
+## Any machine: someone crouched near / tossed a treat near the hurt animal.
+func _watch_opening() -> void:
+	if (_sneaked and _treated) or not is_active():
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	for c in _creatures():
+		if c.state != 0 or c.carrier != null:
+			continue
+		var at: Vector3 = (c as Node3D).global_position
+		for p in players:
+			if bool(p.get("crouching")) and (p as Node3D).global_position.distance_to(at) < OpeningDB.CROUCH_NEAR:
+				_sneaked = true
+		for t in get_tree().get_nodes_in_group("treat"):
+			if (t as Node3D).global_position.distance_to(at) < OpeningDB.TREAT_NEAR:
+				_treated = true
 
 
 # --- Watching the game --------------------------------------------------------
@@ -210,6 +337,7 @@ func _process(delta: float) -> void:
 		_world_time = 0.0
 		_caught_up = false
 		_last_player_pos = Vector3.INF
+		_guide_closed = false
 	_world_time += delta
 	if not Events.ui_open:
 		play_time += delta
@@ -223,6 +351,8 @@ func _process(delta: float) -> void:
 	_tick = 0.2
 	if not _caught_up:
 		_catch_up()
+	_watch_opening()
+	_update_guide()
 	_update_steps(0.2)
 	_update_tips(0.2)
 
@@ -260,22 +390,9 @@ func _catch_up() -> void:
 		if STEPS[index].id not in done_ids:
 			done_ids.append(STEPS[index].id)
 		index += 1
-	if index == 0 and not _intro_said:
-		# A fresh start: Wren says hello.
-		_say_intro()
-	elif index > 0:
-		_intro_said = true
 	_step_time = 0.0
 	if is_active():
 		step_started.emit(STEPS[index])
-
-
-func _say_intro() -> void:
-	_intro_said = true
-	for i in INTRO.size():
-		get_tree().create_timer(0.5 + i * 4.2, false).timeout.connect(func() -> void:
-			if _world() != null:
-				chatter.emit(INTRO[i][0], INTRO[i][1]))
 
 
 func _update_steps(dt: float) -> void:
@@ -302,7 +419,7 @@ func _update_steps(dt: float) -> void:
 		return
 	var next: Dictionary = STEPS[index]
 	step_started.emit(next)
-	if next.has("say"):
+	if next.has("say") and not (next.get("solo", false) and guide() != null):
 		var say: Array = next.say
 		get_tree().create_timer(1.2, false).timeout.connect(func() -> void: chatter.emit(say[0], say[1]))
 
@@ -387,7 +504,20 @@ func _done_jump() -> bool:
 func _done_find() -> bool:
 	if _any(func(c): return c.state == 0 and not c.registered and c.has_meta("spotted")):
 		return true
-	return _done_pick_up()
+	return _done_sneak()
+
+
+func _done_sneak() -> bool:
+	return _sneaked or _guide_past(GuideScript.Beat.SNEAK) or _done_treat()
+
+
+func _done_treat() -> bool:
+	return _treated or _guide_past(GuideScript.Beat.TREAT) or _aid_started()
+
+
+## First aid started or done (or the game is past it).
+func _aid_started() -> bool:
+	return _any(func(c): return c.get("in_aid") == true or c.get("aided") == true) or _done_pick_up()
 
 
 func _progress_find() -> String:

@@ -123,6 +123,8 @@ func run_host():
 		check(p != null and p.global_position.distance_to(r[1]) < 0.5,
 			"client %s's movement shows up here (off by %.2f m: %s vs %s)" % [r[0], p.global_position.distance_to(r[1]) if p else -1.0, p.global_position if p else Vector3.ZERO, r[1]])
 
+	await host_guide_check()
+
 	# Loose creatures: the host's puffin walks; clients see it move.
 	var pf = puffin()
 	check(pf != null and pf.is_loose(), "the puffin is loose on the host")
@@ -327,6 +329,7 @@ func run_client():
 	place(player, deck(Vector3(-2.0 + index, 8.3, -2.0)))
 	await seconds(0.3)
 	sync.send("moved", player.global_position)
+	await client_guide_check()
 	# The host's puffin walks about; we see it move.
 	await wait_for(func(): return sync.count("walk_start") > 0, 30.0)
 	var pf = puffin()
@@ -504,6 +507,46 @@ func client_helm_check():
 
 ## On the ship's deck: inside the Aboard box sideways, feet near the deck.
 ## (Measured in ship space, so it doesn't matter when the ship last moved.)
+## The guided opening: the host's Archivist Wren walks; clients see a copy
+## where the host has her, and the ship's own Wren is hidden meanwhile.
+func host_guide_check():
+	var tut = root.get_node("Tutorial")
+	tut.play_time = 100.0  # past the new-game hello: she comes to the host's player
+	tut.guide_enabled = true
+	var have := await wait_for(func(): return tut.guide() != null, 5.0)
+	check(have, "Wren the guide starts on the host")
+	if not have:
+		tut.guide_enabled = false
+		return
+	await seconds(2.0)
+	sync.send("guide_at", tut.guide().global_position)
+	await wait_for(func(): return sync.count("saw_guide") == clients, 30.0)
+	check(sync.count("saw_guide") == clients, "every client saw the guide")
+	tut.dismiss_guide()
+	tut.guide_enabled = false
+	await frames(3)
+	check(tut.guide() == null and ship.get_node("Archivist").visible, "guide gone on the host, ship's Wren back")
+	sync.send("guide_gone")
+	await wait_for(func(): return sync.count("saw_guide_gone") == clients, 30.0)
+
+
+func client_guide_check():
+	await wait_for(func(): return sync.count("guide_at") > 0, 40.0)
+	await seconds(0.6)
+	var host_at: Vector3 = sync.received("guide_at")[0][1]
+	var g = root.get_node("Tutorial").guide()
+	check(g != null and g.puppet, "the host's guide Wren shows up here")
+	check(g != null and g.global_position.distance_to(host_at) < 3.0, "and walks where the host has her (off by %.2f m)" % (g.global_position.distance_to(host_at) if g else -1.0))
+	check(not ship.get_node("Archivist").visible, "the ship's Wren is hidden here too while the guide walks")
+	sync.send("saw_guide")
+	await wait_for(func(): return sync.count("guide_gone") > 0, 40.0)
+	var gone := await wait_for(func(): return root.get_node("Tutorial").guide() == null, 5.0)
+	check(gone, "the guide is gone here once the host dismisses her")
+	await frames(3)
+	check(ship.get_node("Archivist").visible, "and the ship's Wren is back here")
+	sync.send("saw_guide_gone")
+
+
 func on_deck(p: Node3D) -> bool:
 	var l: Vector3 = ship.to_local(p.global_position)
 	return absf(l.x) < 8.5 and l.z > -22.0 and l.z < 58.0 and l.y > 7.4 and l.y < 10.0
