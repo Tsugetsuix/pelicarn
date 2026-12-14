@@ -458,7 +458,7 @@ def neck_extras(p, base):
         out = {kk: v * (1 - k) for kk, v in TORSO_W(co).items()}
         out["upper_arm_" + ("L" if co.x < 0 else "R")] = k
         return out
-    part("shawl", p["scarf"], shawl, (-0.27, -0.17, 1.2), (0.27, 0.16, 1.52), h=0.0018, tris=6400,
+    part("shawl", p["scarf"], shawl, (-0.27, -0.17, 1.2), (0.27, 0.16, 1.52), h=0.0018, tris=5000,
          weights=shw, group="Shawl", paint=_fabric_paint(0.04))
 
 

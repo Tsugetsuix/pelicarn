@@ -113,7 +113,7 @@ def _skeleton():
 # Triangle budget scale (style test target ~15-20k for body + one hat). Faces and
 # hands keep more of their budget, they carry the "grounded" read.
 TRI_SCALE = float(os.environ.get("CHAR_TRI_SCALE", "0.45"))
-TRI_KEEP = ("hand_",)
+TRI_KEEP = ("hand_", "shawl", "jumper", "kerchief")  # thin neck pieces tear when decimated hard
 TRI_FULL = ("head", "brow_", "lash_", "lipline", "Head_")
 TRI_FLOOR = 400
 

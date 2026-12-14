@@ -25,7 +25,7 @@ const SPECIAL_HATS := ["Hat_Souwester"]
 ## HAIR_COLORS / SKINS; extras: the EXTRAS switched on (the others off).
 const PEOPLE := {
 	"maren": {"head": "Head_D", "hair_style": "Hair_Bun", "hair": 3, "skin": 0, "hat_style": "Hat_Souwester", "shape": "short",
-		"elder": true, "extras": ["Shawl", "Apron"], "idle": "idle_look"},
+		"elder": true, "extras": ["Scarf", "Apron"], "idle": "idle_look"},
 	"bo": {"head": "Head_A", "hair_style": "Hair_Short", "hair": 1, "skin": 3, "hat_style": "Hat_Bandana", "shape": "round",
 		"extras": ["Apron", "Moustache", "Kerchief"], "idle": "idle_hips"},
 	"nell": {"head": "Head_B", "hair_style": "Hair_Pony", "hair": 4, "skin": 4, "hat_style": "Hat_Top", "shape": "slim",

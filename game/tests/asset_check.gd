@@ -25,7 +25,7 @@ const BUDGETS := {
 	"flight": {"tris": 9500, "surfaces": 22},
 	"life": {"tris": 4500, "surfaces": 42},
 	# npc.glb holds every face, hair, hat and extra; one NPC draws about 20k of it.
-	"characters": {"tris": 58000, "surfaces": 110},
+	"characters": {"tris": 60000, "surfaces": 110},
 	"ship": {"tris": 90000, "surfaces": 210},
 }
 const DEFAULT_BUDGET := {"tris": 30000, "surfaces": 24}
