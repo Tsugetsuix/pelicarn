@@ -29,7 +29,7 @@ Once the galley is built, Bo also feeds any patient you forgot to feed by 10:00,
 | Second enclosure | 2 supplies | none | Room for two patients at once (you start with one) |
 | Galley | 3 supplies | none | Bo the cook joins: daily fetch job and backup feeding |
 | Crow's nest | 3 supplies | reputation 1 | The world map shows which islands have an injured creature |
-| Fog lantern | 4 supplies | reputation 2 | Crosses the Mistbank into the Greenmantle Sea (Bramble Isle) |
+| Fog lantern | 4 supplies | reputation 1 (was 2 until playtest round 4) | Crosses the Mistbank into the Greenmantle Sea (Bramble Isle) |
 | Steam boiler | 8 supplies | reputation 6 | Crosses the Stillwater into the Sunspill Sea (no islands built yet) |
 | Brass hull plating | 10 supplies | reputation 10 | Crosses the Ice Gate into the Frostcrown Sea (no islands built yet) |
 | Storm sails and bigger gasbag | 12 supplies | reputation 15 | Climbs through the Cloudwall to the Skyreach (no islands built yet) |

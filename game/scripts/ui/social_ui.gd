@@ -115,7 +115,7 @@ func _build_wheel() -> void:
 	_wheel_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_box.add_child(_wheel_hint)
 	hint_box.reset_size()
-	hint_box.position = Vector2(-95, -18)
+	hint_box.position = -hint_box.get_combined_minimum_size() * 0.5
 	_wheel.add_child(hint_box)
 
 

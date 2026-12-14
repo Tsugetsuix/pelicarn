@@ -109,7 +109,7 @@ Crouch (quiet), toss food (lure) and pick up are the three new verbs. Carrying a
 
 - **The first 15 minutes** (Sound/UI + Gameplay): start in the air on the ship, land, chase and catch the puffin, bandage it, watch wild puffins to learn one need, feed it by hand. One of each new verb, with the crew talking you through it. No walls of text.
 - **A reason for one more day**: every day should offer one new thing. The lookout reports a new patient, a creature reaches a new trust stage, an upgrade becomes affordable, a rumour of a rare creature arrives.
-- **Faster early progress**: first new sea within about an hour, a new tool or room roughly every 30 to 40 minutes after. Tune supplies and reputation prices to this.
+- **Faster early progress**: first new sea within about an hour, a new tool or room roughly every 30 to 40 minutes after. Tune supplies and reputation prices to this. (Playtest round 4, 2026-12-14: the fog lantern dropped to reputation 1 so the first crossing follows the first release; the workshop now says how reputation is earned and the goal line / morning note name the next reputation step when supplies pile up. The gap from reputation 1 to the sick bay at 3 is the next thing to watch.)
 - **Nights worth staying up for**: nocturnal creatures, glowing things, night flying. Sleeping stays as an option, not the main way time passes.
 - **Light story thread**: each sea has one legendary creature that locals talk about, with a three-step rumour trail leading to it. Five small stories, told through the crew and islanders, ending in the existing archive ending.
 - **Crew with a little heart**: each crew member has a favourite creature family and a few lines that change as you rescue more. Small, but it makes the ship feel lived in.
