@@ -137,6 +137,20 @@ func _run() -> void:
 	menus.open_achievements()
 	await process_frame
 	check(menus.top_kind() == "achievements", "the Achievements screen opens")
+	# Round 4, B6: down on the d-pad / stick scrolls the list, not jump to Back.
+	await process_frame
+	await process_frame
+	var list_box: ScrollContainer = menus.find_child("AchievementList", true, false)
+	check(list_box != null and root.gui_get_focus_owner() == list_box, "the list has focus")
+	if list_box:
+		var down := InputEventAction.new()
+		down.action = "ui_down"
+		down.pressed = true
+		for i in 3:
+			root.push_input(down)
+			await process_frame
+		check(list_box.scroll_vertical > 0 and root.gui_get_focus_owner() == list_box,
+			"down scrolls the list (%d) and keeps focus" % list_box.scroll_vertical)
 	menus.close_all()
 
 	# --- The opening: at most one card (round 3 playtest, B7) ---------------------------

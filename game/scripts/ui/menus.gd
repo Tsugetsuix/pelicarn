@@ -1130,9 +1130,13 @@ func open_achievements() -> void:
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(summary)
 	var scroll := ScrollContainer.new()
+	scroll.name = "AchievementList"
 	scroll.custom_minimum_size = Vector2(780, 520)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.focus_mode = Control.FOCUS_ALL
+	# D-pad / stick up and down scroll the list while it has focus; only at
+	# the end does down move on to Back (playtest round 4, B6).
+	scroll.gui_input.connect(func(e: InputEvent) -> void: _scroll_by_pad(scroll, e))
 	box.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1155,6 +1159,27 @@ func open_achievements() -> void:
 	_footer(box)
 	_show(box, "achievements")
 	scroll.grab_focus.call_deferred()
+
+
+## Up / down (keys, d-pad, stick) scroll a focused list a step; at its ends
+## the event goes on and focus moves as usual.
+const PAD_SCROLL_STEP := 90
+
+
+func _scroll_by_pad(scroll: ScrollContainer, e: InputEvent) -> void:
+	var step := 0
+	if e.is_action_pressed("ui_down", true):
+		step = 1
+	elif e.is_action_pressed("ui_up", true):
+		step = -1
+	if step == 0:
+		return
+	var bar := scroll.get_v_scroll_bar()
+	var last := int(bar.max_value - bar.page)
+	if (step > 0 and scroll.scroll_vertical >= last - 1) or (step < 0 and scroll.scroll_vertical <= 0):
+		return
+	scroll.scroll_vertical = clampi(scroll.scroll_vertical + step * PAD_SCROLL_STEP, 0, maxi(last, 0))
+	scroll.accept_event()
 
 
 func _achievement_row(ach: Node, def: Dictionary) -> Control:
@@ -1351,10 +1376,11 @@ func _profile_editor() -> Control:
 		anim.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
 		anim.play("idle")
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 0.95, 2.5)
+	# Set as a transform: the screen may not be in the tree yet, and look_at
+	# needs it to be (playtest round 4, B10).
+	cam.transform = Transform3D(Basis(), Vector3(0, 0.95, 2.5)).looking_at(Vector3(0, 0.85, 0), Vector3.UP)
 	cam.fov = 38
 	vp.add_child(cam)
-	cam.look_at(Vector3(0, 0.85, 0))
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-35, 30, 0)
 	vp.add_child(light)
