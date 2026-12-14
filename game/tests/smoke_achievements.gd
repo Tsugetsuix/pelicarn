@@ -123,6 +123,8 @@ func _run() -> void:
 		creature = c
 		break
 	if creature:
+		# Scooping up only: no injury case first aid (smoke_injuries.gd covers it).
+		creature.set("injury", "")
 		if creature.get("brain"):
 			creature.brain.settle()
 		ach._hook_players()

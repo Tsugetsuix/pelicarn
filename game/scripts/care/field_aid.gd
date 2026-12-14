@@ -208,7 +208,8 @@ func _update_ui() -> void:
 		_ui.case_id = case_id()
 		_ui.creature_name = str(creature.call("species_short_name"))
 		_ui.finished.connect(_on_ui_finished)
-		get_tree().current_scene.add_child(_ui)
+		var host_node: Node = get_tree().current_scene if get_tree().current_scene else get_tree().root
+		host_node.add_child(_ui)
 	elif not mine and _ui != null and is_instance_valid(_ui):
 		_ui.close()
 		_ui = null
