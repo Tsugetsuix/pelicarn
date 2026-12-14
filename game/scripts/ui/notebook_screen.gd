@@ -93,6 +93,11 @@ func _rule() -> Control:
 ## Fills the pages from the game's state and shows the notebook.
 func open() -> void:
 	_fill_today()
+	# Round 5 video review: open on the animal you're caring for.
+	var patient_id := current_patient_species()
+	if patient_id != "":
+		_selected = patient_id
+		_sea = Progress.sea_of(patient_id)
 	if _sea == "":
 		_sea = _current_sea()
 	_fill_tabs()
@@ -160,6 +165,26 @@ func _pad_focus(id: String) -> void:
 
 func close() -> void:
 	visible = false
+
+
+## The species the notebook opens on: what this machine's player carries,
+## else the newest patient in care (the least recovered one), else "" (keep
+## the last page). Only species already in the notebook count.
+func current_patient_species() -> String:
+	var net := get_node_or_null("/root/Net")
+	var me: Node = net.local_player() if net else null
+	var held := Held.of(me)
+	if held and held.is_in_group("creature") and Archive.is_discovered(str(held.get("species_id"))):
+		return str(held.get("species_id"))
+	var best: Node = null
+	for c in get_tree().get_nodes_in_group("creature"):
+		if c.is_queued_for_deletion() or c.get("enclosure") == null or int(c.get("state")) != 1:
+			continue
+		if not Archive.is_discovered(str(c.get("species_id"))):
+			continue
+		if best == null or float(c.get("recovery")) < float(best.get("recovery")):
+			best = c
+	return str(best.get("species_id")) if best else ""
 
 
 func _current_sea() -> String:

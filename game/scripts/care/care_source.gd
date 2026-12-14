@@ -107,9 +107,10 @@ func picker_spec(_setting: String) -> Dictionary:
 			options.append(v)
 	var titles := {"pump": "Water pump: what goes in the bucket?", "nook_store": "Nell's nook store: which kit?",
 		"pantry": "Pantry: which food?"}
-	return {"title": titles.get(kind, ""), "options": options, "labels": Enclosure.LABELS, "current": "",
+	var spec := {"title": titles.get(kind, ""), "options": options, "labels": Enclosure.LABELS, "current": "",
 		"hint": hint_for(get_tree(), setting, enclosure), "read_only": false,
 		"footer": "Click one to carry it. Wrong choice? Just swap it later. Esc to close."}
+	return with_known(spec, get_tree(), setting, enclosure)
 
 
 ## The HUD on this machine picked `value`.
@@ -193,6 +194,57 @@ static func hint_for(tree: SceneTree, setting: String, pen: Node3D = null) -> St
 	if lines.is_empty():
 		return HudStyle.keys_plain("Not sure? Press {open_archive} to read the archive and your field notes.")
 	return "\n".join(lines)
+
+
+## Round 5 video review (6.1 "Simplify the pantry"): what the archive already
+## knows the current patient(s) want for `setting`: value -> short names
+## ("puffin"). Patients are the pen's (when `pen` is given), else everyone in
+## care; with none, the animal this machine's player carries. Only needs that
+## are known (an archive entry) count, not field notes.
+static func known_values(tree: SceneTree, setting: String, pen: Node3D = null) -> Dictionary:
+	var patients: Array = []
+	for c in tree.get_nodes_in_group("creature"):
+		var e: Variant = c.get("enclosure")
+		if e == null or (pen != null and e != pen) or int(c.get("state")) != 1:
+			continue
+		patients.append(c)
+	if patients.is_empty():
+		var net := tree.root.get_node_or_null("Net")
+		var held := Held.of(net.local_player() if net else null)
+		if held and held.is_in_group("creature"):
+			patients.append(held)
+	var archive := tree.root.get_node_or_null("Archive")
+	var out := {}
+	for c in patients:
+		var id := str(c.get("species_id"))
+		var need_id := SpeciesDB.need_for_setting(id, setting)
+		if need_id == "" or archive == null or not archive.knows(id, need_id):
+			continue
+		var v := str(SpeciesDB.need(id, need_id).get("value", ""))
+		if v == "":
+			continue
+		var who: Array = out.get(v, [])
+		var short_name: String = c.species_short_name() if c.has_method("species_short_name") else id
+		if short_name not in who:
+			who.append(short_name)
+		out[v] = who
+	return out
+
+
+## Adds the known choices to a picker spec: "known" (values, in option order),
+## "known_who" (value -> names) and "browse" (the button that shows the rest).
+## The HUD shows only the known ones first when there are any.
+static func with_known(spec: Dictionary, tree: SceneTree, setting: String, pen: Node3D = null) -> Dictionary:
+	var known := known_values(tree, setting, pen)
+	var order: Array = []
+	for v in spec.get("options", []):
+		if known.has(v):
+			order.append(v)
+	spec["known"] = order
+	spec["known_who"] = known
+	spec["browse"] = {"food": "Browse other foods", "basin": "Other kinds of water", "nook": "Other nook kits"}.get(setting, "Show everything")
+	spec["kind"] = setting
+	return spec
 
 
 func _local_held() -> Node3D:

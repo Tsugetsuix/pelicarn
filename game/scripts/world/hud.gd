@@ -836,7 +836,7 @@ func _build_options() -> void:
 	add_child(_options_panel)
 
 
-func open_options(enclosure: Node, setting: String) -> void:
+func open_options(enclosure: Node, setting: String, browse: bool = false) -> void:
 	# Fit the window: two columns of options when there's room, else one.
 	var vp := get_viewport().get_visible_rect().size
 	var width := minf(820.0, vp.x - 120.0)
@@ -851,7 +851,7 @@ func open_options(enclosure: Node, setting: String) -> void:
 	for child in _options_list.get_children():
 		child.queue_free()
 	# Hands-on care: the node says what to list (pantry crate, pump, nook store,
-	# or a pen's read-only record "view:<setting>"); see picker_spec().
+	# or a pen's record "view:<setting>"); see picker_spec().
 	var spec: Dictionary = {}
 	if enclosure.has_method("picker_spec"):
 		spec = enclosure.picker_spec(setting)
@@ -861,6 +861,12 @@ func open_options(enclosure: Node, setting: String) -> void:
 			"read_only": false, "footer": "Click an option. Esc to close."}
 	var read_only: bool = spec.get("read_only", false)
 	var labels: Dictionary = spec.get("labels", {})
+	var kind := str(spec.get("kind", ""))
+	# Round 5 video review (6.1): what the archive knows the patient wants
+	# comes first, the rest waits behind a "Browse other foods" button.
+	var known: Array = [] if read_only else spec.get("known", [])
+	var known_who: Dictionary = spec.get("known_who", {})
+	var short_list := not browse and not known.is_empty()
 	_options_list.add_child(HudStyle.ink_label(str(spec.get("title", setting)), 24, true))
 	var hint_text := str(spec.get("hint", ""))
 	if hint_text != "":
@@ -868,46 +874,109 @@ func open_options(enclosure: Node, setting: String) -> void:
 		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		h.custom_minimum_size = Vector2(width - 70, 0)
 		_options_list.add_child(h)
-	var grid := GridContainer.new()
-	grid.columns = columns
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
-	_options_list.add_child(grid)
-	var current := str(spec.get("current", ""))
 	var first: Button = null
-	for value in spec.get("options", []):
-		var v: String = value
-		if read_only:
-			# The pen's record: a plain list, the current setting marked.
-			var l := HudStyle.ink_label(("•  " if v == current else "    ") + str(labels.get(v, v)), 17, v == current,
-				HudStyle.BRASS_INK if v == current else Color(HudStyle.INK_MUTED, 0.75))
-			l.custom_minimum_size = Vector2(button_width, 0)
-			grid.add_child(l)
-			continue
-		var b := HudStyle.paper_button(str(labels.get(v, v)), 16)
-		b.custom_minimum_size = Vector2(button_width, 0)
-		if current != "" and current == v:
-			b.text = "• " + b.text
-		b.pressed.connect(func() -> void:
-			_play_ui("confirm")
-			if enclosure.has_method("picker_choose"):
-				enclosure.picker_choose(setting, v)
-			else:
-				enclosure.set_option(setting, v)
-			close_options())
-		grid.add_child(b)
-		if first == null:
-			first = b
+	var current := str(spec.get("current", ""))
+	if short_list:
+		for value in known:
+			var v: String = value
+			var who: Array = known_who.get(v, [])
+			var b := _choice_button(("Take %s" if kind != "" else "%s") % str(labels.get(v, v)), kind, v, minf(width - 70, 460.0), true, 20)
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			b.custom_minimum_size.y = 58
+			b.set_meta("choice", v)
+			b.pressed.connect(_choose_option.bind(enclosure, setting, v))
+			_options_list.add_child(b)
+			var cap := HudStyle.ink_label(("Known favourite of the %s" if kind == "food" else "Known to suit the %s") % ", ".join(who),
+				14, false, HudStyle.BRASS_INK)
+			_options_list.add_child(cap)
+			if first == null:
+				first = b
+		var more := HudStyle.paper_button(str(spec.get("browse", "Show everything")), 15)
+		more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		more.set_meta("browse", true)
+		more.pressed.connect(func() -> void:
+			_play_ui("click")
+			open_options(enclosure, setting, true))
+		_options_list.add_child(more)
+	else:
+		var grid := GridContainer.new()
+		grid.columns = columns
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 8)
+		_options_list.add_child(grid)
+		# Known ones first (highlighted), then the rest in their usual order.
+		var order: Array = known.duplicate()
+		for value in spec.get("options", []):
+			if value not in order:
+				order.append(value)
+		for value in order:
+			var v: String = value
+			if read_only:
+				# The pen's record: a plain list, the current setting marked.
+				var l := HudStyle.ink_label(("•  " if v == current else "    ") + str(labels.get(v, v)), 17, v == current,
+					HudStyle.BRASS_INK if v == current else Color(HudStyle.INK_MUTED, 0.75))
+				l.custom_minimum_size = Vector2(button_width, 0)
+				grid.add_child(l)
+				continue
+			var text := str(labels.get(v, v))
+			if current != "" and current == v:
+				text = "• " + text
+			var b := _choice_button(text, kind, v, button_width, v in known, 15)
+			b.set_meta("choice", v)
+			b.pressed.connect(_choose_option.bind(enclosure, setting, v))
+			grid.add_child(b)
+			if first == null:
+				first = b
 	var close := HudStyle.ink_label(HudStyle.device_words(str(spec.get("footer", "Click an option. Esc to close."))), 14, false, HudStyle.INK_MUTED)
 	close.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	close.custom_minimum_size = Vector2(width - 70, 0)
 	_options_list.add_child(close)
 	_archive_panel.visible = false
-	_open_screen(_options_panel)
+	if not _options_panel.visible:
+		_open_screen(_options_panel)
 	_fit_options.call_deferred()
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pad_focus(first)
+
+
+## A picker choice: a paper button with a small drawn picture (food bowl,
+## bucket, nook heap) when `kind` is known; `known` ones get a brass frame.
+func _choice_button(text: String, kind: String, value: String, w: float, known: bool, font_size: int) -> Button:
+	var b := HudStyle.paper_button(text, font_size)
+	b.custom_minimum_size = Vector2(w, 44 if kind != "" else 0)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	for k in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		var sb := b.get_theme_stylebox(k).duplicate() as StyleBoxFlat
+		if sb == null:
+			continue
+		if kind != "":
+			sb.content_margin_left = 54
+		if known and k != "focus":
+			sb.border_color = HudStyle.BRASS_INK
+			sb.set_border_width_all(2)
+			if k == "normal":
+				sb.bg_color = Color("#f2d796")
+		b.add_theme_stylebox_override(k, sb)
+	if kind != "":
+		var icon := CareChoiceIcon.new(kind, value)
+		icon.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		icon.offset_left = 6
+		icon.offset_right = 48
+		icon.offset_top = 4
+		icon.offset_bottom = -4
+		b.add_child(icon)
+	return b
+
+
+func _choose_option(enclosure: Node, setting: String, v: String) -> void:
+	_play_ui("confirm")
+	if enclosure.has_method("picker_choose"):
+		enclosure.picker_choose(setting, v)
+	else:
+		enclosure.set_option(setting, v)
+	close_options()
 
 
 ## Shrinks the picker page to its content (centred), up to the window.

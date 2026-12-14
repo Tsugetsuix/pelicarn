@@ -53,6 +53,22 @@ func held_kind() -> String:
 	var it = player.carried
 	return str(it.get("kind")) if it != null and it.get("kind") != null else ""
 
+## The choices the open picker shows (values, in order).
+func choices_shown() -> Array:
+	var out: Array = []
+	for b in hud._options_list.find_children("*", "Button", true, false):
+		if b.has_meta("choice") and not b.is_queued_for_deletion():
+			out.append(str(b.get_meta("choice")))
+	return out
+
+
+func browse_button():
+	for b in hud._options_list.find_children("*", "Button", true, false):
+		if b.has_meta("browse") and not b.is_queued_for_deletion():
+			return b
+	return null
+
+
 func run():
 	await frames(10)
 	var DB = load("res://scripts/data/species_db.gd")
@@ -101,7 +117,26 @@ func run():
 	var bowl = enc.get_node("FeedingBowl")
 	await use(crate)
 	check(hud._options_panel.visible, "pantry crate opens a food picker")
+	# Round 5 video review (6.1): the known food first, the rest behind a button.
+	await frames(2)
+	var shown: Array = choices_shown()
+	check(shown == [right_food], "the picker shows only the known food first (%s)" % [shown])
+	var browse = browse_button()
+	check(browse != null and browse.text == "Browse other foods", "with a 'Browse other foods' button")
+	if browse:
+		browse.pressed.emit()
+		await frames(2)
+	shown = choices_shown()
+	check(shown.size() == enc.OPTIONS.food.size() and shown[0] == right_food, "browsing lists every food, the known one first (%d)" % shown.size())
 	hud.close_options()
+	# Notebook opens on the patient (round 5 video review).
+	var nb = hud._archive_panel
+	root.get_node("Archive").discover("puffin")  # (no walk in this test to see it)
+	nb._selected = "herring_gull"
+	hud._toggle_archive()
+	await frames(2)
+	check(nb._selected == "puffin", "the notebook opens on the patient in care (%s)" % nb._selected)
+	hud._toggle_archive()
 	crate.pick_for(player, "food", wrong_food)
 	check(held_kind() == "food" and player.carried.value == wrong_food, "carrying " + wrong_food)
 	await use(bowl)
