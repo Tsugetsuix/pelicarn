@@ -53,7 +53,9 @@ the creature record, the synced clock). Nothing new is decided on a client.
   `LAMP_POOL_SIZE`, `LAMP_POOL_STRENGTH`) that reads by day.
 - **Nook**: the existing nook props already appeared when placed; the animal
   now visits them and sleeps by them.
-- Need bubbles unchanged (round 5 cap kept).
+- Need bubbles unchanged (round 5 cap kept), except that the bubble now sits
+  over the animal wherever it has walked to.
+- Waiting by an empty bowl it keeps facing the bowl whatever else it shows.
 
 ## 2. The release moment (about 8 s)
 
@@ -82,7 +84,11 @@ the creature record, the synced clock). Nothing new is decided on a client.
   `WINGS_AT`; basket lingers `BASKET_LINGER` 16 s then shrinks away. On the
   releaser's own machine: the camera turns gently to frame the animal from
   behind the shoulder (`CAM_RATE`, `CAM_PITCH_DEG`) until the player moves or
-  looks, and a farewell `wave` emote at `WAVE_AT` (Social, so everyone sees it).
+  looks (from the side by `CAM_SIDE`, `CAM_CLOSER` m nearer: it sets the
+  player's `cam_distance_extra` after CameraFeel each frame), and a farewell `wave` emote at `WAVE_AT` (Social, so everyone sees it).
+- The basket is set down `BASKET_BACK` 0.45 m behind the animal, so once it
+  tips forward the animal lies inside by the open end; it creeps `PEEK` 0.3 m
+  to peek out, then steps out.
 - Timeline constants (guesses): `TIP_AT` 0.5, `TIP_END` 1.2, `OUT_AT` 1.5,
   `OUT_END` 3.4, `OUT_DIST` 1.6 m, `OUT_SPEED` 0.95, `LOOK_AT` 3.5,
   `CALL_AT` 4.1, `WAVE_AT` 4.4, `WINGS_AT` 5.9, `DONE_AT` 7.6.
@@ -119,3 +125,29 @@ player's `camera_pivot`, like `_frame_speaker`), wildlife.gd, creature models.
   rippling water and the bowl level are in enclosure.gd."
 - Loose creatures / Natures: "Release moment: brain state RELEASE (index 14),
   `release_moment.gd` looks on every machine, `Net.request_skip_release`."
+
+## Tests run (all green on the final commit)
+
+smoke_care (new pen-life, lamp, water, posture, PenGrab, release moment and
+skip checks), smoke_full_rescue, smoke_living_world, smoke_natures,
+smoke_achievements, smoke_depth, smoke_creatures, smoke_tutorial, and
+`GODOT=godot tests/run_net_test.sh 2 7831` (TOTAL FAILURES 0, with the new
+`host_release_check` / `client_release_check`). Under heavy load (a
+screenshot run at the same time) net_test had timing failures in older
+checks (voyage deck, a movement 1 m off, grooming) and smoke_achievements
+once failed "Gently Does It"; both passed when re-run on an idle machine.
+
+Screenshots (`tests/screenshot_pen_care.gd`, xvfb GL fallback, 1280x720):
+/tmp/shots/p1c_pen_unhappy.png, p1c_pen_unhappy_close.png,
+p1c_pen_cared.png, p1c_pen_cared_close.png, p1c_pen_bath.png,
+p1c_release_basket.png, p1c_release_lookback.png.
+
+## Left for later
+
+- The wide pen shot is far from the concept framing: our pen is a wide
+  10 m square with the stations in its corners (the concept is a narrow
+  greenhouse). Moving the stations is the ship-art thread's call.
+- "Mess disappears with a subtle reaction", "keepsake revealed" and "the
+  notebook records the rescue" from review 8.1 are not part of this change
+  (the keepsake still comes as a toast at release).
+- The releaser doesn't kneel (crouch is the player's own input; no pose hook).
