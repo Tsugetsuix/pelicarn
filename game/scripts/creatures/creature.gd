@@ -22,7 +22,12 @@ const RECOVERY_PER_NEED := 12.0
 const DAYS_WITHOUT_FOOD_LIMIT := 2
 ## How close to where it was found the creature must be to release it:
 ## anywhere on its home island will do.
-const RELEASE_RADIUS := 60.0
+## Releasing works within this distance of where it was found, or anywhere on
+## the same island (nearest anchor, within RELEASE_ISLAND_REACH of its centre).
+const RELEASE_RADIUS := 150.0
+const RELEASE_ISLAND_REACH := 200.0
+## An island's centre sits this far inland from its anchor (as Wildlife uses).
+const ISLAND_CENTRE_OFFSET := Vector3(0, 0, 80)
 ## Hours a species sleeps, by its bedtime (the lamp value of its "bedtime"
 ## need). Each pair is [from, to) in hours; a pair may wrap past midnight.
 const SLEEP_HOURS := {
@@ -73,6 +78,8 @@ var treatments: int = 0
 var treat_bonus: float = 0.0
 ## True while it lies on a treatment table during a mini-game (can't be picked up).
 var in_treatment: bool = false
+## The pen it lived in before being picked up (see Enclosure.held_for_other).
+var pen_home: Node = null
 ## Behaviour aboard that shows what it needs (care_mood.gd), on every machine.
 var care_mood: Node = null
 ## Injury case (InjuryDB id, e.g. "tangled"): decides the first aid in the
@@ -587,6 +594,10 @@ func slip_out() -> bool:
 # --- Carrying -----------------------------------------------------------
 
 func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
+	# Its pen stays kept for it while it is carried or at the treatment table
+	# (co-op: a friend can't settle a second patient there meanwhile).
+	if enclosure != null:
+		pen_home = enclosure
 	enclosure = null
 	if multiplayer.is_server():
 		var w: float = brain.wriggle_on_pickup() if is_loose() else 0.0
@@ -612,6 +623,12 @@ func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
 
 func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 	super.on_dropped(world, spot, facing_y)
+	# Healed, off the ship, but too far from home: say where it can go free.
+	if state == State.READY and multiplayer.is_server():
+		var ship := get_tree().get_first_node_in_group("ship")
+		var on_ship: bool = ship != null and ship.has_method("is_aboard_point") and ship.is_aboard_point(spot)
+		if not on_ship and not _in_any_pen(spot):
+			Events.notify(release_hint())
 	# Settles in with a soft squash once it lands (looks only).
 	var settle := create_tween()
 	settle.tween_interval(PUT_DOWN_TIME)
@@ -623,7 +640,11 @@ func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 			if e.patient() != null:
 				Events.notify("This enclosure is occupied. Pick the basket back up and use a free enclosure.")
 				return
+			if e.has_method("held_for_other") and e.held_for_other(self):
+				Events.notify("This enclosure is kept for a patient who's out being carried or treated. Pick the basket back up and use a free enclosure.")
+				return
 			enclosure = e
+			pen_home = e
 			if state == State.WILD:
 				state = State.IN_CARE
 				Events.notify("The %s is settled in the enclosure." % species_short_name())
@@ -657,7 +678,35 @@ func _can_release(player: Node3D) -> bool:
 	var ship := get_tree().get_first_node_in_group("ship")
 	if ship and ship.is_aboard(player):
 		return false
-	return player.global_position.distance_to(found_position) < RELEASE_RADIUS
+	if player.global_position.distance_to(found_position) < RELEASE_RADIUS:
+		return true
+	var home := home_anchor()
+	if home == null or _nearest_anchor(player.global_position) != home:
+		return false
+	var centre: Vector3 = home.global_position - ISLAND_CENTRE_OFFSET
+	var flat := Vector2(player.global_position.x - centre.x, player.global_position.z - centre.z)
+	return flat.length() < RELEASE_ISLAND_REACH
+
+
+## The anchor of the island it was found on (null when there are none).
+func home_anchor() -> Node3D:
+	return _nearest_anchor(found_position)
+
+
+func _nearest_anchor(point: Vector3) -> Node3D:
+	var best: Node3D = null
+	for a in get_tree().get_nodes_in_group("anchor"):
+		var n := a as Node3D
+		if n and (best == null or n.global_position.distance_to(point) < best.global_position.distance_to(point)):
+			best = n
+	return best
+
+
+## Said when a healed animal is put down somewhere it can't be set free.
+func release_hint() -> String:
+	var home := home_anchor()
+	var island_name: String = str(home.get("island_name")) if home else "its island"
+	return "The %s belongs on %s. Set it free there." % [species_short_name(), island_name]
 
 
 func _release(player: Node3D) -> void:
@@ -666,6 +715,7 @@ func _release(player: Node3D) -> void:
 	var start := _release_ground(player)
 	reparent(player.get_parent(), true)
 	carrier = null
+	pen_home = null
 	collision_layer = 0
 	remove_from_group("interactable")
 	remove_from_group("creature")
@@ -898,3 +948,10 @@ func _mood_text() -> String:
 	elif met >= 2:
 		mood = "Calm"
 	return "%s\n%s  -  recovery %d%%" % [name, mood, int(recovery)]
+
+
+func _in_any_pen(spot: Vector3) -> bool:
+	for e in get_tree().get_nodes_in_group("enclosure"):
+		if e.contains(spot):
+			return true
+	return false

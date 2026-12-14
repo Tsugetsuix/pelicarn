@@ -91,7 +91,7 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 				return [2, "Carry the %s aboard with Wren." % name, guide]
 			return [2, "Carry the %s up Pelicarn's beak to Wren." % name, _ship_node(ship, "Archivist")]
 		var pens := c.get_tree().get_nodes_in_group("enclosure")
-		var free: Array = pens.filter(func(pen): return pen.patient() == null)
+		var free: Array = pens.filter(func(pen): return pen.is_free() if pen.has_method("is_free") else pen.patient() == null)
 		if free.is_empty():
 			if c.carrier:
 				return [2, "All enclosures are full. Put the basket down, or build another enclosure.", null]

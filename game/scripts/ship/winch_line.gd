@@ -28,6 +28,8 @@ const WATER_LEVEL := 0.0
 
 var _end: Vector3
 var _ground_y: float = 0.0
+## False while the rope hangs its full length in open sky (nothing to land on).
+var _reaches: bool = true
 var _frame: int = 0
 var _ship: Node3D
 var _rope: MeshInstance3D
@@ -113,9 +115,16 @@ func _find_ground(top: Vector3) -> float:
 		ray.exclude = ray.exclude + [hit.rid]
 		hit = space.intersect_ray(ray)
 	if not hit.is_empty():
+		_reaches = true
 		return maxf((hit.position as Vector3).y, WATER_LEVEL)
 	# Nothing below: the sea, or (high in the sky) the rope's full length.
+	_reaches = top.y - MAX_LENGTH <= WATER_LEVEL
 	return maxf(top.y - MAX_LENGTH, WATER_LEVEL)
+
+
+## True when the hook hangs on ground or the sea (not mid-air at full length).
+func reaches_ground() -> bool:
+	return _reaches
 
 
 ## The rope looks past the ship itself, players and animals.
@@ -181,7 +190,14 @@ func can_ride(player: Node3D, up: bool) -> bool:
 	var aboard: bool = _ship != null and _ship.has_method("is_aboard") and _ship.is_aboard(player)
 	if up:
 		return not aboard and length() > 2.0 and absf(player.global_position.y - _end.y) < 3.5
-	return aboard and length() > 4.0
+	return aboard and length() > 4.0 and _reaches
+
+
+## Aboard by the davit while the rope dangles in open sky: E says why not.
+func too_high(player: Node3D) -> bool:
+	if player == null or _reaches or bool(player.get("riding")):
+		return false
+	return _ship != null and _ship.has_method("is_aboard") and _ship.is_aboard(player)
 
 
 ## Runs on the host (interact). Starts the ride on the player's own machine.
