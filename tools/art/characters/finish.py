@@ -57,10 +57,6 @@ def _hemi(n, k):
     return out
 
 
-## How much of the baked AO skin keeps (1 = all of it).
-SKIN_AO = 0.5
-
-
 def bake_ao(meshes, occluders, rays=20, dist=0.18, strength=0.75):
     """Multiply 'Col' by ambient occlusion from rays against `occluders`."""
     random.seed(4)
@@ -97,15 +93,6 @@ def bake_ao(meshes, occluders, rays=20, dist=0.18, strength=0.75):
         for _ in range(3):
             aos = [0.5 * aos[i] + 0.5 * (sum(aos[j] for j in nb[i]) / len(nb[i]) if nb[i] else aos[i])
                    for i in range(len(aos))]
-        # Round 6: skin takes only part of it. The sharper faces have deep creases
-        # (nose, sockets, under the cheekbones) and full AO made them look gaunt.
-        soft = set()
-        for poly in me.polygons:
-            mt = me.materials[poly.material_index] if poly.material_index < len(me.materials) else None
-            if mt and ("skin" in mt.name or "nose" in mt.name):
-                soft.update(poly.vertices)
-        for i in soft:
-            aos[i] = 1.0 - (1.0 - aos[i]) * SKIN_AO
         for i, ao in enumerate(aos):
             cols[i * 4] *= ao
             cols[i * 4 + 1] *= ao

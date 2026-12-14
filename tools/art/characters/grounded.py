@@ -114,7 +114,7 @@ def _skeleton():
 # hands keep more of their budget, they carry the "grounded" read.
 TRI_SCALE = float(os.environ.get("CHAR_TRI_SCALE", "0.45"))
 TRI_KEEP = ("hand_", "shawl", "jumper", "kerchief")  # thin neck pieces tear when decimated hard
-TRI_FULL = ("head", "brow_", "lash_", "lipline", "Head_")
+TRI_FULL = ("head", "brow_", "lash_", "Head_")
 TRI_FLOOR = 400
 
 
@@ -166,11 +166,11 @@ def angle(P, cy=0.0):
 
 def palette(npc=False):
     p = {}
-    p["skin"] = mat("npc_skin" if npc else "skin", hexc("#dca58c"), rough=0.82)
-    p["nose"] = mat("npc_nose" if npc else "nose", hexc("#d48b6d"), rough=0.8)
+    p["skin"] = mat("npc_skin" if npc else "skin", hexc("#d69474"), rough=0.6)
+    p["nose"] = mat("npc_nose" if npc else "nose", hexc("#d48b6d"), rough=0.58)
     p["mouth"] = mat("mouth", hexc("#5a2424"), rough=0.6)
-    p["eye_white"] = mat("eye_white", hexc("#f2ece2"), rough=0.35)
-    p["eye"] = mat("eye_dark", hexc("#4a2c17"), rough=0.2)
+    p["eye_white"] = mat("eye_white", hexc("#e6ddd2"), rough=0.16)
+    p["eye"] = mat("eye_dark", hexc("#6e4524"), rough=0.12)
     p["pupil"] = mat("eye_pupil", hexc("#1c120c"), rough=0.08)
     p["shine"] = mat("eye_glint", hexc("#ffffff"), rough=0.05, emit=0.6)
     p["lash"] = mat("lash", hexc("#3a2318"), rough=0.7)
@@ -204,12 +204,11 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
     """Head (skin + `nose` material on the nose), eyes, lashes, brows, mouth.
 
     kw go to head.skull (jaw, nose, cheek, smile, width)."""
-    tris = kw.pop("tris", 8000)
+    tris = kw.pop("tris", 3800)
     f = H.skull(fem, age, **kw)
     ob = part(name, p["skin"], f, *H.HEAD_BOX, h=0.0021, tris=tris,
-              weights=HEAD_W, group=group, paint=_skin_paint(age, fem, kw.get("smile", 1.0)))
-    # Round 6b: no separate nose material any more. Its colour edge showed as a
-    # patch around the nose; the blush in skin_paint gives the warm tip instead.
+              weights=HEAD_W, group=group, paint=_skin_paint(age, fem))
+    _nose_split(ob, p["nose"], kw.get("nose", 1.0), age)
     for s, sx in SIDES:
         c = (H.EYE_X * sx, H.EYE_Y, H.EYE_Z)
         prim(blob("eyeball_" + s, p["eye_white"], loc=c, size=(H.EYE_R,) * 3, segs=12 if small else 16), "eye_" + s, group=group)
@@ -218,9 +217,9 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
         prim(blob("iris_" + s, p["eye"], loc=(c[0] + 0.0008 * sx, fy - 0.0021, c[2]),
                   size=(H.IRIS_R, 0.0028, H.IRIS_R), segs=12 if small else 20), "eye_" + s, group=group)
         prim(blob("pupil_" + s, p["pupil"], loc=(c[0] + 0.0008 * sx, fy - 0.0004, c[2]),
-                  size=(0.0038, 0.0012, 0.0038), segs=10), "eye_" + s, group=group)
+                  size=(0.0032, 0.0012, 0.0032), segs=10), "eye_" + s, group=group)
         prim(blob("shine_" + s, p["shine"], loc=(c[0] + 0.0026 * sx - 0.0012, fy - 0.0001, c[2] + 0.0026),
-                  size=(0.0017, 0.0008, 0.0017), segs=8), "eye_" + s, group=group)
+                  size=(0.0013, 0.0007, 0.0013), segs=8), "eye_" + s, group=group)
         # Lashes: a thin dark stroke riding the upper lid edge, flicked out at the corner.
         pts = []
         rr = H.EYE_R + 0.0021 + 0.0004 * age
@@ -229,7 +228,7 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
             v = H.lid_up(u, age) + 0.0002
             yy = (rr * rr - u * u - v * v) ** 0.5
             pts.append((c[0] + u * sx, c[1] + yy + 0.0003, c[2] + v + 0.0004 * (i / 6) ** 3,
-                        0.0008 + 0.0008 * (i / 6) ** 1.5))
+                        0.00055 + 0.00065 * (i / 6) ** 1.5))
         lo = (min(q[0] for q in pts) - 0.003, min(q[1] for q in pts) - 0.003, min(q[2] for q in pts) - 0.003)
         hi = (max(q[0] for q in pts) + 0.003, max(q[1] for q in pts) + 0.003, max(q[2] for q in pts) + 0.003)
         part("lash_" + s, p["lash"], S.chain(pts, k=0.0008), lo, hi, h=0.00045, tris=120 if small else 160, weights="head", group=group,
@@ -240,29 +239,15 @@ def face(p, fem=0.0, age=0.0, brow_col=None, name="head", group="Body", brow_k=1
         for i in range(8):
             u = i / 7
             x = sx * (0.0105 + 0.043 * u)
-            z = H.BROW_Z + 0.0068 + 0.0048 * np.sin(np.pi * min(1.0, u * 1.1)) - 0.0085 * u * u + 0.0006 * (1 - u)
-            y = _surface_y(hf, x, z, 0.0, 0.12) - 0.0011
-            # Round 6: a crisp tapered stroke (thick inner end, fine tail) instead of a fuzzy caterpillar.
-            r = (0.0026 * (1 - 0.62 * u) + 0.0009) * brow_k
+            z = H.BROW_Z + 0.0062 + 0.0042 * np.sin(np.pi * min(1.0, u * 1.05)) - 0.0075 * u * u + 0.0012 * (1 - u)
+            y = _surface_y(hf, x, z, 0.0, 0.12) - 0.0006
+            r = (0.003 * (1 - 0.45 * u) + 0.0013) * brow_k
             bp.append((x, y, z, r))
         bf = S.chain(bp, k=0.0025)
-        bf2 = S.inter(bf, lambda P, hf=hf: hf(P) - 0.0022)  # flattened against the skin
+        bf2 = S.displace(bf, lambda P: 0.0002 * np.sin(P[..., 0] * 900 + P[..., 2] * 500))
         part("brow_" + s, brow_col or p["hair"], bf2, (min(0.0, sx * 0.062) - 0.006, 0.04, 1.628),
              (max(0.0, sx * 0.062) + 0.006, 0.1, 1.66), h=0.0008, tris=220 if small else 280, weights="brow_" + s, group=group,
              smooth_iter=1)
-    # Round 6: the parting of the lips as a thin dark stroke (reads as a mouth at
-    # game distance; vertex paint is too coarse for it). Weighted to the `mouth`
-    # bone, which the talk clips squeeze.
-    sm = 10.0 * kw.get("smile", 1.0)
-    lp = []
-    for i in range(9):
-        x = (-0.0232 + 0.0464 * i / 8) * H.MOUTH_SCALE
-        z = H.MOUTH[2] + 0.0005 + sm * x * x
-        y = _surface_y(f, x, z, 0.04, 0.13) - 0.0009
-        e = abs(i - 4) / 4.0
-        lp.append((x, y, z, 0.0011 * (1 - 0.5 * e * e)))
-    part("lipline", p["mouth"], S.chain(lp, k=0.0006), (-0.03, 0.06, 1.52), (0.03, 0.11, 1.55), h=0.00045,
-         tris=140 if small else 200, weights="mouth", group=group, smooth_iter=1)
     m = Vector(H.MOUTH)
     prim(blob("mouth_open", p["mouth"], loc=(0, m.y - 0.016, m.z), size=(0.017, 0.009, 0.01), segs=12), "mouth_open",
          group=group)
@@ -284,9 +269,9 @@ def _nose_split(ob, nose_mat, size, age):
         me.polygons[int(i)].material_index = idx
 
 
-def _skin_paint(age, fem=0.0, smile=1.0):
+def _skin_paint(age, fem=0.0):
     def fn(co, n):
-        r, g, b = H.skin_paint(co, fem, smile)
+        r, g, b = H.skin_paint(co, fem)
         if age > 0:
             # Weathered: a little darker around the eyes and the jaw.
             for sx in (-1, 1):
