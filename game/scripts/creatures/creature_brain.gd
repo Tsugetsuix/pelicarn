@@ -16,7 +16,7 @@ extends Node
 ## The brain is "active" while the creature is wild, not carried and not
 ## aboard the ship. Otherwise it does nothing.
 
-enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE, GREET, FOLLOW, SOCIAL }
+enum S { IDLE, WANDER, ALERT, FLEE, HIDE, CORNERED, TIRED, SEEK_FOOD, EAT, REST, ROUTINE, GREET, FOLLOW, SOCIAL, RELEASE }
 
 ## Friends (animals the crew set free, meta "friend_id", see Keepsakes): they
 ## never take fright at players. When a player they haven't greeted on this
@@ -139,6 +139,14 @@ var _huddled: bool = false
 ## Nature quirks: a sleepy one's nap (seconds left), a playful one's zoomies.
 var _nap_t: float = 0.0
 var _zoom: bool = false
+## The release moment (state RELEASE, see release_moment.gd): seconds since it
+## began, the releaser's peer id, where the basket was set down and the way
+## out (a yaw; models face -Z). Host decides; clients get it in net_state.
+var release_t: float = 0.0
+var release_peer: int = 0
+var release_spot: Vector3 = Vector3.ZERO
+var release_dir: float = 0.0
+var _release_check_t: float = 0.0
 
 
 func _ready() -> void:
@@ -383,6 +391,10 @@ func _physics_process(delta: float) -> void:
 	if _blink_t >= 0.0:
 		_blink_step(delta)
 		return
+	if state == S.RELEASE:
+		_release_step(delta)
+		_update_looks(delta)
+		return
 	var near := _nearest_player_distance()
 	if near > DORMANT_RANGE:
 		_speed_now = 0.0
@@ -413,6 +425,8 @@ func _held_step(delta: float) -> void:
 func _on_became_active() -> void:
 	alert = 0.0
 	_has_target = false
+	if state == S.RELEASE:
+		return  # just set free: the release moment carries on
 	_set_state(S.IDLE)
 	_timer = randf_range(0.5, 2.0)
 	_refresh_exclusions()
@@ -949,6 +963,10 @@ func _update_looks(delta: float) -> void:
 				want_anim = "fly"
 		S.REST:
 			want_anim = "sleep"
+		S.RELEASE:
+			want_anim = "walk" if _speed_now > 0.05 else "idle"
+			if release_t >= ReleaseMoment.WINGS_AT and _has_anim("fly"):
+				want_anim = "fly"  # wings out, a happy flap on the spot
 		S.HIDE:
 			want_anim = "sleep"
 		S.ROUTINE:
@@ -1005,6 +1023,8 @@ func _process(delta: float) -> void:
 		return
 	if not multiplayer.is_server():
 		_puppet_step(delta)
+		if state == S.RELEASE:
+			release_t += delta  # between the host's updates
 	_bubble_t = maxf(0.0, _bubble_t - delta)
 	var text := ""
 	var col := Color(1.0, 0.85, 0.3)
@@ -1040,6 +1060,8 @@ func _process(delta: float) -> void:
 				audio.play_sfx("munch", creature.global_position, -2.0)
 		elif state == S.FOLLOW:
 			_hello_fx()
+		elif state == S.RELEASE:
+			ReleaseMoment.attach(creature)
 	if social_on and _last_social != social_kind:
 		_on_social_started()
 	_last_social = social_kind if social_on else ""
@@ -1105,6 +1127,76 @@ func forget_greetings() -> void:
 ## For tests and the release moment: count this player as already greeted.
 func mark_greeted(pl: Node3D) -> void:
 	_greeted[pl.get_multiplayer_authority()] = true
+
+
+# --- The release moment (host; looks in release_moment.gd) ----------------------------
+
+## Host: a patient was just set free here as this wild animal. It climbs out
+## of the basket set down at its feet, steps out along `out_dir` (a yaw),
+## looks back at `by`, and then gets on with its wild life.
+func start_release(by: Node3D, out_dir: float) -> void:
+	release_t = 0.0
+	release_peer = by.get_multiplayer_authority() if by else 1
+	release_spot = creature.global_position
+	release_dir = out_dir
+	_release_check_t = 1.0
+	alert = 0.0
+	_has_target = false
+	_speed_now = 0.0
+	creature.global_rotation = Vector3(0.0, out_dir, 0.0)
+	_set_state(S.RELEASE)
+
+
+## Host: ends the moment now (the releaser pressed E or jump; everyone left).
+func skip_release() -> void:
+	if state == S.RELEASE:
+		release_t = maxf(release_t, ReleaseMoment.DONE_AT)
+
+
+func _release_step(delta: float) -> void:
+	release_t += delta
+	alert = 0.0
+	_speed_now = 0.0
+	# Everyone walked off: no one to say goodbye to.
+	_release_check_t -= delta
+	if _release_check_t <= 0.0:
+		_release_check_t = 0.5
+		if _nearest_player_distance() > ReleaseMoment.SKIP_RANGE:
+			skip_release()
+	var out := Vector3(-sin(release_dir), 0.0, -cos(release_dir))
+	if release_t >= ReleaseMoment.DONE_AT:
+		_set_state(S.IDLE)
+		_timer = randf_range(0.3, 1.0)
+		calm_timer = maxf(calm_timer, 6.0)
+		return
+	if release_t < ReleaseMoment.OUT_AT:
+		_face(out, delta, true)
+	elif release_t < ReleaseMoment.OUT_END:
+		# Careful little steps: a pause halfway to sniff the air.
+		var k := (release_t - ReleaseMoment.OUT_AT) / (ReleaseMoment.OUT_END - ReleaseMoment.OUT_AT)
+		if absf(k - 0.5) > 0.08:
+			_move_to(release_spot + out * ReleaseMoment.OUT_DIST, ReleaseMoment.OUT_SPEED, delta)
+	elif release_t < ReleaseMoment.WINGS_AT:
+		# Looks back at whoever let it go (or the nearest player).
+		var who: Node3D = null
+		var net := get_node_or_null("/root/Net")
+		if net and net.has_method("player_for_peer"):
+			who = net.player_for_peer(release_peer)
+		if who == null:
+			who = _nearest_player()
+		if who and release_t >= ReleaseMoment.LOOK_AT:
+			_face(who.global_position - creature.global_position, delta, true)
+
+
+func _nearest_player() -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for n in get_tree().get_nodes_in_group("player"):
+		var d := _flat((n as Node3D).global_position - creature.global_position).length()
+		if d < best_d:
+			best = n as Node3D
+			best_d = d
+	return best
 
 
 # --- Natures: little quirks in the wild ---------------------------------------------
@@ -1384,7 +1476,9 @@ func net_state() -> Array:
 	return [snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01),
 		snappedf(creature.global_rotation.y, 0.01), state, anim_name, snappedf(anim_speed, 0.05),
 		snappedf(hop_y, 0.01), snappedf(lift_y, 0.01), snappedf(hide_amount, 0.05), routine,
-		social_kind if social_on else ""]
+		social_kind if social_on else "",
+		[snappedf(release_t, 0.05), release_peer, snappedf(release_spot.x, 0.01), snappedf(release_spot.y, 0.01),
+			snappedf(release_spot.z, 0.01), snappedf(release_dir, 0.01)] if state == S.RELEASE else []]
 
 
 ## Client: the host's latest word on this creature.
@@ -1403,6 +1497,14 @@ func net_motion(d: Array) -> void:
 	routine = str(d[10]) if d.size() > 10 else ""
 	social_kind = str(d[11]) if d.size() > 11 else ""
 	social_on = social_kind != ""
+	var rel: Array = d[12] if d.size() > 12 and d[12] is Array else []
+	if rel.size() >= 6:
+		# Keep the local count running smoothly; jump only when far off.
+		if absf(release_t - float(rel[0])) > 0.4 or s != _last_state:
+			release_t = float(rel[0])
+		release_peer = int(rel[1])
+		release_spot = Vector3(float(rel[2]), float(rel[3]), float(rel[4]))
+		release_dir = float(rel[5])
 	if not _net_has or creature.global_position.distance_to(_net_pos) > 4.0:
 		creature.global_position = _net_pos
 	_net_has = true

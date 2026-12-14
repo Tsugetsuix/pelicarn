@@ -49,6 +49,9 @@ func use(node: Node3D):
 	await press("interact")
 	await frames(2)
 
+func flat_d(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
 func held_kind() -> String:
 	var it = player.carried
 	return str(it.get("kind")) if it != null and it.get("kind") != null else ""
@@ -95,6 +98,17 @@ func run():
 	check(c.enclosure == enc and c.state == 1, "settled in EnclosureA")
 	await wait(0.6)
 	check("hungry" in c.care_mood.issues, "hungry shows: " + str(c.care_mood.issues))
+	# Pen life: a hungry patient goes to wait by the empty bowl, hunched up.
+	await wait(5.0)
+	var bowl_node: Node3D = enc.get_node("FeedingBowl")
+	var vis: Node3D = c.body_visual
+	check(c.care_mood.activity == "wait_bowl" and flat_d(vis.global_position, bowl_node.global_position) < 1.0,
+		"hungry: waits by the bowl (%s, %.2f m)" % [c.care_mood.activity, flat_d(vis.global_position, bowl_node.global_position)])
+	check(c.care_mood._hunch > 0.3 and vis.scale.y < 0.95, "unhappy: hunched and fluffed up low (hunch %.2f, scale y %.2f)" % [c.care_mood._hunch, vis.scale.y])
+	check(not enc._food_heap.visible and not enc.get_node("FeedingBowl/Model/food_0").visible, "the empty bowl looks empty")
+	var grab: Node3D = c.get_node_or_null("PenGrab")
+	check(grab != null and grab.is_in_group("interactable") and grab.get_prompt().begins_with("E: Pick up"),
+		"away from where it was put down, E still picks it up where it stands")
 
 	print("3. food from the pantry crate into the bowl")
 	var crate = enc.get_node("FoodCrate")
@@ -117,6 +131,17 @@ func run():
 	check(c.ate_right_food and enc.settings.food == right_food, "right food put right the same day")
 	await wait(0.6)
 	check(c.care_mood.happy_t > 0.0 and c.care_mood.issue == "happy", "happy hop and hearts (" + c.care_mood.last_happy + ")")
+	# The meal shows in the bowl and goes down bite by bite as it eats.
+	check(enc._food_heap.visible and absf(enc.meal_left() - 1.0) < 0.01, "the food shows in the bowl, untouched")
+	await wait(10.0)
+	check(c.care_mood.activity == "eat" and flat_d(c.body_visual.global_position, bowl.global_position) < 1.0,
+		"it goes to the bowl and eats (%s, %.2f m, off %s rest %s)" % [c.care_mood.activity, flat_d(c.body_visual.global_position, bowl.global_position), c.care_mood._off, c.care_mood._rest_pos])
+	var mid_left: float = enc.meal_left()
+	check(mid_left < 0.95 and mid_left > c.care_mood.MEAL_LEFT + 0.01, "a few bites gone (%.2f left)" % mid_left)
+	await wait(10.5)
+	check(absf(enc.meal_left() - c.care_mood.MEAL_LEFT) < 0.01 and enc._food_heap.visible and c.care_mood.activity != "eat",
+		"done eating: a little left for later (%.2f, %s)" % [enc.meal_left(), c.care_mood.activity])
+	check(enc._food_heap.get_node("FoodModel").scale.y < 1.8 * 0.8, "the heap in the bowl is smaller")
 
 	print("4. bucket: fill at the pump, pour in the basin")
 	var pump = ship.get_node("Pump")
@@ -133,6 +158,7 @@ func run():
 	pump.pick_for(player, "basin", "sea")
 	await use(basin)
 	check(enc.settings.basin == "sea", "seawater poured in")
+	check(enc.water_visual.visible and float(enc._water_mat.get_shader_parameter("wet")) > 0.9, "water shows in the basin, rippling")
 	# Round 4, B12: the empty bucket goes back at the pump.
 	check(pump.can_interact(player), "the pump takes the empty bucket")
 	await use(pump)
@@ -155,6 +181,36 @@ func run():
 	while enc.settings.lamp != DB.need("puffin", "bedtime").get("value", "dusk"):
 		enc.use_station("lamp")
 	print("   needs met: ", c.needs_met())
+	# The lamp's light follows its setting: on by day for a dusk lamp, off
+	# for a lamp that is fully dark now, dim otherwise.
+	check(enc.lamp_level() == 1.0, "dusk lamp is on at %s" % Clock.describe())
+	enc.set_option("lamp", "late_dark", true)
+	await wait(1.2)
+	check(enc.lamp_level() == 0.0 and enc.lamp.light_energy < 0.2 and not enc._lamp_pool.visible, "a dark lamp goes out (energy %.2f)" % enc.lamp.light_energy)
+	enc.set_option("lamp", "day", true)
+	await wait(1.2)
+	check(absf(enc.lamp.light_energy - enc.LAMP_ENERGY * enc.LAMP_DIM) < 0.1 and enc._lamp_pool.visible, "dimmed by day: a soft glow (energy %.2f)" % enc.lamp.light_energy)
+	enc.set_option("lamp", DB.need("puffin", "bedtime").get("value", "dusk"), true)
+	await wait(1.6)
+	check(enc.lamp.light_energy > enc.LAMP_ENERGY * 0.9, "and back on")
+	# Everything right: content, standing tall; visits to the basin and nook.
+	print("   needs met: ", c.needs_met(), " issues ", c.care_mood.issues)
+	check(c.care_mood._hunch < 0.05 and c.body_visual.scale.y > 1.0, "content: stands tall (hunch %.2f)" % c.care_mood._hunch)
+	var hour := floorf(Clock.time_of_day)
+	Clock.skip_to_hour(hour + 1.0 + 0.07)
+	await wait(7.0)
+	var basin_node: Node3D = enc.get_node("Basin")
+	check(c.care_mood.activity == "basin" and c.care_mood.bathes(), "bath time by the clock (%s)" % c.care_mood.activity)
+	check(flat_d(c.body_visual.global_position, basin_node.global_position) < 0.3 and c.care_mood._bath_lift(enc) > 0.15,
+		"a puffin hops into its seawater bath (%.2f m)" % flat_d(c.body_visual.global_position, basin_node.global_position))
+	Clock.skip_to_hour(floorf(Clock.time_of_day) + 0.52)
+	await wait(11.0)
+	var nook_node: Node3D = enc.get_node("Burrow")
+	check(c.care_mood.activity == "nook" and nook_node.visible and flat_d(c.body_visual.global_position, nook_node.global_position) < 1.2,
+		"and sits by its burrow now and then (%s, %.2f m)" % [c.care_mood.activity, flat_d(c.body_visual.global_position, nook_node.global_position)])
+	Clock.skip_to_hour(floorf(Clock.time_of_day) + 1.35)
+	await wait(7.0)
+	check(c.care_mood.activity == "" and c.care_mood._off.length() < 0.1 and not grab.is_in_group("interactable"), "then back where it was put down")
 
 	print("7. the picker is a read-only record")
 	enc.get_node("NookSpot").interact(player)
@@ -287,6 +343,13 @@ func run():
 	await frames(2)
 	c3.global_position = Vector3(-6, 1.6, 30)
 	c3.state = 2
+	if player.carried != null:
+		player.drop()
+		await frames(3)
+	await goto(Vector3(-6, 1.6, 31.5), 0.0)
+	var Ar = root.get_node("Archive")
+	var rescues_before: int = int(Ar.data.get("puffin", {}).get("rescues", 0))
+	var rep_before: int = prog.reputation
 	c3._release(player)
 	await frames(3)
 	var freed = null
@@ -296,6 +359,47 @@ func run():
 	check(freed != null and not is_instance_valid(c3) or (freed != null and c3.is_queued_for_deletion()),
 		"a healthy wild puffin takes its place and heads home")
 	check(freed != null and freed.wild_healthy and not freed.is_in_group("creature"), "it counts as wildlife, not a patient")
+	check(int(Ar.data.puffin.rescues) == rescues_before + 1 and prog.reputation > rep_before, "rescue and reputation counted at once")
+	var rep_after: int = prog.reputation
+	# The release moment: basket down and tipped, out it steps, a look back, home.
+	check(freed != null and freed.brain.state == freed.brain.S.RELEASE, "the release moment starts")
+	var moment = freed.get_node_or_null("ReleaseMoment") if freed else null
+	var basket = scene.find_child("ReleaseBasket", true, false)
+	check(moment != null and basket != null, "a basket is set down on the grass")
+	var spot: Vector3 = freed.brain.release_spot if freed else Vector3.ZERO
+	await wait(2.0)
+	check(basket != null and absf(basket.get_node("Tilt").rotation.x) > 1.3, "the basket has tipped open (%.2f)" % (basket.get_node("Tilt").rotation.x if basket else 0.0))
+	await wait(2.2)
+	check(freed.brain.state == freed.brain.S.RELEASE and flat_d(freed.global_position, spot) > 1.0,
+		"it has stepped out (%.2f m) and stops to look back" % flat_d(freed.global_position, spot))
+	var to_me: Vector3 = player.global_position - freed.global_position
+	var look: Vector3 = -freed.global_basis.z
+	await wait(1.0)
+	look = -freed.global_basis.z
+	check(Vector2(look.x, look.z).normalized().dot(Vector2(to_me.x, to_me.z).normalized()) > 0.6, "it looks back at you")
+	await wait(4.0)
+	check(freed.brain.state != freed.brain.S.RELEASE and not is_instance_valid(moment), "after a few seconds it is off to its group (%s)" % freed.brain.state_name())
+	check(int(Ar.data.puffin.rescues) == rescues_before + 1 and prog.reputation == rep_after, "nothing counted twice")
+	# Skipping: E or jump by the releaser (or walking away) ends it at once.
+	var c4 = load("res://scenes/props/injured_puffin.tscn").instantiate()
+	scene.add_child(c4)
+	await frames(2)
+	c4.global_position = Vector3(-6, 1.6, 30)
+	c4.state = 2
+	var rep_mid: int = prog.reputation
+	c4._release(player)
+	await frames(3)
+	var freed2 = null
+	for a in wild.animals():
+		if a.has_meta("released") and a != freed and a.brain.state == a.brain.S.RELEASE:
+			freed2 = a
+	check(freed2 != null, "second release moment")
+	await wait(1.0)
+	if freed2:
+		freed2.get_node("ReleaseMoment").skip()
+		await frames(3)
+		check(freed2.brain.state != freed2.brain.S.RELEASE, "pressing E or jump skips it")
+	check(prog.reputation > rep_mid, "and the rescue still counts")
 
 	print("FAILURES ", failures)
 	quit()
