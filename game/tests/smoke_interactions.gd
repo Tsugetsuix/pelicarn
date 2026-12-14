@@ -124,7 +124,9 @@ func run():
 	check(events.any(func(e): return e[0] == "picked_up" and e[1] == c), "picked_up emitted")
 	check(lit_count(c) == 0, "no glow while carried")
 	await frames(20)
-	check(c.position.length() < 0.12, "eased into the hands (offset %.3f)" % c.position.length())
+	# A small animal's basket is held a little up and out (careful carry, CarryFeel.BASKET_HOLD).
+	var hold: Vector3 = load("res://scripts/interaction/carry_feel.gd").BASKET_HOLD
+	check((c.position - hold).length() < 0.12, "eased into the hands (offset %.3f)" % (c.position - hold).length())
 	check(Vector2(c.body_visual.position.x - c._rest_pos.x, c.body_visual.position.z - c._rest_pos.z).length() < 0.02, "the animal sits in its basket, not off to one side (%s)" % c.body_visual.position)
 	await physics(3)
 	check(player._drop_plan.get("ok", false), "room to put it down on open ground")
@@ -143,12 +145,15 @@ func run():
 	ray.exclude = [c.get_rid(), player.get_rid()]
 	var hit = player.get_world_3d().direct_space_state.intersect_ray(ray)
 	check(not hit.is_empty() and absf(hit.position.y - c.global_position.y) < 0.05, "sitting on the ground")
-	await frames(30)
+	# An animal is lowered gently (Carryable.PUT_DOWN_TIME), not dropped.
+	await create_timer(load("res://scripts/interaction/carryable.gd").PUT_DOWN_TIME + 0.15).timeout
 	var settled := true
 	for n in FX.visual_children(c):
 		settled = settled and not n.has_meta(&"_fx_pos_tween")
 	check(settled, "drop easing finished")
 	check(marker == null or not marker.visible, "marker hidden after putting down")
+	if c.get("brain"):
+		c.brain.settle()  # it had time to look about while it was lowered
 
 	print("3. walls")
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)

@@ -171,6 +171,13 @@ func run_host():
 		check(ac != null and ac.in_aid and ac.field_aid.user_peer == aid_peer and not ac.is_loose(),
 			"host: the client is giving the puffin first aid; it holds still (%s)" % (ac.injury if ac else "?"))
 		check(ac != null and ac.field_aid.open_ui() == null, "host: the client's first-aid game didn't open on the host")
+		# Push 1 part B: the close shot is only theirs; we see them kneel.
+		var CC = load("res://scripts/care/care_closeup.gd")
+		check(CC.current(self) == null and player.camera.current, "host: no close shot here, our own camera stays")
+		var aider: Node3D = net.player_for_peer(aid_peer)
+		await seconds(0.2)
+		check(aider != null and aider.has_meta("care_pose") and str(aider.get_meta("care_pose").pose) == "kneel",
+			"host: the client kneels by the puffin (from the synced first aid)")
 		sync.send("aid_seen")
 		if clients >= 2:
 			# Watch for the helper here (client 1 finishes soon after it sees one).
@@ -675,6 +682,9 @@ func carry_puffin():
 	check(aiding and c.field_aid.user_peer == net.local_peer_id(),
 		"E on the hurt puffin: the host started our first aid (%s), its game opened here" % c.injury)
 	check(player.carried == null and not c.is_loose(), "not carried yet, and it holds still during the first aid")
+	var CC = load("res://scripts/care/care_closeup.gd")
+	var cc = CC.current(self)
+	check(cc != null and cc.camera().current and cc.player == player, "the close shot on the puffin opened here, for our own player")
 	sync.send("aid_open")
 	if clients >= 2:
 		# Client 2 comes over and holds it still; finish once it says so.
@@ -690,6 +700,8 @@ func carry_puffin():
 	check(got, "picked up the puffin (the host agreed)")
 	check(c.aided and absf(c.aid_score - 0.85) < 0.02, "our first aid result reached the host (score %.2f)" % c.aid_score)
 	check(c.get_parent() == player.carry_point, "puffin in our hands")
+	var back := await wait_for(func(): return CC.current(self) == null and player.camera.current, 3.0)
+	check(back, "the close shot blended back to our own camera")
 	await seconds(0.3)
 	sync.send("carrying", load("res://scripts/world/goals.gd").current(self))
 	await seconds(0.5)
@@ -728,6 +740,10 @@ func help_first_aid():
 	await press("interact")
 	var holding := await wait_for(func(): return c.field_aid.helper_peer == net.local_peer_id(), 5.0)
 	check(holding, "our E holds it still for them (the host agreed)")
+	await seconds(0.2)
+	check(player.has_meta("care_pose") and str(player.get_meta("care_pose").pose) == "kneel"
+		and load("res://scripts/care/care_closeup.gd").current(self) == null,
+		"holding it still: we kneel too, without a close shot of our own")
 	sync.send("helping")
 	var carried_by := [null]
 	var done := await wait_for(func():

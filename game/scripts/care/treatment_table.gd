@@ -15,8 +15,13 @@ extends StaticBody3D
 ## "treatment" (net_list / net_apply) sends that to everyone; each machine
 ## opens the UI only when it is its own player's turn. The result goes back
 ## with Net.request_treatment_result -> finish_for().
+##
+## Push 1 part B: the one treating and a helper lean over the patient on every
+## machine (pose "tend", meta set from the synced user_peer / helper_peer);
+## the treating player gets the close shot (CareCloseup via treatment_ui.gd).
 
 const TreatmentUI := preload("res://scripts/care/treatment_ui.gd")
+const FieldAidScript := preload("res://scripts/care/field_aid.gd")
 const GAMES := ["bandage", "thorns", "medicine", "wash"]
 ## Give up waiting for a result after this long (a player who left, say).
 const TIMEOUT := 60.0
@@ -222,6 +227,8 @@ func _process(_delta: float) -> void:
 	_update_ui()
 	if _helper_label:
 		_helper_label.visible = is_busy() and helper_peer != 0
+	if is_busy():
+		_pose_players()
 	if not multiplayer.is_server() or not is_busy():
 		return
 	var net := get_node_or_null("/root/Net")
@@ -262,6 +269,39 @@ func _on_ui_finished(score: float) -> void:
 		finish_for(net.local_peer_id() if net else 1, score)
 	else:
 		get_node("/root/Net").request_treatment_result(self, score)
+
+
+## Every machine, looks only: the one treating and a helper lean over it.
+func _pose_players() -> void:
+	var net := get_node_or_null("/root/Net")
+	if net == null:
+		return
+	var at := global_transform * top
+	for peer in [user_peer, helper_peer]:
+		if peer == 0:
+			continue
+		var p: Node3D = net.player_for_peer(peer)
+		if p:
+			FieldAidScript.set_pose(p, "tend", at)
+
+
+## The patient on the table (host: the one it holds; clients: the creature
+## lying here in treatment). Null if none.
+func patient_node() -> Node3D:
+	if patient != null and is_instance_valid(patient):
+		return patient
+	var at := global_transform * top
+	var best: Node3D = null
+	var best_d := 1.5
+	for c in get_tree().get_nodes_in_group("creature"):
+		var c3 := c as Node3D
+		if c3 == null or not bool(c3.get("in_treatment")):
+			continue
+		var d := c3.global_position.distance_to(at)
+		if d < best_d:
+			best = c3
+			best_d = d
+	return best
 
 
 ## The open mini-game on this machine (null if none). For tests.

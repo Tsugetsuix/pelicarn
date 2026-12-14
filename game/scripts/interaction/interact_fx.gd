@@ -167,7 +167,8 @@ static func hop(n: Node3D, height: float = 0.16, time: float = 0.34) -> void:
 ## Makes `target` look like it starts at `from_global` and eases into place.
 ## The node itself is already where it belongs; only its visual children
 ## slide in, so the game state is final straight away.
-static func ease_visual_from(target: Node3D, from_global: Vector3, time: float = 0.18) -> void:
+static func ease_visual_from(target: Node3D, from_global: Vector3, time: float = 0.18,
+		trans: Tween.TransitionType = Tween.TRANS_CUBIC, ease_type: Tween.EaseType = Tween.EASE_OUT) -> void:
 	var offset := target.to_local(from_global)
 	if offset.length() < 0.01:
 		return
@@ -176,7 +177,7 @@ static func ease_visual_from(target: Node3D, from_global: Vector3, time: float =
 		n.position = base + offset
 		var tw := n.create_tween()
 		n.set_meta(_META_POS_TWEEN, tw)
-		tw.tween_property(n, "position", base, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(n, "position", base, time).set_trans(trans).set_ease(ease_type)
 		tw.tween_callback(_end_pos.bind(n))
 
 

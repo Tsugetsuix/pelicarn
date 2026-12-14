@@ -23,6 +23,12 @@ extends "res://scripts/care/treatment_ui.gd"
 ##   "lever"    - stuck: the lever swings; press E when the needle is in the
 ##                green at the top to heave. Three heaves.
 ##
+## It happens on the real animal (push 1 part B): the close shot, the strip
+## and the little card come from treatment_ui.gd; _game_react() says how the
+## animal shows each game (tensing before a flinch, swaying over the towel,
+## breathing with you, shivering until warm, rising out of the mud, the line's
+## loops coming off).
+##
 ## Tests: `simulate(score)`, `set_hold(v)`, `press_dir(i)`, `press_e()`.
 
 const FIELD_TITLES := {
@@ -102,17 +108,50 @@ func _duration() -> float:
 	return InjuryDB.FIELD_DURATION
 
 
+## The hurt animal itself (the FieldAid's creature).
+func _subject() -> Node3D:
+	if table and is_instance_valid(table):
+		return table.get("creature") as Node3D
+	return null
+
+
+func _closeup_mode() -> String:
+	return "field"
+
+
+func _game_react() -> Dictionary:
+	match game:
+		"untangle":
+			# Tugs at the line; the loops come off as you unwind them.
+			return {"tense": 0.25, "cue_progress": float(_loops) / float(maxi(1, _target_loops()))}
+		"splint":
+			# The tell: it tenses and trembles; the flinch: it pulls away.
+			var tense := 0.0
+			if _tense_t > 0.0:
+				tense = clampf(1.0 - _tense_t / TENSE_LEN, 0.35, 1.0)
+			return {"tense": tense, "flinch": 1.0 if _flinch_t > 0.0 else 0.0, "straighten": _fold}
+		"soothe":
+			# It breathes with the circle; out of step it stiffens.
+			var phase := fmod(_t, SOOTHE_BREATH) / SOOTHE_BREATH
+			return {"breath": sin(phase * PI) * 2.0 - 1.0, "tense": 0.0 if _holding() == _inhaling() else 0.5}
+		"towel":
+			return {"sway": _sway_x()}
+		"warm":
+			return {"shiver": 1.0 - _warmth}
+		"lever":
+			var up := 0.0
+			for q in _heaves:
+				up += 0.4 + 0.6 * float(q)
+			return {"rise": up / float(HEAVES), "tense": 0.2 + 0.3 * _lever_y()}
+	return {}
+
+
 func _is_hold_game() -> bool:
 	return game == "splint" or game == "soothe"
 
 
 func _mouse_starts() -> bool:
 	return game == "untangle" or game == "warm"
-
-
-## Off to the right, so the animal you are helping stays in view.
-func _panel_shift() -> Vector2:
-	return Vector2(380, 40)
 
 
 func _title_text() -> String:
@@ -357,6 +396,7 @@ func press_e() -> float:
 				_sfx("bush_rustle")
 				return 1.0
 			_misses += 1
+			_startle(0.6)
 			_say("It wriggled out of the fold!")
 			_sfx("wriggle_squeak")
 			return 0.0
@@ -372,6 +412,10 @@ func press_e() -> float:
 			var zone := 0.78 - 0.12 * _ease()
 			var q := clampf((lift - (zone - 0.35)) / 0.35, 0.0, 1.0) if lift < zone else 1.0
 			_heaves.append(q)
+			if q <= 0.3:
+				_startle(0.5)
+			else:
+				_relief(q)
 			_say("Heave! It budges." if q > 0.75 else ("A little..." if q > 0.3 else "Slipped! Still counts."))
 			_sfx("ratchet")
 			return q
@@ -391,6 +435,7 @@ func rub(side: int) -> bool:
 	if _last_rub_t >= 0.0 and _t - _last_rub_t < RUB_PACE:
 		_last_rub_t = _t
 		_rubs_rough += 1
+		_startle(0.5)
 		_say("Too rough! Slower.")
 		return false
 	_last_rub_t = _t
@@ -406,7 +451,7 @@ func rub(side: int) -> bool:
 # --- Drawing ------------------------------------------------------------------------
 
 func _draw_board() -> void:
-	var r := _board.get_rect()
+	var r := _board_rect()
 	var c := r.size * 0.5
 	var cream := Color(1.0, 0.96, 0.86)
 	var green := Color(0.45, 0.85, 0.5)
