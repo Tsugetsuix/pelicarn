@@ -8,7 +8,8 @@ extends StaticBody3D
 ## Keepsakes; every machine redraws the cabin from the "keepsakes" section.
 
 var cabin: int = 0
-## A key of Keepsakes.TOUCHES, or "shelf".
+## A key of Keepsakes.TOUCHES, "shelf", or "photo" (the frame on the back wall:
+## E pins your newest photo from the photo camera, see Livery).
 var key: String = "blanket"
 
 
@@ -30,6 +31,8 @@ func get_prompt() -> String:
 	var k := _keepsakes()
 	if k == null:
 		return ""
+	if key == "photo":
+		return "E: Pin up your newest photo"
 	if key == "shelf":
 		var n: int = k.trophy_count(k.owner_of(cabin))
 		return "E: Look at your keepsakes (%d)" % n if n > 0 else "E: Keepsake shelf"
@@ -42,6 +45,11 @@ func interact(player: Node3D) -> void:
 	if k == null:
 		return
 	InteractFX.press(self)
+	if key == "photo":
+		var lv := get_node_or_null("/root/Livery")
+		if lv:
+			lv.ask_photo(player)
+		return
 	if key == "shelf":
 		var mine: Array = k.trophies_of(k.owner_of(cabin))
 		if mine.is_empty():

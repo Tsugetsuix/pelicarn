@@ -22,6 +22,7 @@ const REBINDABLE := [
 	["crouch", "Crouch (sneak up on creatures)"],
 	["toss", "Toss a treat"],
 	["lantern", "Lantern on / off"],
+	["photo", "Photo camera"],
 	["open_archive", "Archive"],
 	["toggle_camera", "First / third person"],
 	["time_skip", "Wait one hour"],
@@ -161,6 +162,9 @@ func _add_extra_actions() -> void:
 	# The hand lantern (scripts/player/lantern.gd).
 	_add("lantern", _key(KEY_L))
 	_add("lantern", _pad_button(JOY_BUTTON_DPAD_DOWN))
+	# The photo camera (scripts/ui/photo_mode.gd).
+	_add("photo", _key(KEY_P))
+	_add("photo", _pad_button(JOY_BUTTON_DPAD_RIGHT))
 	_add("look_left", _pad_axis(JOY_AXIS_RIGHT_X, -1.0))
 	_add("look_right", _pad_axis(JOY_AXIS_RIGHT_X, 1.0))
 	_add("look_up", _pad_axis(JOY_AXIS_RIGHT_Y, -1.0))
