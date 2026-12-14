@@ -114,6 +114,13 @@ func sleep() -> void:
 	title("MORNING", "Day %d" % GameClock.day, "", 1.8)
 
 
+## Where the big title is on screen, or an empty rect when none shows.
+func title_rect() -> Rect2:
+	if not _title_box.visible:
+		return Rect2()
+	return Rect2(_title_box.position, _title_box.size)
+
+
 func is_busy() -> bool:
 	return _title_box.visible or _veil.visible
 

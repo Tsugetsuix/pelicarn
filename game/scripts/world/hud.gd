@@ -331,6 +331,12 @@ func morning_note_rect() -> Rect2:
 	return Rect2(_morning_panel.position, _morning_panel.size)
 
 
+## The big island/day title on screen, or an empty rect (the emote wheel
+## stays below it).
+func title_rect() -> Rect2:
+	return _moments.title_rect() if _moments != null else Rect2()
+
+
 ## True while the sleep fade or a big title is on screen.
 func moment_showing() -> bool:
 	return _moments != null and _moments.is_busy()
