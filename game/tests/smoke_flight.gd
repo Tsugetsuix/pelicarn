@@ -293,6 +293,30 @@ func run():
 	check(ship.global_basis.is_equal_approx(gull_anchor.global_basis), "and lines her up with the anchor")
 	check(ship.is_aboard(player) and ship.is_aboard(mate), "everyone arrives aboard")
 
+	print("13. walking the deck while the autopilot sails (Romke's playtest)")
+	player.global_position = ship.to_global(Vector3(0, 8.5, 10))
+	await frames(20)
+	ship.cruise_speed = 40.0
+	ship.travel_to(puffin_anchor)
+	await seconds(1.5)
+	check(ship.traveling and player.riding, "a voyage is under way with us aboard")
+	var deck_before := ship_local(player)
+	player.camera_pivot.global_rotation.y = ship.global_rotation.y
+	await hold("move_forward", 1.5)
+	await hold("move_left", 1.0)
+	var deck_after := ship_local(player)
+	var walked := Vector2(deck_after.x - deck_before.x, deck_after.z - deck_before.z).length()
+	print("   walked on deck: %.1f m (local %s -> %s)" % [walked, deck_before, deck_after])
+	check(walked > 2.0, "we can walk around the deck during the voyage")
+	check(ship.is_aboard(player) and absf(deck_after.y - 8.0) < 0.2, "and stay on the deck while she flies, not sunk into it")
+	check(player.get_parent() != ship, "riders are no longer parented to the ship (the deck carries them)")
+	t = 0
+	while ship.traveling and t < 60 * 60:
+		await frames(1)
+		t += 1
+	check(ship.current_anchor == puffin_anchor and not player.riding, "back at Puffin Isle, voyage over")
+	check(ship.is_aboard(player), "still aboard on arrival")
+
 	mate.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
 	print("FAILURES ", failures)

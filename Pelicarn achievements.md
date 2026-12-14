@@ -1,6 +1,6 @@
 # Pelicarn achievements
 
-Built 2026-12-13 (thread "Add achievements system"). Romke asked for the base now: at least 25 good achievements, 3 to 5 of them hidden; the rest can be added closer to launch. There are 39, 5 of them hidden.
+Built 2026-12-13 (thread "Add achievements system"). Romke asked for the base now: at least 25 good achievements, 3 to 5 of them hidden; the rest can be added closer to launch. There are 39, 5 of them hidden. On 2026-12-14 the legends and island-mending work added 8 more, and the creature natures work 3 (50 in all, still 5 hidden).
 
 ## How it works
 
@@ -32,12 +32,16 @@ Each achievement already has a Steam "API name" (the second column). When the ga
 | Stuff of Legends | Discover a legendary creature. | crew | `ACH_STUFF_OF_LEGENDS` |
 | Charted Waters | Chart a sea: discover every creature that lives in it. | crew | `ACH_CHARTED_WATERS` |
 | Master Cartographer | Chart all five seas. | crew | `ACH_MASTER_CARTOGRAPHER` |
+| Nature Watcher | Quietly watch two wild animals groom each other, play or squabble. | you | `ACH_NATURE_WATCHER` |
+| Ruffled Feathers | Watch two wild animals have a squabble. Someone always gives way. | you | `ACH_RUFFLED_FEATHERS` |
+| On the Trail | Find all three signs of a legendary creature. | you | `ACH_ON_THE_TRAIL` |
 
 ### Rescue and care
 
 | Achievement | How to get it | Who | Steam API name |
 | - | - | - | - |
 | Gently Does It | Catch your first hurt creature. | you | `ACH_GENTLY_DOES_IT` |
+| Sweet Tooth | Toss a greedy patient the treat it has been begging for. | you | `ACH_SWEET_TOOTH` |
 | Homeward Bound | Nurse a creature back to health and release it where it was found. | crew | `ACH_HOMEWARD_BOUND` |
 | Second Nature | Release 10 creatures. | crew | `ACH_SECOND_NATURE` |
 | Safe Harbour | Release 25 creatures. | crew | `ACH_SAFE_HARBOUR` |
@@ -45,6 +49,8 @@ Each achievement already has a Steam "API name" (the second column). When the ga
 | Rare Kindness | Release a rare creature. | crew | `ACH_RARE_KINDNESS` |
 | Legend Returned | Release a legendary creature. | crew | `ACH_LEGEND_RETURNED` |
 | Legend in Hand | Catch a legendary creature yourself. | you | `ACH_LEGEND_IN_HAND` |
+| Unsnarled | Free a legendary creature caught in old wreckage. | crew | `ACH_UNSNARLED` |
+| Old Storms Undone | Free all seven legendary creatures. | crew | `ACH_EVERY_LEGEND_FREE` |
 | Steady Hands | Do perfect work at the treatment table. | you | `ACH_STEADY_HANDS` |
 | Field Medic | Bandage, pull thorns and give medicine: do each treatment at least once. | you | `ACH_FIELD_MEDIC` |
 | Full House | Have a patient in all three enclosures at once. | crew | `ACH_FULL_HOUSE` |
@@ -71,6 +77,9 @@ Each achievement already has a Steam "API name" (the second column). When the ga
 | Umbrella Weather | Open your steam umbrella and glide. | you | `ACH_UMBRELLA_WEATHER` |
 | Riding the Breeze | Stay up on your umbrella for 30 seconds in one glide. | you | `ACH_RIDING_THE_BREEZE` |
 | Up the Rope | Ride the winch line all the way up to the deck. | you | `ACH_UP_THE_ROPE` |
+| Green Fingers | Mend a damaged patch of an island. | crew | `ACH_GREEN_FINGERS` |
+| Thriving | Mend every damaged patch of one island, so its wildlife comes back. | crew | `ACH_THRIVING` |
+| Every Island Green | Make all 13 islands thrive again. | crew | `ACH_EVERY_ISLAND_GREEN` |
 
 ### Together
 
@@ -79,6 +88,8 @@ Each achievement already has a Steam "API name" (the second column). When the ga
 | Crewmates | Play together online with a friend. | you | `ACH_CREWMATES` |
 | Full Crew | Play with four players aboard the Pelicarn. | you | `ACH_FULL_CREW` |
 | Helping Hand | Hold a patient still while a crewmate treats it. | you | `ACH_HELPING_HAND` |
+| Heave Ho | Heave a fallen trunk or rockfall aside with a crewmate pushing at the same time. | you | `ACH_HEAVE_HO` |
+| All Hands | Free a legendary creature with a full crew of four there. | you | `ACH_ALL_HANDS` |
 
 ### Secrets
 

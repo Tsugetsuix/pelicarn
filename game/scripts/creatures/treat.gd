@@ -66,6 +66,7 @@ static func toss_for(player: Node3D) -> Node3D:
 	var t: Node3D = (load("res://scripts/creatures/treat.gd") as GDScript).new()
 	t.set("net_id", _next_id)
 	_next_id += 1
+	t.set_meta("tossed_by", player)
 	var world: Node = player.get_tree().current_scene if player.get_tree().current_scene else player.get_parent()
 	world.add_child(t)
 	t.call("launch", start, land)

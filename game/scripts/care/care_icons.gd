@@ -8,7 +8,8 @@ extends RefCounted
 ##
 ## Icons: "food" (empty bowl), "yuck" (bowl with a cross), "nook" (little
 ## house), "cold" (snowflake: wrong light), "water" (drop), "mess" (stink
-## lines), "heart", "sparkle", "sleep" (z).
+## lines), "heart", "sparkle", "sleep" (z), "treat" (a biscuit: a greedy one
+## begging), "play" (a striped ball: a playful one wants company).
 ## Hand-drawn icons: game/assets/ui/care_icons/<name>.png (drawn by
 ## tools/art/care/icons.py) are used when they exist, scaled to SIZE so the
 ## bubble keeps its size; the code-drawn ones below are the fallback.
@@ -20,7 +21,7 @@ const COLORS := {
 	"food": Color(0.85, 0.55, 0.2), "yuck": Color(0.45, 0.62, 0.2), "nook": Color(0.62, 0.4, 0.22),
 	"cold": Color(0.35, 0.65, 0.95), "water": Color(0.2, 0.55, 0.9), "mess": Color(0.5, 0.38, 0.22),
 	"heart": Color(0.95, 0.3, 0.42), "sparkle": Color(1.0, 0.75, 0.15), "sleep": Color(0.45, 0.5, 0.85),
-	"medic": Color(0.85, 0.25, 0.3),
+	"medic": Color(0.85, 0.25, 0.3), "treat": Color(0.82, 0.5, 0.22), "play": Color(0.25, 0.6, 0.85),
 }
 
 static var _cache: Dictionary = {}
@@ -131,6 +132,17 @@ static func _symbol(icon: String, x: float, y: float) -> bool:
 		"medic":
 			# A plus: the vet's cross.
 			return (absf(x) < 0.22 and absf(y) < 0.75) or (absf(y) < 0.22 and absf(x) < 0.75)
+		"treat":
+			# A round biscuit with three holes.
+			var biscuit := Vector2(x, y).length() < 0.75
+			var holes := Vector2(x + 0.3, y + 0.2).length() < 0.11 or Vector2(x - 0.3, y + 0.15).length() < 0.11 \
+				or Vector2(x, y - 0.3).length() < 0.11
+			return biscuit and not holes
+		"play":
+			# A ball with a band round it.
+			var ball := Vector2(x, y).length() < 0.78
+			var band := absf(y + x * 0.4) < 0.14
+			return ball and not band
 		"sleep":
 			# A big Z.
 			if absf(x) > 0.6 or absf(y) > 0.65:

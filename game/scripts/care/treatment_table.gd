@@ -17,7 +17,7 @@ extends StaticBody3D
 ## with Net.request_treatment_result -> finish_for().
 
 const TreatmentUI := preload("res://scripts/care/treatment_ui.gd")
-const GAMES := ["bandage", "thorns", "medicine"]
+const GAMES := ["bandage", "thorns", "medicine", "wash"]
 ## Give up waiting for a result after this long (a player who left, say).
 const TIMEOUT := 60.0
 ## A helper must stay this close to the table.
@@ -34,6 +34,8 @@ var session: int = 0
 var game: String = ""
 var kind: String = ""
 var species: String = ""
+## The patient's injury case (InjuryDB id, "" for old patients without one).
+var injury: String = ""
 ## How calm the patient is (0..1): calmer is easier.
 var calm: float = 0.5
 var patient: Node3D = null
@@ -138,8 +140,9 @@ func start(player: Node3D, c: Node3D, due: String) -> void:
 	patient = c
 	species = str(c.get("species_id"))
 	kind = due
-	var first := absi(hash(species)) % GAMES.size()
-	game = GAMES[first] if due == "intake" else GAMES[(first + 1) % GAMES.size()]
+	# The injury case picks the game (InjuryDB: intake and check-up games).
+	injury = str(c.get("injury")) if c.get("injury") != null else ""
+	game = InjuryDB.table_game(injury, due, species)
 	calm = _calm_of(c)
 	user_peer = player.get_multiplayer_authority()
 	helper_peer = 0
@@ -153,10 +156,16 @@ func start(player: Node3D, c: Node3D, due: String) -> void:
 
 ## Calm patients are easier: well cared for, or not wriggling.
 func _calm_of(c: Node3D) -> float:
+	# Its nature too: a curious or sleepy one lies still, a grumpy one fidgets.
+	var nature_ease := CreatureNatures.ease(str(c.get("nature")))
 	if int(c.get("state")) == 1:
 		var total := maxi(1, SpeciesDB.need_ids(str(c.get("species_id"))).size())
-		return clampf(0.3 + 0.7 * float(c.call("needs_met").size()) / float(total), 0.0, 1.0)
-	return clampf(0.6 - float(c.get("wriggle")), 0.2, 0.6)
+		return clampf(0.3 + 0.7 * float(c.call("needs_met").size()) / float(total) + nature_ease, 0.0, 1.0)
+	# Fresh from the field: a gentle first aid calms it, a clumsy one less.
+	var aid := 0.0
+	if bool(c.get("aided")):
+		aid = InjuryDB.TABLE_CALM_FROM_AID * (float(c.get("aid_score")) - 0.5) * 2.0
+	return clampf(0.6 - float(c.get("wriggle")) + aid + nature_ease, 0.1, 0.85)
 
 
 func _toggle_helper(player: Node3D) -> void:
@@ -238,6 +247,7 @@ func _update_ui() -> void:
 		_ui.table = self
 		_ui.game = game
 		_ui.creature_name = _short(species)
+		_ui.title_override = InjuryDB.table_title(injury, kind)
 		_ui.finished.connect(_on_ui_finished)
 		get_tree().current_scene.add_child(_ui)
 	elif not mine and _ui != null and is_instance_valid(_ui):
@@ -267,14 +277,14 @@ func _short(id: String) -> String:
 
 # --- Co-op -------------------------------------------------------------------------
 
-## Host: table path -> [user peer, session, game, kind, species, helper, calm].
+## Host: table path -> [user peer, session, game, kind, species, helper, calm, injury].
 static func net_list(net: Node) -> Dictionary:
 	var out: Dictionary = {}
 	var world: Node = net.get("_world")
 	if world == null:
 		return out
 	for t in net.get_tree().get_nodes_in_group("treatment_table"):
-		out[str(world.get_path_to(t))] = [t.user_peer, t.session, t.game, t.kind, t.species, t.helper_peer, snappedf(t.calm, 0.01)]
+		out[str(world.get_path_to(t))] = [t.user_peer, t.session, t.game, t.kind, t.species, t.helper_peer, snappedf(t.calm, 0.01), t.injury]
 	return out
 
 
@@ -295,6 +305,7 @@ static func net_apply(net: Node, d: Dictionary) -> void:
 		t.species = str(rec[4])
 		t.helper_peer = int(rec[5])
 		t.calm = float(rec[6])
+		t.injury = str(rec[7]) if rec.size() > 7 else ""
 
 
 # --- Look (placeholder) --------------------------------------------------------------

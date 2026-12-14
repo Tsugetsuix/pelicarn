@@ -41,6 +41,7 @@ var flight: Node
 var helm_control: Node
 const WinchLine := preload("res://scripts/ship/winch_line.gd")
 const Gangway := preload("res://scripts/ship/gangway.gd")
+const CrewCabins := preload("res://scripts/ship/crew_cabins.gd")
 
 @onready var _aboard_box: CollisionShape3D = $Aboard/CollisionShape3D
 
@@ -50,6 +51,7 @@ func _ready() -> void:
 	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
 	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
+	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	_build_flight()
 	Progress.changed.connect(_apply_upgrades)
@@ -57,6 +59,20 @@ func _ready() -> void:
 	await get_tree().process_frame
 	if current_anchor == null:
 		current_anchor = _nearest_anchor()
+
+
+var _voyage_tween: Tween = null
+
+
+## Host: moves the autopilot voyage on by delta (called by Flight first thing
+## in the physics frame) and puts the colliders there at once.
+func step_voyage(delta: float) -> void:
+	if _voyage_tween == null or not _voyage_tween.is_valid():
+		return
+	_voyage_tween.custom_step(delta)
+	var flight := get_node_or_null("Flight")
+	if flight and flight.has_method("_move_ship"):
+		flight._move_ship(global_transform)
 
 
 func _physics_process(_delta: float) -> void:
@@ -323,6 +339,13 @@ func travel_to(anchor: Node3D) -> void:
 	var over := target + Vector3.UP * cruise_height
 	var flight_time := maxf(6.0, up.distance_to(over) / cruise_speed)
 	var tween := create_tween()
+	# Stepped by Flight in the physics step, before the players, with the
+	# colliders moved at once (step_voyage), so the deck carries walkers
+	# (riders are no longer parented to the ship) without sinking into it.
+	tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	if has_node("Flight"):
+		tween.pause()
+		_voyage_tween = tween
 	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if was_free:
 		# Level out and turn to the anchor's heading while climbing.

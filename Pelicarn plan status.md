@@ -35,6 +35,10 @@ Last updated: 2026-12-12
 - **Achievements (2026-12-13).** Romke asked for the base now: 39 achievements (5 secret) across the notebook, rescue and care, the ship, exploring and co-op, kept per player like on Steam and ready to map onto Steam achievements; more can be added closer to launch. See "Pelicarn achievements.md".
 - **Name.** Pelicarn is the working title, possibly also the ship's name.
 
+- **Injury cases (2026-12-13).** Romke after playing: catching shouldn't just be picking it up into a basket; each injury or sickness case needs its own hands-on gimmick. Every hurt animal now has a case (fishing line, hurt wing, hurt leg, thorns, oil, chill, stuck in mud) that shows on the animal, gives a ~10 s first-aid game in the field before you can carry it (untangle, splint, soothe, towel, warm, lever), and picks its treatment table game (new: wash). Gentle work keeps it calmer; you can't fail. Co-op: one player does it, a second can hold it still. Details in CLAUDE.md "Injury cases"; numbers are guesses until a playtest.
+
+- **Guided opening (2026-12-14).** Romke after playing: the start had Wren talking from the boat while you stood on the island; the opening should walk you through the basics before letting you go. Now a new game starts at the foot of the beak ramp with Archivist Wren beside you. She says hello, walks you to the hurt puffin (waiting when you fall behind), crouches and whispers how to creep up (C), toss a treat (F) and give first aid (E), walks back up the ramp with you, adds the puffin to the archive, shows you a free pen and the food crate, then says "from here it's your call" and goes back to her desk in the head room. Lines are short subtitles, input is never blocked, F1 skips. Works in co-op (the host runs her, friends see her). Lines and numbers in `scripts/data/opening_db.gd` are guesses until a playtest.
+
 ## World map
 
 Decided 2026-12-12 (Romke: take inspiration from One Piece's geography of different oceans, each with its own regions and creatures). Names and lore are our own.
@@ -125,3 +129,27 @@ Answers:
 ## Road to sale (2026-12-12)
 
 Romke asked for the game to become something a 15 to 25 year old would pay for. The prioritised design plan is in "Pelicarn road to sale.md": solid world first, then hands-on rescue and care, then the airship as the star, then sale readiness. No new species, islands or seas until those are in.
+
+## Nights, ship touches, living world (decided 2026-12-13)
+
+Romke answered four design questions:
+
+1. Nights: a mix. Clear nights are moonlit and playable; cloudy nights are dark, and the hand lantern (L / D-pad down) is a real tool: at night you can only make animals out from close by unless it is lit. Night animals notice a lit lantern sooner. (Playtesters found nights too dark, so moonlit nights are now brighter.)
+2. Ship decorating: light personal touches only. Each player has their own small cabin on deck (blanket, pennant, rug, lamp colour, a plant), with a shelf of keepsakes earned from rescues (one per animal set free, for everyone who was there). More choices unlock with keepsakes. No free placement.
+3. Released animals greet you on their island: they recognise you, trot over with hearts, and tag along for a bit. They don't visit the ship.
+4. Daily happenings: weather events (rainbow after a shower, warm rain, sea fog, shooting stars, northern lights) and rare sightings only, told in the morning note. Nothing that acts as a to-do list.
+
+Built in PR "Nights, crew cabins, keepsakes and friendly released animals" (all co-op). Numbers (sight ranges, unlock counts, chances) are first guesses to tune after a playtest.
+
+## Legends and mending the islands (built 2026-12-14)
+
+Romke chose "Both" as the long-term goal after the first hours: legendary creatures, and restoring damaged island habitats so more wildlife returns, with the legends living on restored islands. Built as described in "Pelicarn legends and restoration.md": 24 damaged patches across the 13 islands (wreckage to carry to the landing's salvage crate, trampled ground to replant, blocked water to heave clear), thriving islands get more wildlife, and the seven legends leave signs once their island thrives, are found caught in old wreckage, need the whole crew near them to come close and keep quiet, and a new tool (rigging knife, chain cutters or pry bar) to free. No markers or quest log. Numbers are first guesses to tune after a playtest.
+## Creature personalities and wild group life (decided 2026-12-14)
+
+Romke chose "both" when asked how creatures should feel more alive:
+
+1. Personalities: every animal has a nature: shy, greedy, playful, sleepy, grumpy or curious (legendaries are one of a kind and have none). It changes how it is caught (a shy one hears you sooner, a greedy one can't resist a treat, a curious one walks up to you if you stand still) and what helps it heal best in its pen (shy: the right nook; sleepy: the right lamp; grumpy: a swept pen; greedy: a treat tossed into its pen; playful: someone keeping it company for a while). Gentle: the right thing speeds healing up a bit, the wrong thing slows it a little, it never fails a rescue.
+2. Shown by behaviour, not popups: a shy one shrinks back when you come close, a greedy one begs, a playful one bounces about (and mopes when nobody visits), a sleepy one nods off, a grumpy one turns its back, a curious one watches you. Only the pen's record (press E empty-handed on its nook or basin) names it in one line. Released animals keep their nature as friends.
+3. Wild groups: animals of a kind groom each other, play chase, and squabble (puffed up, hopping, until one gives way). At bedtime they sleep snuggled up next to each other. Birds and other flocking animals take off together when one is startled, unless you were sneaking (crouching).
+
+Built in PR "Creature natures and wild group life" (all co-op). Numbers (how often groups do things, how much a nature speeds or slows healing) are first guesses to tune after a playtest.

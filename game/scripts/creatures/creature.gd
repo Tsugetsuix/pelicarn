@@ -71,10 +71,43 @@ var treat_bonus: float = 0.0
 var in_treatment: bool = false
 ## Behaviour aboard that shows what it needs (care_mood.gd), on every machine.
 var care_mood: Node = null
+## Injury case (InjuryDB id, e.g. "tangled"): decides the first aid in the
+## field and the treatment table game. Picked by the host once it is placed
+## (deterministic: species, day and where it was found); saved and synced.
+var injury: String = "":
+	set(v):
+		injury = v
+		_injury_changed()
+## True once the first aid in the field is done (then it can be carried).
+var aided: bool = false:
+	set(v):
+		aided = v
+		_injury_changed()
+## How well the first aid went (0..1): calmer at the table, less wriggly.
+var aid_score: float = 0.0
+## True while someone is doing the first aid (it holds still; brain paused).
+var in_aid: bool = false
+## First aid in the field and the injury's look (field_aid.gd). Null for healthy wildlife.
+var field_aid: Node = null
+## Its personality (CreatureNatures: shy, greedy, playful, sleepy, grumpy,
+## brave; "" for legendaries). Rolled by the host when it first appears;
+## saved and synced. Shown only by how it behaves.
+var nature: String = "":
+	set(v):
+		nature = v
+		if brain:
+			brain.refresh_params()
+## Nature wishes in care, for today (host; synced, saved; reset each morning):
+## a greedy one got its tossed treat, a playful one's seconds of company.
+var treat_today: bool = false
+var company: float = 0.0
+var _care_tick_t: float = 0.0
 
 @onready var mood_label: Label3D = $MoodLabel
 @onready var body_visual: Node3D = $Animal
 @onready var _rest_y: float = $Animal.position.y
+## Where the model sits in its basket/crate (the Animal node's scene position).
+@onready var _rest_pos: Vector3 = $Animal.position
 ## The model's animations (idle, walk, sleep, maybe fly), if it has any.
 var anim: AnimationPlayer = null
 
@@ -87,6 +120,8 @@ func _ready() -> void:
 	else:
 		add_to_group("creature")
 	found_position = global_position
+	if nature == "" and multiplayer.is_server():
+		nature = CreatureNatures.pick(species_id)
 	display_name = species_short_name() if wild_healthy else "injured " + species_short_name()
 	GameClock.day_started.connect(_on_day_started)
 	_add_carry_gear()
@@ -96,6 +131,13 @@ func _ready() -> void:
 	care_mood = load("res://scripts/care/care_mood.gd").new()
 	care_mood.name = "CareMood"
 	add_child(care_mood)
+	if not wild_healthy:
+		field_aid = load("res://scripts/care/field_aid.gd").new()
+		field_aid.name = "FieldAid"
+		add_child(field_aid)
+		_injury_changed()
+		# After whoever placed it has set found_position (same frame).
+		_pick_injury.call_deferred()
 	anim = body_visual.find_child("AnimationPlayer", true, false)
 	if anim:
 		for a in anim.get_animation_list():
@@ -121,7 +163,44 @@ func missing_tool() -> String:
 
 
 func can_interact(player: Node3D) -> bool:
+	if in_aid:
+		return field_aid != null and field_aid.can_help(player)
 	return not in_treatment and super.can_interact(player)
+
+
+# --- Injury case -------------------------------------------------------------
+
+## Host: gives a new patient its case (kept if a save or the host set one).
+func _pick_injury() -> void:
+	if injury != "" or wild_healthy or not is_inside_tree() or not multiplayer.is_server():
+		return
+	var clock := get_node_or_null("/root/GameClock")
+	var day: int = int(clock.day) if clock else 1
+	var spot := Vector3i(found_position.round())
+	var first := false
+	var archive := get_node_or_null("/root/Archive")
+	if archive and state == State.WILD and not registered:
+		first = int(archive.data.get(species_id, {}).get("rescues", 0)) == 0 and not archive.is_registered(species_id)
+	injury = InjuryDB.pick(species_id, hash("%s:%d:%s" % [species_id, day, spot]), first)
+	# Patients already in care (old saves) had their first aid long ago.
+	if state != State.WILD or carrier != null:
+		aided = true
+
+
+## The case changed (or its first aid was done): brain numbers follow.
+func _injury_changed() -> void:
+	if brain and brain.has_method("apply_injury"):
+		brain.apply_injury(InjuryDB.brain_mods(injury, aided))
+
+
+## True if E would start the first aid instead of picking it up.
+func needs_first_aid() -> bool:
+	return field_aid != null and field_aid.needed()
+
+
+## Short words for the case ("tangled in fishing line"), "" if none.
+func injury_words() -> String:
+	return str(InjuryDB.get_case(injury).get("goal", ""))
 
 
 ## Which treatment is due at the table: "intake", "mid" or "" (none).
@@ -146,19 +225,33 @@ func apply_treatment(score: float) -> void:
 
 
 func get_prompt() -> String:
+	if is_loose() and brain.held:
+		return "Caught fast in old wreckage: free it first"
 	var tool := missing_tool()
 	if tool != "" and carrier == null:
 		return "This %s is too big for a basket. Needs the %s (Nell's workbench)." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()]
+	if in_aid and field_aid:
+		var net := get_node_or_null("/root/Net")
+		return field_aid.busy_prompt(net.local_player() if net else null)
 	if is_loose():
 		if brain.p.get("needs_lure", false) and not brain.lure_unlocked():
 			return "E: Approach the %s (it won't let you near)" % species_short_name()
 		if not brain.can_be_caught():
 			return "E: Try to grab the %s" % species_short_name()
+		if needs_first_aid():
+			return field_aid.prompt()
 		return "E: Scoop up the " + species_short_name()
 	return super.get_prompt()
 
 
 func interact(player: Node3D) -> void:
+	if in_aid:
+		if field_aid:
+			field_aid.toggle_helper(player)
+		return
+	if is_loose() and brain.held:
+		Events.notify("It's caught fast in old wreckage. Calm it down, then free it.")
+		return
 	var tool := missing_tool()
 	if tool != "":
 		Events.notify("You can't carry the %s yet. Build the %s at Nell's workbench." % [species_short_name(), UpgradesDB.upgrade(tool).name.to_lower()])
@@ -170,6 +263,10 @@ func interact(player: Node3D) -> void:
 		if text != "":
 			Events.notify(CreatureFamilies.keys(text % species_short_name()))
 		InteractFX.float_text(self, "slips away!")
+		return
+	if needs_first_aid():
+		# The hands-on moment for its injury comes first (field_aid.gd).
+		field_aid.start(player)
 		return
 	var pinch: bool = is_loose() and brain.p.get("catch_anyway", false) and brain.alert >= brain.ALERT_AT
 	super.interact(player)
@@ -311,7 +408,8 @@ func is_sleep_time(hour: float) -> bool:
 
 ## Looks while loose (hops, hiding, no basket) and while carried (wriggling).
 func _update_loose_look(_delta: float) -> void:
-	var loose := is_loose()
+	# During first aid it holds still on the ground: still no basket.
+	var loose := is_loose() or in_aid
 	if loose != _loose_look:
 		_loose_look = loose
 		# No basket while it runs free; the basket (or crate) appears in your hands.
@@ -326,21 +424,47 @@ func _update_loose_look(_delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	if loose:
 		body_visual.position.y = brain.LOOSE_BODY_Y + brain.hop_y + brain.lift_y
+		var pose: Array = brain.social_pose(t)
 		if brain._blink_t < 0.0:
 			var h: float = brain.hide_amount
-			body_visual.scale = Vector3(1.0 + 0.12 * h, 1.0 - 0.3 * h, 1.0 + 0.12 * h)
+			body_visual.scale = Vector3(1.0 + 0.12 * h, 1.0 - 0.3 * h, 1.0 + 0.12 * h) * (pose[1] as Vector3)
 		# Worn out: little panting breaths.
-		var pant: float = sin(t * 9.0) * 0.05 if brain.state == brain.S.TIRED else 0.0
-		body_visual.rotation = Vector3(pant, 0.0, 0.0)
+		var pant: float = sin(t * 9.0) * 0.05 if brain.state == brain.S.TIRED and not in_aid else 0.0
+		body_visual.rotation = Vector3(pant, 0.0, 0.0) + (pose[0] as Vector3)
+		# How the injury shows in its pose (limp, drooping wing, shivers...).
+		if field_aid:
+			field_aid.pose(body_visual, t)
 	elif carrier != null:
+		# Never drifts off its basket/crate sideways while carried.
+		body_visual.position.x = _rest_pos.x
+		body_visual.position.z = _rest_pos.z
 		if wriggle > 0.12:
 			body_visual.rotation = Vector3(sin(t * 17.0) * 0.25, sin(t * 11.0) * 0.5, sin(t * 23.0) * 0.35) * wriggle
 		elif state != State.READY:
 			body_visual.rotation = Vector3.ZERO
 
 
+## Looks only: the model back in its resting place in the basket or crate.
+func _settle_in_gear() -> void:
+	# Stop a hop or squash still running from its last pose.
+	InteractFX._begin_pos(body_visual)
+	InteractFX._end_pos(body_visual)
+	InteractFX._begin_scale(body_visual)
+	InteractFX._end_scale(body_visual)
+	body_visual.position = _rest_pos
+	body_visual.rotation = Vector3.ZERO
+	body_visual.scale = Vector3.ONE
+	_loose_look = false
+	if has_node("Basket"):
+		$Basket.visible = size() == "small"
+	if has_node("CarryGear"):
+		$CarryGear.visible = true
+
+
 ## Host: a squirming creature may slip out when its carrier sprints or jumps.
 func _physics_process(delta: float) -> void:
+	if state == State.IN_CARE and multiplayer.is_server():
+		_care_tick(delta)
 	if carrier == null or not is_instance_valid(carrier) or not multiplayer.is_server():
 		_carrier_rising = false
 		return
@@ -359,6 +483,52 @@ func _physics_process(delta: float) -> void:
 		slip = randf() < wriggle * 0.05 * delta
 	if slip:
 		slip_out()
+
+
+## Host: nature wishes in its pen. A playful one counts the seconds someone
+## spends close by; a greedy one gobbles a treat tossed into its pen.
+func _care_tick(delta: float) -> void:
+	if enclosure == null or carrier != null or in_treatment:
+		return
+	if nature == "playful" and company < CreatureNatures.COMPANY_GOAL:
+		for n in get_tree().get_nodes_in_group("player"):
+			var pl := n as Node3D
+			if Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() <= CreatureNatures.COMPANY_RANGE \
+					and absf(pl.global_position.y - global_position.y) < 2.5:
+				company = minf(CreatureNatures.COMPANY_GOAL, company + delta)
+				break
+	_care_tick_t -= delta
+	if _care_tick_t > 0.0:
+		return
+	_care_tick_t = 0.5
+	if nature == "greedy" and not treat_today:
+		for n in get_tree().get_nodes_in_group("treat"):
+			var t := n as Node3D
+			if not bool(t.get("landed")) or t.get("eater") != null or t.is_queued_for_deletion():
+				continue
+			if enclosure.contains(t.global_position) or t.global_position.distance_to(global_position) < 2.5:
+				eat_treat(t)
+				break
+
+
+## Host: a greedy patient gobbles a treat in its pen (once a day counts).
+func eat_treat(t: Node3D) -> void:
+	treat_today = true
+	t.set("eater", self)
+	t.call("start_eating", 2.5)
+	var tw := t.create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_callback(t.queue_free)
+	var audio := get_node_or_null("/root/Audio")
+	if audio:
+		audio.play_sfx("munch", global_position, -2.0)
+	var ach := get_node_or_null("/root/Achievements")
+	var by: Variant = t.get_meta("tossed_by") if t.has_meta("tossed_by") else null
+	if ach and by is Node and is_instance_valid(by):
+		ach.award("sweet_tooth", by)
+	var net := get_node_or_null("/root/Net")
+	if net and net.is_online():
+		net.push_now()
 
 
 ## Squirms out of its carrier's arms, lands beside them and runs off.
@@ -428,6 +598,10 @@ func on_picked_up(by: Node3D, carry_point: Node3D) -> void:
 			if audio:
 				audio.play_sfx("wriggle_squeak", global_position, -3.0)
 	super.on_picked_up(by, carry_point)
+	# Back into its basket/crate first: a loose, pacing or first-aid pose
+	# left the model offset, and the hop below would keep it there (Romke's
+	# playtest: the animal sat off its carry crate).
+	_settle_in_gear()
 	# A startled little hop in the basket (looks only).
 	InteractFX.hop(body_visual, 0.14, 0.36)
 
@@ -509,10 +683,27 @@ func _release(player: Node3D) -> void:
 	# It goes home for real: a healthy wild animal takes its place right here
 	# and trots back to its own kind (everyone in co-op sees it, as wildlife).
 	var wildlife := get_node_or_null("/root/Wildlife")
+	# It leaves a keepsake for everyone there and stays a friend on its island
+	# (Keepsakes): next visit it comes over to say hello.
+	var friend_id := 0
+	var keepsakes := get_node_or_null("/root/Keepsakes")
+	if keepsakes and multiplayer.is_server():
+		var island_id: String = wildlife.island_at(start) if wildlife and wildlife.has_method("island_at") else ""
+		friend_id = keepsakes.on_release(species_id, start, player, island_id)
+		if friend_id > 0 and keepsakes.has_method("friend"):
+			var rec: Dictionary = keepsakes.friend(friend_id)
+			if not rec.is_empty():
+				rec["nature"] = nature
 	var freed: Node3D = null
 	if wildlife and wildlife.has_method("add_released") and multiplayer.is_server():
 		freed = wildlife.add_released(species_id, scene_file_path, start)
 	if freed:
+		freed.nature = nature
+		if friend_id > 0:
+			freed.set_meta("friend_id", friend_id)
+			# Everyone here just said goodbye: no hello until the next visit.
+			for pl in get_tree().get_nodes_in_group("player"):
+				freed.brain.mark_greeted(pl)
 		freed.rotation = global_rotation
 		var vis: Node3D = freed.get("body_visual")
 		if vis:
@@ -602,6 +793,8 @@ func nightly_recovery(met: Array) -> float:
 		pace *= 1.25  # Dr. Ada's treatments
 	pace *= 1.0 + treat_bonus  # the treatment table mini-games
 	var clean := CLEAN_RECOVERY if enclosure and enclosure.has_method("is_clean") and enclosure.is_clean() else 0.0
+	# Its nature: what helps this one most (CreatureNatures.care_mult).
+	pace *= CreatureNatures.care_mult(self)
 	return (100.0 * share * share / nights + clean) * pace
 
 
@@ -631,6 +824,8 @@ func _on_day_started(_day: int) -> void:
 		Events.notify("The %s went hungry yesterday." % species_short_name())
 	fed_today = false
 	ate_right_food = false
+	treat_today = false
+	company = 0.0
 
 
 func _pass_away() -> void:
@@ -646,9 +841,12 @@ func _mood_text() -> String:
 		State.WILD:
 			# Out in the wild you have to spot the hurt one yourself: its label
 			# only shows up close.
+			var hurt := str(InjuryDB.get_case(injury).get("name", "Hurt"))
+			if in_aid:
+				return name + "\n" + hurt + " · First aid"
 			if is_loose():
-				return name + "\nHurt · " + brain.mood()
-			return name + "\nHurt, needs help"
+				return name + "\n" + hurt + " · " + brain.mood()
+			return name + "\n" + hurt + ", needs help"
 		State.READY:
 			return name + "\nReady to go home!"
 	var met := needs_met().size()

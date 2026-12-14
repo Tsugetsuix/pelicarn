@@ -18,6 +18,7 @@ func _initialize():
 	if saves.has_save():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
 	Tut = root.get_node("Tutorial")
+	Tut.guide_enabled = true  # off by default in --script runs
 	Tut.reset()
 	Goals = load("res://scripts/world/goals.gd")
 	scene = load("res://scenes/world/test_island.tscn").instantiate()
@@ -89,18 +90,78 @@ func target_is(node) -> bool:
 	return p != null and node != null and (p as Vector3).distance_to(node.global_position) < 0.5
 
 
+func guide():
+	return Tut.guide()
+
+
+func archivist_hidden() -> bool:
+	var a = ship.get_node("Archivist")
+	return not a.visible and not a.is_in_group("interactable")
+
+
+## On solid, dry ground (not floating, not sunk in).
+func on_ground(n: Node3D) -> bool:
+	var from := n.global_position + Vector3.UP * 1.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
+	var ex: Array[RID] = []
+	for p in get_nodes_in_group("player"):
+		ex.append(p.get_rid())
+	q.exclude = ex
+	var hit := n.get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and absf(hit.position.y - n.global_position.y) < 0.35 and n.global_position.y > 0.1
+
+
+## Keeps the player a few metres behind Wren until cond() is true (or time is up).
+func follow_wren(cond: Callable, seconds: float) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not cond.call():
+		var g = guide()
+		if g == null or Time.get_ticks_msec() > end:
+			return false
+		var back: Vector3 = g.global_basis.z
+		back.y = 0.0
+		var spot: Vector3 = g.global_position + back.normalized() * 3.0 + Vector3.UP * 0.4
+		if player.global_position.distance_to(spot) > 2.0:
+			player.global_position = spot
+			player.velocity = Vector3.ZERO
+		await wait(0.25)
+	return true
+
+
 func run():
 	await wait(1.2)
 	check(Tut.is_active() and Tut.current_step().id == "move", "fresh game starts at the first step")
 	check(hud._tutorial_cards.state().step == "Find your feet", "the first step shows its keys as one hint line (%s)" % hud._tutorial_cards.state())
+	var g = guide()
+	check(g != null, "a new game starts with Wren walking with you")
+	check(g != null and g.global_position.distance_to(player.global_position) < 4.0, "she stands beside the player")
+	check(player.global_position.distance_to(ship.to_global(Vector3(-0.9, 1.5, -46.0))) < 2.0, "the player starts at the foot of the beak ramp (%s)" % player.global_position)
+	check(g != null and on_ground(g), "Wren stands on the ground")
+	check(archivist_hidden(), "the ship's own Wren is hidden while she walks with you (never two Wrens)")
 	await wait(1.0)
-	check(chatter >= 1, "Wren's intro plays as chatter (no blocking dialogue)")
-	check(not Ev.ui_open, "the intro does not block input")
+	check(chatter >= 1, "Wren says hello as subtitles (no blocking dialogue)")
+	check(not Ev.ui_open, "the hello does not block input")
+	check(Goals.current(self).begins_with("Walk with Wren"), "the goal says to walk with Wren (%s)" % Goals.current(self))
 	var c = creature()
-	check(Goals.target(self) == null, "no marker on the hurt puffin before anyone has seen it")
-	check(Goals.current(self).begins_with("Something is hurt"), "the goal only says something is hurt (%s)" % Goals.current(self))
+	check(c != null and c.injury == "hurt_wing", "the first puffin has a hurt wing")
 
-	print("1. move and jump")
+	print("0. skip, and a save loaded mid-opening")
+	Tut.skip()
+	await frames(3)
+	check(guide() == null and not archivist_hidden(), "skip() sends Wren away and brings the ship's Wren back")
+	Tut.reset()
+	Tut.play_time = 100.0  # like a save loaded part way through the opening
+	await wait(1.2)
+	g = guide()
+	check(g != null and g.beat == g.Beat.LEAD and g.global_position.distance_to(player.global_position) < 12.0,
+		"a save loaded mid-opening brings her back near the player, ready to lead (%s)" % (g.beat if g else -1))
+	Tut.dismiss_guide()
+	Tut.reset()
+	await wait(1.2)
+	g = guide()
+	check(g != null and g.beat == g.Beat.GREET, "a new game starts with her hello again")
+
+	print("1. move")
 	Input.action_press("move_forward")
 	for i in 400:
 		await physics_frame
@@ -109,46 +170,122 @@ func run():
 	Input.action_release("move_forward")
 	Tut._looked = 1.0  # mouse motion can't be faked headless with a captured mouse
 	check(await reach("find"), "moving completes the first step")
-	await wait(2.5)
-	var cards = hud._tutorial_cards
-	print("   hint: ", cards.state(), " goal shows=", hud.objective.goal_visible())
-	check(cards.state().step == "", "a step without keys shows no hint: the objective line says it")
-	check(hud.objective.goal_visible(), "the objective line comes back after a step")
 
-	print("2. find and pick up")
-	c.brain.settle()  # loose creatures are skittish; this test is about the tutorial steps
-	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
-	check(await reach("pick_up"), "seeing the hurt puffin up close completes 'find'")
+	print("2. Wren leads the way")
+	c.brain.settle(120.0)
+	var lead_ok = await follow_wren(func(): return guide() != null and guide().beat >= guide().Beat.LEAD, 12.0)
+	check(lead_ok, "after the hello she leads")
+	g = guide()
+	var d0: float = g.global_position.distance_to(c.global_position)
+	await follow_wren(func(): return false, 3.0)
+	check(g.global_position.distance_to(c.global_position) < d0 - 3.0, "she walks towards the hurt puffin (%.1f -> %.1f m)" % [d0, g.global_position.distance_to(c.global_position)])
+	check(on_ground(g), "walking on the ground, not floating or sunk in (%s)" % g.global_position)
+	# Fall behind: she waits, turns to you, and the marker shows her.
+	var back: Vector3 = g.global_position + (ship.global_position - g.global_position).normalized() * 18.0
+	await goto(Vector3(back.x, g.global_position.y + 1.0, back.z), 0.0)
+	await wait(1.5)
+	check(g.waiting, "she waits when you fall behind")
+	check(Goals.target(self) == g, "the marker points at Wren while she waits")
+	c.brain.settle(120.0)
+	var at_puffin = await follow_wren(func(): return guide().beat >= guide().Beat.SNEAK, 45.0)
+	check(at_puffin, "she leads you to the puffin")
+	print("   Wren at ", g.global_position, " puffin at ", c.global_position)
+	check(g.global_position.distance_to(c.global_position) < 12.0, "and stops near it (%.1f m)" % g.global_position.distance_to(c.global_position))
+	await wait(1.0)
+	check(g.anim == "crouch", "she crouches near the puffin (%s)" % g.anim)
+	check(on_ground(g), "crouching on the ground")
+	c.brain.settle(120.0)
+	await goto(c.global_position + Vector3(0, 0.3, 6.0), 0.0)
+	check(await reach("sneak"), "seeing the hurt puffin completes 'find' (%s)" % Tut.current_step().get("id", ""))
 	check(Ar.is_discovered("puffin"), "seeing it discovers the puffin")
+
+	print("3. creep up and toss a treat")
+	c.brain.settle(120.0)
+	Input.action_press("crouch")
+	await wait(0.6)
+	Input.action_release("crouch")
+	check(await reach("treat"), "crouching near it completes 'sneak'")
+	check(g.beat == g.Beat.TREAT, "Wren moves on to the treat")
+	c.brain.settle(120.0)
+	await goto(c.global_position + Vector3(0, 0.3, 5.0), 0.0)  # facing the puffin (-z)
+	await press("toss")
+	await wait(1.0)
+	check(await reach("pick_up"), "a treat near it completes 'treat'")
+	check(g.beat == g.Beat.AID, "Wren moves on to the first aid")
+
+	print("4. first aid")
+	c.brain.settle()
+	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	check(target_is(c), "now the marker points at the puffin")
 	await press("interact")
+	# The puffin's injury case: a hurt wing, folded and splinted first.
+	check(c.in_aid and c.field_aid.open_ui() != null and c.field_aid.open_ui().game == "splint", "E starts the first aid (fold the wing)")
+	check(player.carried == null, "not carried during the first aid")
+	check(g.global_position.distance_to(c.global_position) < 12.0, "Wren is close by during the first aid")
+	if c.field_aid.open_ui():
+		c.field_aid.open_ui().simulate(0.9)
+	await frames(3)
 	check(player.carried == c, "picked up")
 	check(await reach("to_wren"), "picking up completes 'pick_up'")
-	check(target_is(ship.get_node("Archivist")), "marker points at Wren while carrying")
+	await wait(0.5)
+	check(g.beat == g.Beat.RETURN, "Wren heads back to the ship")
+	check(Goals.target(self) == g, "marker points at Wren while carrying")
 
-	print("3. register with Wren")
-	await goto(Vector3(1.2, 8.2, 64), -PI / 2)
-	await press("interact")
-	check(Ev.ui_open and hud.is_dialogue_open(), "Wren's dialogue opens")
-	await close_dialogue()
-	check(c.registered, "registered")
+	print("5. back aboard with Wren")
+	var aboard = await follow_wren(func(): return c.registered, 90.0)
+	check(aboard, "she walks back up the beak ramp with you and adds the puffin to the archive")
+	check(ship.is_aboard_point(g.global_position), "she is aboard (%s)" % ship.to_local(g.global_position))
+	check(Ar.is_registered("puffin"), "the puffin is in the archive")
 	check(await reach("enclosure"), "registering completes 'to_wren'")
 	var p = Goals.target(self)
 	check(p != null and p.is_in_group("enclosure"), "marker points at a free enclosure")
+	var at_pen = await follow_wren(func(): return guide()._path.is_empty() and guide()._path_key == "pen", 30.0)
+	check(at_pen, "she walks to the free pen")
+	check(on_ground(g), "standing on the deck (%s)" % ship.to_local(g.global_position))
+	var enc = p
+	check(g.global_position.distance_to(enc.global_position) < 9.0, "she waits by the pen (%.1f m)" % g.global_position.distance_to(enc.global_position))
 
-	print("4. enclosure and feeding")
-	await goto(Vector3(0, 8.2, 107), 0.0)
+	print("6. enclosure and feeding")
+	# From here the clue counts must come from the clue spots only: stop the
+	# wild puffins (watching them on the walk may already have given notes).
+	root.get_node("Wildlife").enabled = false
+	if Ar.data.has("puffin"):
+		Ar.data.puffin.notes.clear()
+	await goto(enc.global_position + Vector3(0, 0.2, -3.0), 0.0)
 	await press("interact")
 	check(c.enclosure != null, "put in the enclosure")
 	check(await reach("feed"), "enclosure completes 'enclosure'")
-	var enc = ship.get_node("EnclosureA")
+	await wait(0.5)
+	check(g.beat == g.Beat.PEN, "Wren tells you to feed it (beat %d, fed %s, bowl %s)" % [g.beat, c.fed_today, enc.settings.get("bowl", "")])
 	check(target_is(enc.get_node("FoodCrate")), "marker points at the food crate")
 	enc.use_station("food")
 	check(await reach("clues"), "feeding completes 'feed'")
-	check(Tut.current_progress() == "0/2", "clue progress starts at 0/2 (got %s)" % Tut.current_progress())
+	# Watching wild puffins on the walk may already have given a note.
+	check(Tut.current_progress().ends_with("/2"), "clue progress counts to 2 (got %s)" % Tut.current_progress())
+
+	print("7. hand-off")
+	await wait(0.5)
+	check(guide() != null and guide().beat == g.Beat.HANDOFF, "after dinner Wren says goodbye")
+	var said_before := chatter
+	var gone := false
+	for i in 200:
+		if guide() == null:
+			gone = true
+			break
+		await wait(0.25)
+	check(chatter > said_before, "her goodbye lines show as subtitles")
+	check(gone, "she walks off into the ship and is gone")
+	await frames(3)
+	check(not archivist_hidden(), "the ship's own Wren is back at her desk")
+	Tut.reset()
+	Tut._caught_up = false
+	await wait(1.2)
+	check(guide() == null, "a game already past the first aid never brings her back")
+	check(Tut.is_active() and Tut.current_step().id == "clues", "and the tutorial picks up at the clues (%s)" % Tut.current_step().get("id", ""))
 
 	print("5. clues")
-	check(Goals.target(self) == null, "no marker leads to the clues: watch or search")
+	var gt = Goals.target(self)
+	check(gt == null or not gt.has_method("is_found"), "no marker leads to the clues: watch or search (%s)" % gt)
 	var clues = scene.get_node("Clues")
 	for n in ["ShelterClue", "BathClue"]:
 		var cl = clues.get_node(n)

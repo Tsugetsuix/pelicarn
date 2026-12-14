@@ -17,15 +17,22 @@ const _META_SCALE_TWEEN := &"_fx_scale_tween"
 static var _highlight_material: ShaderMaterial = null
 
 
-## The shared glow material (one for everything, so it costs almost nothing).
+## The shared focus material (one for everything, so it costs almost nothing).
+## Romke's playtest: the warm rim glow washed things out and hid faces, so
+## focus is now only a thin brass outline behind the object; its own colours
+## stay untouched. (HIGHLIGHT_SHADER, the old glow, is kept but unused.)
 static func highlight_material() -> ShaderMaterial:
 	if _highlight_material == null or not is_instance_valid(_highlight_material):
 		_highlight_material = ShaderMaterial.new()
-		_highlight_material.shader = HIGHLIGHT_SHADER
-		var outline := ShaderMaterial.new()
-		outline.shader = OUTLINE_SHADER
-		_highlight_material.next_pass = outline
+		_highlight_material.shader = OUTLINE_SHADER
 	return _highlight_material
+
+
+## People (NPCs, crew, guides) get no outline at all: their faces must stay
+## clear while you talk to them; the floating prompt says you can.
+static func is_person(target: Node) -> bool:
+	var sc: Script = target.get_script() as Script
+	return sc != null and sc.resource_path.begins_with("res://scripts/npc/")
 
 
 # --- Focus glow -----------------------------------------------------------
@@ -79,6 +86,8 @@ static func is_highlighted(target: Node) -> bool:
 ## interactable things that happen to sit inside this one.
 static func highlight_geometry(target: Node) -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
+	if is_person(target):
+		return out
 	for n in target.find_children("*", "GeometryInstance3D", true, false):
 		if n is Label3D or n is SpriteBase3D or n is GPUParticles3D or n is CPUParticles3D:
 			continue

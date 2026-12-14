@@ -30,6 +30,9 @@ Solidify="*res://scripts/world/solidify.gd"
 Net="*res://scripts/net/net.gd"
 Social="*res://scripts/net/social.gd"
 Wildlife="*res://scripts/world/wildlife.gd"
+Happenings="*res://scripts/world/happenings.gd"
+Keepsakes="*res://scripts/autoload/keepsakes.gd"
+Restoration="*res://scripts/world/restoration.gd"
 Achievements="*res://scripts/autoload/achievements.gd"
 
 [display]
@@ -335,6 +338,7 @@ anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 environment/defaults/default_clear_color=Color(0.55, 0.75, 0.95, 1)
+limits/global_shader_variables/buffer_size=262144
 
 [shader_globals]
 

@@ -49,6 +49,18 @@ func creature(species := "puffin"):
 func goal():
 	return load("res://scripts/world/goals.gd").current(self)
 
+## Injury cases: E on a hurt animal starts its first aid; finish it the way a
+## player would (simulated score) and it lands in the hands.
+func first_aid(c, score := 0.8):
+	await frames(2)
+	if c == null or not c.in_aid:
+		return
+	var ui = c.field_aid.open_ui()
+	print("   first aid: case=", c.injury, " game=", ui.game if ui else "none")
+	if ui:
+		ui.simulate(score)
+	await frames(3)
+
 func run():
 	await frames(10)
 	print("   goal: ", goal())
@@ -59,7 +71,13 @@ func run():
 	c.brain.settle()  # loose and skittish: tests/smoke_creatures.gd covers catching
 	await goto(c.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	print("   prompt: ", player._prompt)
+	check(c.injury == "hurt_wing", "the first puffin has a hurt wing (%s)" % c.injury)
+	check("wing" in str(player._prompt), "the prompt names the first aid")
 	await press("interact")
+	check(c.in_aid and c.field_aid.open_ui() != null and c.field_aid.open_ui().game == "splint", "E starts the splint first aid")
+	check(player.carried == null, "not carried before the first aid")
+	await first_aid(c)
+	check(player.carried == c and c.aided, "carried after the first aid")
 	print("   carrying=", player.carried == c)
 	print("   goal: ", goal())
 
@@ -136,6 +154,7 @@ func run():
 	c2.brain.settle()
 	await goto(c2.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
+	await first_aid(c2)
 	await goto(Vector3(1.2, 8.2, 64), -PI / 2)
 	await press("interact"); await close_dialogue()
 
@@ -225,6 +244,7 @@ func run():
 	h.brain.settle()
 	await goto(h.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
+	await first_aid(h)
 	print("   carrying hedgehog=", player.carried == h)
 	await goto(ship.get_node("Archivist").global_position + Vector3(-1.8, 0.2, 0), -PI / 2)
 	await press("interact"); await close_dialogue()
@@ -372,6 +392,7 @@ func check_shell_cay():
 		check(trail.visible and trail.patient == c, "rescue trail")
 		await goto(c.global_position + Vector3(0, 0.3, 1.2), 0)
 		await press("interact")
+		await first_aid(c)
 		check(player.carried == c, "pickup")
 		await goto(ship.get_node("Archivist").global_position + Vector3(-1.8, 0.2, 0), -PI / 2)
 		await press("interact")
@@ -478,6 +499,7 @@ func check_expedition(id: String, node_name: String):
 		var patient = creature(species)
 		await goto(patient.global_position + Vector3(0, 0.25, 1.1), 0)
 		await press("interact")
+		await first_aid(patient)
 		check(player.carried == patient, species + " pickup")
 		await inspect_site(ship.get_node("Archivist"), Vector3(-1.8, 0.2, 0), -PI / 2)
 		check(patient.registered, species + " registered")
