@@ -198,6 +198,19 @@ func run():
 	Pr.supplies = 1
 	check(Pr.next_reputation_line() == "", "no reputation line while supplies are short")
 
+	print("10. the wait key, a few times a day (round 4, B4)")
+	Clock.skip_to_hour(9.0)
+	Clock.waited_today = 0
+	var h0: float = Clock.time_of_day
+	var waits := 0
+	for i in Clock.WAIT_HOURS_PER_DAY:
+		if Clock.wait_hour():
+			waits += 1
+	check(waits == Clock.WAIT_HOURS_PER_DAY and absf(Clock.time_of_day - h0 - waits) < 0.01, "waits %d hours" % waits)
+	check(not Clock.wait_hour() and heard("waited enough"), "then says the day is yours")
+	Clock.skip_to_hour(8.0)
+	check(Clock.waited_today == 0 and Clock.wait_hour(), "a new day, new waits")
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.save_path))
 	print("TOTAL FAILURES: ", failures)
 	quit(1 if failures > 0 else 0)

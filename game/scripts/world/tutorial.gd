@@ -73,7 +73,7 @@ const STEPS := [
 const TIPS := [
 	{"id": "archive", "title": "Your notebook", "text": "{open_archive} your field notebook",
 		"when": "_tip_archive"},
-	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} wait an hour: animals do different things at different times",
+	{"id": "wait", "title": "In a hurry?", "text": "{time_skip} wait an hour (a few times a day): animals do different things at different times",
 		"when": "_tip_wait"},
 	{"id": "lantern", "title": "A dark night", "text": "{lantern} light your lantern: you'll make out animals from further away",
 		"when": "_tip_lantern"},
