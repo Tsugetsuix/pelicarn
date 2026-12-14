@@ -18,7 +18,18 @@ extends CanvasLayer
 ## holding it) makes every game easier while it runs. When done it emits
 ## `finished(score)`; the table sends that to the host.
 ##
-## Tests: `simulate(score)` ends at once with that score.
+## Push 1 part B (round 5 video review tier 4 #14): it happens on the real
+## animal. A close shot (CareCloseup, local to this machine) frames the patient
+## at about a third of the screen height; the old big panel is a slim strip at
+## the bottom (title, what to do, how it goes, the time bar) plus a small
+## indicator card (the old drawing at BOARD_SCALE) beside the animal on
+## screen; the animal itself tenses, flinches, breathes and hops with relief
+## from react_state(). When a game ends by itself the shot holds CALM_HOLD
+## seconds on the relieved animal before `finished` (Esc skips it). Rules,
+## timing and scoring are unchanged.
+##
+## Tests: `simulate(score)` ends at once with that score; `begin_calm(score)`
+## starts the calm moment.
 ##
 ## field_aid_ui.gd extends this for the first-aid games in the field: it
 ## overrides the per-game hooks (_game_step, _game_input, score, _complete,
@@ -42,9 +53,38 @@ var creature_name: String = "patient"
 ## Set by the table from the injury case (e.g. "Wrap the wing"); "" = TITLES.
 var title_override: String = ""
 
+## Seconds the close shot rests on the relieved animal after a game ends by itself.
+const CALM_HOLD := 1.1
+## Size of the indicator card's drawing (the old 580x270 board) beside the animal.
+const BOARD_SCALE := 0.6
+## Width of the instruction strip at the bottom (pixels at 1600x900).
+const STRIP_WIDTH := 980.0
+## Seconds a relief hop or a startle shows on the animal.
+const RELIEF_TIME := 0.55
+const STARTLE_TIME := 0.5
+## Sounds that mean it went well (a little relief) or badly (it startles).
+const RELIEF_SOUNDS := {"thorn_pop": 1.0, "bandage_wrap": 1.0, "heart_chime": 1.0, "medicine_gulp": 1.0,
+	"bucket_pour": 1.0, "bush_rustle": 0.5}
+const STARTLE_SOUNDS := {"creature_eep": 1.0}
+
 var _t: float = 0.0
 var _done: bool = false
+## The strip at the bottom (title, instructions, status, bar, footer).
 var _panel: PanelContainer
+## The small indicator card next to the animal on screen.
+var _inset: Control
+var _flash_label: Label
+var _closeup: CareCloseup = null
+## The calm moment after a game ended by itself (-1 = not yet).
+var _calm_t: float = -1.0
+var _calm_score: float = 0.0
+## Relief hop / startle on the animal (seconds left, and how strong).
+var _relief_t: float = 0.0
+var _relief_amount: float = 1.0
+var _startle_t: float = 0.0
+var _closeup_wait: float = 0.0
+## Screenshots: the clock stands still (the close shot and the card keep going).
+var hold_for_test: bool = false
 var _board: Control
 var _info: Label
 var _status: Label
@@ -102,13 +142,38 @@ var _rub: float = 0.0
 
 func _ready() -> void:
 	layer = 20
+	add_to_group("care_strip")
 	_mouse_before = Input.mouse_mode
 	Events.ui_open = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build()
+	_open_closeup()
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_ui"):
 		audio.play_ui("open")
+
+
+## The close shot on the animal, for this machine's player.
+func _open_closeup() -> void:
+	var net := get_node_or_null("/root/Net")
+	var me: Node3D = net.local_player() if net else null
+	var subject := _subject()
+	if me == null or subject == null:
+		return
+	_closeup = CareCloseup.open(subject, me, _closeup_mode())
+	if _closeup:
+		_closeup.react = react_state
+
+
+## The animal being helped (the patient on the table here).
+func _subject() -> Node3D:
+	if table and is_instance_valid(table) and table.has_method("patient_node"):
+		return table.call("patient_node") as Node3D
+	return null
+
+
+func _closeup_mode() -> String:
+	return "table"
 
 
 func _ease() -> float:
@@ -158,6 +223,7 @@ func _rush_mult() -> float:
 func _rush() -> void:
 	_rushed += 1
 	_say("Easy... one at a time.")
+	_startle(0.4)
 
 
 func _complete() -> bool:
@@ -202,6 +268,24 @@ func _process(delta: float) -> void:
 	if _done:
 		return
 	_flash_t = maxf(0.0, _flash_t - delta)
+	_relief_t = maxf(0.0, _relief_t - delta)
+	_startle_t = maxf(0.0, _startle_t - delta)
+	# Co-op client: the patient's record may land a moment after the table's.
+	if _closeup == null and _closeup_wait < 2.0:
+		_closeup_wait += delta
+		if fmod(_closeup_wait, 0.25) < delta:
+			_open_closeup()
+	_place_inset()
+	_update_flash()
+	if hold_for_test:
+		_status.text = _status_text()
+		_board.queue_redraw()
+		return
+	if _calm_t >= 0.0:
+		_calm_t -= delta
+		if _calm_t <= 0.0:
+			_finish(_calm_score)
+		return
 	if HudStyle.using_gamepad() != _pad_mode and _info and _foot:
 		_pad_mode = HudStyle.using_gamepad()
 		_info.text = _instructions()
@@ -226,7 +310,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_game_step(delta)
 	if _complete() or _t >= _duration():
-		_finish(score())
+		begin_calm(score())
 		return
 	_bar.value = 100.0 * (1.0 - _t / _duration())
 	_status.text = _status_text()
@@ -261,8 +345,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("ui_cancel"):
 		# Stepping back is fine: Ada finishes up and it still counts.
-		_finish(score())
+		_finish(_calm_score if _calm_t >= 0.0 else score())
 		get_viewport().set_input_as_handled()
+		return
+	if _calm_t >= 0.0:
+		# The calm moment: nothing more to do, the keys just rest.
+		if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton \
+				or event is InputEventJoypadMotion:
+			get_viewport().set_input_as_handled()
 		return
 	if not _started:
 		# The first press (or mouse move in a mouse game) only starts the clock:
@@ -342,6 +432,7 @@ func _advance_wrap() -> void:
 		_tight += 1
 		_last_wrap_t = _t
 		_say("Gently! Too tight.")
+		_startle(0.6)
 		return
 	_last_wrap_t = _t
 	_step += 1
@@ -428,8 +519,8 @@ func _scrub_amount(amount: float) -> void:
 func _wash_mouse(e: InputEventMouseMotion) -> void:
 	var centre := _board.get_global_rect().get_center()
 	var ang := -PI / 2.0 + _spot_dir * PI / 2.0
-	var spot := centre + Vector2(cos(ang), sin(ang)) * 70.0
-	if e.position.distance_to(spot) < 45.0:
+	var spot := centre + Vector2(cos(ang), sin(ang)) * 70.0 * _board.scale.x
+	if e.position.distance_to(spot) < 45.0 * _board.scale.x:
 		_rub += e.relative.length()
 		# Very fast rubbing is too rough too.
 		if e.relative.length() > 90.0:
@@ -447,9 +538,106 @@ func _say(text: String) -> void:
 
 
 func _sfx(sound_name: String) -> void:
+	if RELIEF_SOUNDS.has(sound_name):
+		_relief(float(RELIEF_SOUNDS[sound_name]))
+	elif STARTLE_SOUNDS.has(sound_name):
+		_startle(float(STARTLE_SOUNDS[sound_name]))
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_sfx"):
 		audio.play_sfx(sound_name)
+
+
+# --- The animal on screen -------------------------------------------------------------
+
+## Went well: the animal relaxes with a little hop (0..1 how much).
+func _relief(amount: float = 1.0) -> void:
+	_relief_t = RELIEF_TIME
+	_relief_amount = clampf(amount, 0.0, 1.0)
+
+
+## Went badly: it startles and pulls away.
+func _startle(amount: float = 1.0) -> void:
+	_startle_t = STARTLE_TIME * clampf(amount, 0.2, 1.0)
+
+
+## The game is over: rest the shot on the relieved animal, then finish.
+func begin_calm(s: float) -> void:
+	if _done or _calm_t >= 0.0:
+		return
+	_calm_score = clampf(s, 0.0, 1.0)
+	_calm_t = CALM_HOLD
+	_relief(1.0)
+	_flash = "It relaxes." if _calm_score >= 0.5 else "There. It's done."
+	_flash_t = CALM_HOLD
+	_status.text = "Done!"
+	_bar.value = 0.0
+	if _inset:
+		_inset.visible = false
+	_hearts()
+	_sfx("heart_chime")
+
+
+## True during the calm moment after the game.
+func is_calm() -> bool:
+	return _calm_t >= 0.0
+
+
+func _hearts() -> void:
+	var subject := _subject()
+	if subject == null or not subject.is_inside_tree():
+		return
+	var top := 0.5
+	if _closeup:
+		top = maxf(0.3, _closeup._height() * 0.9)
+	for i in 3:
+		var h := Sprite3D.new()
+		h.texture = CareIcons.texture("heart")
+		h.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		h.pixel_size = 0.0011
+		h.no_depth_test = true
+		h.position = Vector3(randf_range(-0.2, 0.2), top, randf_range(-0.12, 0.12))
+		subject.add_child(h)
+		var tw := h.create_tween()
+		tw.tween_interval(0.18 * i)
+		tw.tween_property(h, "position:y", top + 0.45, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(h, "modulate:a", 0.0, 1.1).set_delay(0.4)
+		tw.tween_callback(h.queue_free)
+
+
+## How the animal should look right now (read by CareCloseup every frame):
+## tense, flinch, sway, breath, shiver, rise, relief, straighten (0..1 or
+## -1..1), bandage (0..1, how far the bandage is on), cue_progress.
+func react_state() -> Dictionary:
+	var r := _game_react() if _started and _calm_t < 0.0 else {}
+	if _relief_t > 0.0:
+		r["relief"] = sin((1.0 - _relief_t / RELIEF_TIME) * PI) * _relief_amount
+	if _startle_t > 0.0:
+		r["flinch"] = maxf(float(r.get("flinch", 0.0)), _startle_t / STARTLE_TIME)
+	if _calm_t >= 0.0:
+		# Settled: slow, easy breaths.
+		r["breath"] = sin(Time.get_ticks_msec() / 1000.0 * 2.2) * 0.6
+		r.erase("tense")
+		var keep := _game_react()
+		for k in ["bandage", "rise", "straighten", "cue_progress"]:
+			if keep.has(k):
+				r[k] = 1.0 if k != "cue_progress" else keep[k]
+	return r
+
+
+## Per game: how the animal looks while it runs.
+func _game_react() -> Dictionary:
+	match game:
+		"bandage":
+			return {"bandage": clampf(float(_wraps) / float(_target_wraps()), 0.0, 1.0)}
+		"thorns":
+			var g := _green()
+			return {"tense": smoothstep(g.y - 0.06, g.y + 0.08, _meter)}
+		"medicine":
+			# It breathes with the circle: press when it is smallest.
+			return {"breath": sin(fmod(_t, BREATH) / BREATH * TAU)}
+		"wash":
+			return {"shiver": 0.15}
+	return {}
 
 
 # --- Test hooks ---------------------------------------------------------------------
@@ -473,6 +661,7 @@ func _finish(s: float) -> void:
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_ui"):
 		audio.play_ui("confirm")
+	_release_closeup()
 	_restore()
 	finished.emit(s)
 	queue_free()
@@ -483,8 +672,15 @@ func close() -> void:
 	if _done:
 		return
 	_done = true
+	_release_closeup()
 	_restore()
 	queue_free()
+
+
+func _release_closeup() -> void:
+	if _closeup and is_instance_valid(_closeup):
+		_closeup.release()
+	_closeup = null
 
 
 func _restore() -> void:
@@ -499,50 +695,129 @@ func _build() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	_panel = HudStyle.panel(HudStyle.PANEL_SOLID, 18, 3, 20)
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.custom_minimum_size = Vector2(620, 0)
-	_panel.position = Vector2(-310, -250)
+	# The slim strip at the bottom: what this is, what to do, how it goes.
+	_panel = HudStyle.chip(10, 12)
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
-	_panel.anchor_top = 0.5
-	_panel.anchor_bottom = 0.5
-	var shift := _panel_shift()
-	_panel.offset_left = -310 + shift.x
-	_panel.offset_right = 310 + shift.x
-	_panel.offset_top = -250 + shift.y
-	_panel.offset_bottom = 250 + shift.y
+	_panel.anchor_top = 1.0
+	_panel.anchor_bottom = 1.0
+	_panel.offset_left = -STRIP_WIDTH * 0.5
+	_panel.offset_right = STRIP_WIDTH * 0.5
+	_panel.offset_bottom = -22.0
+	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(_panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 3)
 	_panel.add_child(box)
-	var title := HudStyle.label(_title_text(), 28, true, Color(1.0, 0.8, 0.4))
-	box.add_child(title)
-	_info = HudStyle.label(_instructions(), 18)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	box.add_child(top)
+	var title := HudStyle.ink_label(_title_text(), 21, true, HudStyle.BRASS_INK)
+	top.add_child(title)
+	_status = HudStyle.ink_label("", 18, true, HudStyle.VERDIGRIS)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(_status)
+	_info = HudStyle.ink_label(_instructions(), 17)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(580, 0)
+	_info.custom_minimum_size = Vector2(STRIP_WIDTH - 30.0, 0)
 	box.add_child(_info)
-	_board = Control.new()
-	_board.custom_minimum_size = Vector2(580, 270)
-	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_board.draw.connect(_draw_board)
-	box.add_child(_board)
-	_status = HudStyle.label("", 20, true)
-	box.add_child(_status)
 	_bar = ProgressBar.new()
-	_bar.custom_minimum_size = Vector2(580, 14)
+	_bar.custom_minimum_size = Vector2(STRIP_WIDTH - 30.0, 6)
 	_bar.show_percentage = false
 	_bar.value = 100.0
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = HudStyle.BRASS_INK
+	fill.set_corner_radius_all(3)
+	var back := StyleBoxFlat.new()
+	back.bg_color = HudStyle.PAPER_DARK
+	back.set_corner_radius_all(3)
+	_bar.add_theme_stylebox_override("fill", fill)
+	_bar.add_theme_stylebox_override("background", back)
 	box.add_child(_bar)
-	_foot = HudStyle.label(_footer_text(), 15)
-	_foot.modulate = Color(1, 1, 1, 0.6)
+	_foot = HudStyle.ink_label(_footer_text(), 14, false, HudStyle.INK_MUTED)
 	box.add_child(_foot)
+	# The small indicator card that sits beside the animal on screen.
+	_inset = Control.new()
+	_inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inset.size = Vector2(580.0, 270.0) * BOARD_SCALE + Vector2(16, 16)
+	root.add_child(_inset)
+	var card := Panel.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", HudStyle.panel_style(Color(0.13, 0.09, 0.06, 0.62), 14, 0, 0))
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_inset.add_child(card)
+	_board = Control.new()
+	_board.size = Vector2(580, 270)
+	_board.scale = Vector2.ONE * BOARD_SCALE
+	_board.position = Vector2(8, 8)
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.draw.connect(_draw_board)
+	_inset.add_child(_board)
+	_inset.position = Vector2(1600.0 * 0.62, 900.0 * 0.3)
+	# Its words of the moment ("Snug!", "Ow!") float over the card.
+	_flash_label = HudStyle.label("", 24, true, Color(1.0, 0.9, 0.55))
+	_flash_label.add_theme_constant_override("outline_size", 8)
+	_flash_label.add_theme_color_override("font_outline_color", Color(0.1, 0.07, 0.04, 0.9))
+	_flash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_flash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash_label)
 	_pad_mode = HudStyle.using_gamepad()
 
 
-## Where the panel sits, from the middle of the screen (pixels at 1600x900).
-func _panel_shift() -> Vector2:
-	return Vector2.ZERO
+## Screen pixels the strip takes at the bottom, so the HUD's toasts and
+## subtitles sit above it (hud.gd, like the helm panel).
+func screen_gap() -> float:
+	if _panel == null or _done:
+		return 0.0
+	return _panel.size.y + 40.0
+
+
+## Keeps the indicator card beside the animal on screen (on the side away from
+## the player), above the strip and inside the screen.
+func _place_inset() -> void:
+	if _inset == null:
+		return
+	var view := _inset.get_viewport_rect().size
+	var size := _inset.size
+	var at := Vector2(view.x * 0.62, view.y * 0.3)
+	if _closeup and is_instance_valid(_closeup):
+		var r := _closeup.screen_rect()
+		if r.size.x > 4.0:
+			var px := _closeup.player_screen_x()
+			var left := px >= 0.0 and px > r.get_center().x
+			var gap := 28.0
+			at.x = r.position.x - gap - size.x if left else r.end.x + gap
+			at.y = r.get_center().y - size.y * 0.5
+			# No room on that side: the other one.
+			if at.x < 10.0 or at.x + size.x > view.x - 10.0:
+				at.x = r.end.x + gap if left else r.position.x - gap - size.x
+	var strip_top := view.y - 22.0 - _panel.size.y
+	at.x = clampf(at.x, 10.0, view.x - size.x - 10.0)
+	at.y = clampf(at.y, 70.0, strip_top - size.y - 10.0)
+	_inset.position = _inset.position.lerp(at, 0.25) if _inset.position.distance_to(at) < 400.0 else at
+
+
+func _update_flash() -> void:
+	if _flash_label == null:
+		return
+	var show := _flash_t > 0.0 and _flash != ""
+	_flash_label.visible = show
+	if not show:
+		return
+	_flash_label.text = _flash
+	_flash_label.modulate.a = minf(1.0, _flash_t * 2.0)
+	_flash_label.size = Vector2(_inset.size.x + 120.0, 34.0)
+	var r := _closeup.screen_rect() if _closeup and is_instance_valid(_closeup) else Rect2()
+	if _inset.visible:
+		_flash_label.position = _inset.position + Vector2(-60.0, -40.0)
+	elif r.size.x > 4.0:
+		# Over the animal itself.
+		_flash_label.position = Vector2(r.get_center().x - _flash_label.size.x * 0.5, maxf(70.0, r.position.y - 120.0))
+	else:
+		var view := _flash_label.get_viewport_rect().size
+		_flash_label.position = Vector2(view.x * 0.5 - _flash_label.size.x * 0.5, view.y * 0.2)
 
 
 func _title_text() -> String:
@@ -645,6 +920,9 @@ func _draw_board() -> void:
 
 
 func _draw_flash() -> void:
+	# The words float over the card now (_flash_label), larger than the drawing.
+	if _flash_label:
+		return
 	var r := _board.get_rect()
 	var font := HudStyle.heading_font()
 	if _flash_t > 0.0:

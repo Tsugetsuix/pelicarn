@@ -148,7 +148,11 @@ func _process(delta: float) -> void:
 	# Toasts and subtitles sit above the helm panel while someone here steers.
 	var ship_node := get_tree().get_first_node_in_group("ship")
 	var helm_ui: Node = ship_node.get_node_or_null("HelmControl") if ship_node else null
-	feed.set("bottom_gap", float(helm_ui.call("screen_gap")) if helm_ui and helm_ui.has_method("screen_gap") else 0.0)
+	var gap := float(helm_ui.call("screen_gap")) if helm_ui and helm_ui.has_method("screen_gap") else 0.0
+	# And above the first-aid / treatment strip (treatment_ui.gd).
+	for strip in get_tree().get_nodes_in_group("care_strip"):
+		gap = maxf(gap, float(strip.call("screen_gap")))
+	feed.set("bottom_gap", gap)
 	_update_dialogue(delta)
 	_layout_morning()
 	if _morning_panel.visible and not _morning_panel.has_meta("sliding"):

@@ -19,6 +19,12 @@ extends Node
 ## pressed E to hold it still (easier). Both go out in the creature's record
 ## (net_state / net_apply). Each machine opens the UI only for its own
 ## player; the result comes back with Net.request_aid_result -> finish_for().
+##
+## Push 1 part B: whoever does it (and a helper holding it) kneels by the
+## animal on every machine (meta `care_pose` on the player, read by
+## character_anim.gd, from the synced user_peer / helper_peer); the close shot
+## and the animal's reactions are local to the user's machine (CareCloseup).
+## Its model's `Bandage` stays hidden until it was treated at the table.
 
 
 var creature: Node3D = null
@@ -34,6 +40,9 @@ var _opened_session: int = -1
 var _cue: Node3D = null
 var _cue_for: String = ""
 var _body_size: Vector3 = Vector3.ZERO
+## 0..1: how much of the cue the first aid has undone so far (loops of line
+## come off one by one). Set by the close shot on the helper's machine.
+var _cue_progress: float = 0.0
 
 
 func _ready() -> void:
@@ -181,7 +190,10 @@ func _push() -> void:
 
 func _process(_delta: float) -> void:
 	_update_cue()
+	_update_bandage()
 	_update_ui()
+	if is_busy():
+		_pose_players()
 	if not multiplayer.is_server() or not is_busy():
 		return
 	var net := get_node_or_null("/root/Net")
@@ -198,6 +210,58 @@ func _process(_delta: float) -> void:
 			net.run_for_peer(peer, func() -> void: finish_for(peer, 0.4))
 		else:
 			finish_for(peer, 0.4)
+
+
+## Every machine, looks only: the helpers kneel by the animal (see character_anim.gd).
+func _pose_players() -> void:
+	var net := get_node_or_null("/root/Net")
+	if net == null:
+		return
+	for peer in [user_peer, helper_peer]:
+		if peer == 0:
+			continue
+		var p: Node3D = net.player_for_peer(peer)
+		if p:
+			set_pose(p, "kneel", creature.global_position)
+
+
+## Asks `player`'s character to take a pose (kneel / tend) facing `at` for a
+## moment; call it every frame to keep it (character_anim.gd reads the meta;
+## it lapses POSE_FRAMES frames after the last call).
+static func set_pose(player: Node3D, pose_name: String, at: Vector3) -> void:
+	player.set_meta("care_pose", {"pose": pose_name, "at": at, "frame": Engine.get_process_frames()})
+
+
+## Frames a care pose lasts without being set again.
+const POSE_FRAMES := 3
+
+
+## Every machine, looks only: the bandage (on the model) only shows once it
+## was treated at the table (or is in care); the table's bandage game grows it
+## on meanwhile (meta "bandage_grow", set by CareCloseup).
+func _update_bandage() -> void:
+	if creature.has_meta("bandage_grow") or bool(creature.get("wild_healthy")):
+		return
+	if int(creature.get("state")) != 0 or int(creature.get("treatments")) > 0:
+		return
+	var body := creature.get("body_visual") as Node3D
+	var bandage := body.find_child("Bandage", true, false) as Node3D if body else null
+	if bandage:
+		bandage.visible = false
+
+
+## The close shot: how much of the cue is undone (0..1).
+func set_cue_progress(p: float) -> void:
+	_cue_progress = clampf(p, 0.0, 1.0)
+	if _cue == null or _cue_for != "loops":
+		return
+	# Three loops of line, then the trailing end and the float.
+	var loops: Array[Node] = []
+	for c in _cue.get_children():
+		if (c as MeshInstance3D) and (c as MeshInstance3D).mesh is TorusMesh:
+			loops.append(c)
+	for i in loops.size():
+		(loops[i] as Node3D).visible = _cue_progress < float(i + 1) / float(loops.size() + 1)
 
 
 ## Every machine: open the mini-game when it's our own player's turn.

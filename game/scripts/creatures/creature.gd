@@ -610,10 +610,10 @@ func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 	super.on_dropped(world, spot, facing_y)
 	# Settles in with a soft squash once it lands (looks only).
 	var settle := create_tween()
-	settle.tween_interval(0.16)
+	settle.tween_interval(PUT_DOWN_TIME)
 	var squashed: Array[Node3D] = [body_visual]
 	settle.tween_callback(func() -> void:
-		InteractFX.squash(squashed, Vector3(1.12, 0.86, 1.12), 0.3))
+		InteractFX.squash(squashed, Vector3(1.06, 0.93, 1.06), 0.3))
 	for e in get_tree().get_nodes_in_group("enclosure"):
 		if e.contains(global_position):
 			if e.patient() != null:

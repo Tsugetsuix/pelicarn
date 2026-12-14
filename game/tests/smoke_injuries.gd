@@ -12,6 +12,7 @@ var scene; var player; var ship
 var Ev; var Clock; var Saves
 var failures := 0
 var IDB; var FieldUI; var TreatUI
+var world_spot := Vector3.ZERO
 
 func check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)
@@ -60,6 +61,7 @@ func run():
 	await check_field_games()
 	await check_wash()
 	await check_in_world()
+	await check_closeup()
 	print("FAILURES ", failures)
 	quit(1 if failures > 0 else 0)
 
@@ -370,6 +372,7 @@ func check_in_world():
 		n.found_position = n.global_position
 	await frames(3)
 	var spot: Vector3 = start.global_position + Vector3(0, 0, 200) if start else Vector3(0, 2, 40)
+	world_spot = spot
 	var table = ship.get_node_or_null("TreatTableHead")
 	for id in IDB.all_ids():
 		var species := "puffin" if "hopper" in IDB.get_case(id).families else "hedgehog"
@@ -465,3 +468,103 @@ func check_save():
 		await frames(2)
 		check(back.brain.pinned(), "and pinned again")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Saves.save_path))
+
+
+# --- 6. On the real animal (push 1 part B) -------------------------------------------------
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+func check_closeup():
+	print("6. on the real animal: close shot, kneel, reactions, calm, bandage, careful carry")
+	var CC = load("res://scripts/care/care_closeup.gd")
+	var c = spawn("puffin", world_spot + Vector3(4, 0, 0))
+	await frames(2)
+	c.injury = "hurt_wing"
+	c.aided = false
+	c.brain.settle()
+	await frames(2)
+	var bandage: Node3D = c.body_visual.find_child("Bandage", true, false)
+	check(bandage != null and not bandage.visible, "no bandage on a hurt animal before the table")
+	await goto(c.global_position + Vector3(0, 0.3, 1.9))
+	c.global_position = player.global_position + Vector3(0, -0.3, -1.9)
+	await frames(3)
+	var before: float = Vector2(player.global_position.x - c.global_position.x, player.global_position.z - c.global_position.z).length()
+	await press("interact")
+	var ui = c.field_aid.open_ui()
+	check(ui != null and ui.game == "splint", "E starts the splint first aid")
+	if ui == null:
+		return
+	var cc = CC.current(self)
+	check(cc != null and cc.camera() != null and cc.camera().current, "first aid: the close shot's camera takes over on this machine")
+	check(player.has_meta("care_pose") and player.get_meta("care_pose").pose == "kneel", "first aid: the helper kneels by the animal")
+	await wait(1.0)
+	var after: float = Vector2(player.global_position.x - c.global_position.x, player.global_position.z - c.global_position.z).length()
+	check(after < before - 0.3 and after > 0.3, "first aid: the player steps in beside it (%.2f -> %.2f m)" % [before, after])
+	var model = player.get_node("Visual/Model")
+	check(str(model.get("_clip")) == "idle_tend", "first aid: kneeling clip (%s)" % model.get("_clip"))
+	if cc:
+		var r: Rect2 = cc.screen_rect()
+		var view: Vector2 = root.get_visible_rect().size
+		check(r.size.y > view.y * 0.2 and r.size.y < view.y * 0.6, "the animal fills about a third of the screen height (%.0f of %.0f px)" % [r.size.y, view.y])
+		check(r.get_center().x > 0.0 and r.get_center().x < view.x and r.end.y < view.y - ui._panel.size.y,
+			"the animal is on screen, above the instruction strip")
+		check(not ui._inset.get_rect().intersects(r.grow(-4.0)), "the little indicator sits beside the animal, not on it")
+	ui.start_now()
+	ui._tense_t = 0.25
+	var rs: Dictionary = ui.react_state()
+	check(float(rs.get("tense", 0.0)) > 0.3, "splint: it tenses before a flinch (react %.2f)" % float(rs.get("tense", 0.0)))
+	await frames(3)
+	check(c.body_visual.scale.y < 0.97, "splint: the animal itself squashes up, tense (%.3f)" % c.body_visual.scale.y)
+	ui._tense_t = 0.0
+	ui._flinch_t = 0.5
+	check(float(ui.react_state().get("flinch", 0.0)) >= 1.0, "splint: a flinch pulls it away")
+	ui._flinch_t = 0.0
+	ui._fold = 1.0
+	await frames(2)
+	check(ui.is_calm() and c.in_aid and not c.aided, "done: a calm moment on the relieved animal before it is picked up")
+	await wait(InjuryDB_calm() + 0.4)
+	check(c.aided and player.carried == c, "after the calm moment it goes into your basket")
+	await wait(0.9)
+	check(CC.current(self) == null and player.camera.current, "the player's own camera is back")
+	check(not player.has_meta("care_pose") or Engine.get_process_frames() - int(player.get_meta("care_pose").frame) > 3, "and they stand up")
+	check(str(model.get("_clip")) != "idle_tend", "standing again (%s)" % model.get("_clip"))
+	# Careful carry: held out in a deeper basket.
+	var basket: Node3D = c.get_node("Basket")
+	check(basket.visible and basket.scale.y > 1.4, "carry: the basket is deeper while carried (%.2f)" % basket.scale.y)
+	check(c.position.y > 0.05, "carry: held up and out in both hands (%.2f above the carry point)" % c.position.y)
+	# Treatment table: close shot, tending, the bandage goes on.
+	var table = ship.get_node_or_null("TreatTableHead")
+	if table:
+		await goto(table.global_position + table.global_basis.x * 1.2 + Vector3(0, 0.3, 0))
+		table.start(player, c, "intake")
+		await frames(3)
+		var tui = table.open_ui()
+		check(tui != null and CC.current(self) != null and CC.current(self).mode == "table", "table: the close shot frames the patient")
+		check(player.has_meta("care_pose") and player.get_meta("care_pose").pose == "tend", "table: the player leans over it")
+		if tui and tui.game == "bandage":
+			tui._started = true
+			for i in 6:
+				tui._bandage_key(tui._step % 4)
+				tui._t += 0.3
+			await frames(2)
+			check(bandage.visible and bandage.scale.x < 0.99,
+				"table: the bandage goes on the wing as you wrap (%.2f)" % bandage.scale.x)
+		if tui:
+			tui.simulate(0.8)
+		await frames(3)
+		check(c.treatments == 1 and bandage.visible, "table: treated, the bandage stays on")
+	if player.carried == c:
+		# Turn away from the table (it's right in front) and put it down.
+		player.get_node("Visual").global_rotation.y += PI
+		await frames(2)
+		player.drop()
+		await frames(2)
+		check(basket.scale.y < 1.2, "put down: the basket is back to its usual shape")
+		check(player.carried == null, "put down gently")
+	await wait(0.8)
+	c.queue_free()
+	await frames(2)
+
+func InjuryDB_calm() -> float:
+	return TreatUI.CALM_HOLD

@@ -19,6 +19,14 @@ extends Node3D
 ##   it to replay) on the body so the network can sync them. One-shots play once;
 ##   looping ones (dance, sit) run until the player moves. Any movement, a jump,
 ##   swimming, carrying or talking cancels an emote.
+## - Care poses (push 1 part B): a `care_pose` meta on the body ({pose, at,
+##   frame}, set every frame by field_aid.gd / treatment_table.gd from
+##   synced state) makes the person kneel by an animal ("kneel": idle_tend
+##   held in its kneeling stretch) or lean over the treatment table ("tend":
+##   the pickup bend held), turned to face `at`.
+## - Careful carry: an animal in its basket is held forward in both hands
+##   (two-bone reach of each arm to the basket's sides, after the clip), and
+##   putting something down bends down for it (the pickup clip).
 
 ## Clips that play once (others loop).
 const ONE_SHOTS := ["land", "pickup", "point", "shrug"]
@@ -89,10 +97,29 @@ var _has_looks: bool = false
 var _emote: String = ""
 var _emote_t: float = 0.0
 var _emote_serial: int = -1  # last emote_serial seen on the body (-1 = not yet)
+## The care pose now ("", "kneel", "tend") and where it faces.
+var _care: String = ""
+var _care_at := Vector3.ZERO
+var _care_rest_yaw: float = 0.0
+var _care_turn: float = 0.0
+
+## idle_tend: kneels down by KNEEL_FROM of the clip and stands up after KNEEL_TO;
+## a kneel loops in between (shares of the clip's length, read off a pose sheet).
+const KNEEL_START := 0.0
+const KNEEL_FROM := 0.22
+const KNEEL_TO := 0.74
+## Tending at the table: the upper back leans over the patient (radians) and
+## the hands rest either side of it (metres apart, and above where it lies).
+const TEND_LEAN := 0.55
+const TEND_HANDS := Vector2(0.15, 0.18)
+## Careful carry: where the hands hold a basket, in the carried thing's own
+## frame (metres from its origin: sideways, up, forward).
+const BASKET_GRIP := Vector3(0.2, 0.07, -0.02)
 
 
 func _ready() -> void:
 	_rest_scale = scale
+	_care_rest_yaw = rotation.y
 	_body = _find_body()
 	# Deferred: switching materials inside _ready upset co-op sync timing in tests.
 	CrewLook.use_vertex_colors.call_deferred(self)
@@ -267,8 +294,12 @@ func _process(delta: float) -> void:
 	var pick: Array = _choose(delta)
 	_play(pick[0], pick[1])
 	_anim.advance(delta * _speed)
+	_hold_care_clip()
+	_face_care(delta)
 	if _skel and not far:
 		_procedural(delta)
+		_carry_hands()
+		_tend_hands()
 	_footsteps()
 
 
@@ -308,12 +339,17 @@ func _choose(delta: float) -> Array:
 		_fall_speed = v.y
 	_air_time = 0.0 if on_floor else _air_time + delta
 	_was_on_floor = on_floor
-	# Picking up: a quick bend.
-	if carrying and not _was_carrying and speed < 2.0:
+	# Picking up (and putting down, gently): a quick bend.
+	if carrying != _was_carrying and speed < 2.0:
 		_oneshot = "pickup"
 	_was_carrying = carrying
+	_read_care_pose(b)
 
 	_lean_and_squash(delta, speed, on_floor)
+
+	if _care != "" and on_floor and not swimming and not carrying:
+		_oneshot = ""
+		return ["idle_tend" if _care == "kneel" else "carry_idle", 1.0]
 
 	if _oneshot != "":
 		if _clip == _oneshot and not _anim.is_playing():
@@ -404,6 +440,8 @@ func _play(clip: String, speed_scale: float) -> void:
 		blend = 0.35
 	elif clip.begins_with("idle") and _clip.begins_with("idle"):
 		blend = 0.5
+	if _clip == "idle_tend" or (_clip == "carry_idle" and _care == "" and clip != "carry_walk"):
+		blend = 0.45  # getting up from a kneel or the table: unhurried
 	# Keep the step phase when changing gait so the feet don't skip.
 	var phase := 0.0
 	if _clip in gaits and clip in gaits and _anim.current_animation_length > 0.0:
@@ -413,6 +451,129 @@ func _play(clip: String, speed_scale: float) -> void:
 		_anim.seek(phase * _anim.current_animation_length, false)
 	_clip = clip
 	_phase_prev = phase
+
+
+# ---------------------------------------------------------------------------
+# Care poses and the careful carry (push 1 part B)
+# ---------------------------------------------------------------------------
+
+func _read_care_pose(b: Node) -> void:
+	var pose := ""
+	if b.has_meta("care_pose"):
+		var m: Dictionary = b.get_meta("care_pose")
+		if Engine.get_process_frames() - int(m.get("frame", -100)) <= 3:
+			pose = str(m.get("pose", ""))
+			_care_at = m.get("at", _care_at)
+	if pose != _care and pose == "kneel" and _anim and _anim.has_animation("idle_tend"):
+		# Kneel down from the start of the clip.
+		_clip = ""
+	_care = pose
+
+
+## Keeps the clip inside the held part of a care pose.
+func _hold_care_clip() -> void:
+	if _care == "" or _anim == null or _anim.current_animation_length <= 0.0:
+		return
+	var length := _anim.current_animation_length
+	var at := _anim.current_animation_position
+	if _clip == "idle_tend" and _care == "kneel" and at > KNEEL_TO * length:
+		_anim.seek(KNEEL_FROM * length, true)
+
+
+## Turns the body to the animal while in a care pose, and back after.
+func _face_care(delta: float) -> void:
+	var parent := get_parent() as Node3D
+	if parent == null:
+		return
+	if _care == "" and absf(_care_turn) < 0.002:
+		if _care_turn != 0.0:
+			_care_turn = 0.0
+			rotation.y = _care_rest_yaw
+		return
+	var want := 0.0
+	if _care != "":
+		var to := _care_at - global_position
+		if Vector2(to.x, to.z).length() > 0.05:
+			want = angle_difference(parent.global_rotation.y, atan2(-to.x, -to.z))
+	_care_turn = lerp_angle(_care_turn, want, 1.0 - exp(-6.0 * delta))
+	rotation.y = _care_rest_yaw + _care_turn
+
+
+## Careful carry: both hands to the sides of an animal's basket.
+func _carry_hands() -> void:
+	if _body == null or _first_person:
+		return
+	var item = _body.get("carried")
+	if item == null or not is_instance_valid(item) or not (item as Node).is_in_group("creature"):
+		return
+	var basket := (item as Node).get_node_or_null("Basket") as Node3D
+	if basket == null or not basket.visible:
+		return
+	var frame: Transform3D = (item as Node3D).global_transform.orthonormalized()
+	var inv := _skel.global_transform.affine_inverse()
+	_reach("upperarm_l", "lowerarm_l", "hand_l", inv * (frame * Vector3(-BASKET_GRIP.x, BASKET_GRIP.y, BASKET_GRIP.z)))
+	_reach("upperarm_r", "lowerarm_r", "hand_r", inv * (frame * Vector3(BASKET_GRIP.x, BASKET_GRIP.y, BASKET_GRIP.z)))
+
+
+## Tending at the table: lean over the patient, hands either side of it.
+func _tend_hands() -> void:
+	if _care != "tend" or _body == null or _first_person or _clip != "carry_idle":
+		return
+	# A positive pitch bends this rig forward (its skeleton faces +Z; checked
+	# by measuring the head, push 1 part B).
+	_turn_bone("spine_02", 0.0, TEND_LEAN * 0.5)
+	_turn_bone("chest", 0.0, TEND_LEAN * 0.5)
+	var right := global_basis.x.normalized()
+	var inv := _skel.global_transform.affine_inverse()
+	# On the near side of the patient, steadying it.
+	var near := global_position - _care_at
+	near.y = 0.0
+	var mid := _care_at + Vector3.UP * TEND_HANDS.y + near.normalized() * 0.15
+	_reach("upperarm_l", "lowerarm_l", "hand_l", inv * (mid - right * TEND_HANDS.x))
+	_reach("upperarm_r", "lowerarm_r", "hand_r", inv * (mid + right * TEND_HANDS.x))
+
+
+## Two-bone reach (skeleton space): turns the upper and lower arm so the hand
+## lands on `target`, keeping the elbow on the side the clip bent it.
+func _reach(upper: String, lower: String, hand: String, target: Vector3) -> void:
+	if not (_bone.has(upper) and _bone.has(lower) and _bone.has(hand)):
+		return
+	var iu: int = _bone[upper]
+	var il: int = _bone[lower]
+	var ih: int = _bone[hand]
+	var s := _skel.get_bone_global_pose(iu).origin
+	var e := _skel.get_bone_global_pose(il).origin
+	var h := _skel.get_bone_global_pose(ih).origin
+	var a := s.distance_to(e)
+	var b := e.distance_to(h)
+	if a < 0.01 or b < 0.01:
+		return
+	var to := target - s
+	var c := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.005)
+	var dir := to.normalized()
+	# Where the elbow points: away from the shoulder-hand line, as the clip had it.
+	var pole := (e - s) - dir * (e - s).dot(dir)
+	if pole.length() < 0.001:
+		pole = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
+	pole = pole.normalized()
+	var cos_a := clampf((a * a + c * c - b * b) / (2.0 * a * c), -1.0, 1.0)
+	var elbow := s + dir * (a * cos_a) + pole * (a * sqrt(1.0 - cos_a * cos_a))
+	_aim_bone(iu, (e - s).normalized(), (elbow - s).normalized())
+	var e2 := _skel.get_bone_global_pose(il).origin
+	var h2 := _skel.get_bone_global_pose(ih).origin
+	_aim_bone(il, (h2 - e2).normalized(), (s + dir * c - e2).normalized())
+
+
+## Turns bone `i` (in skeleton space) so direction `from` points along `to`.
+func _aim_bone(i: int, from: Vector3, to: Vector3) -> void:
+	if from.length() < 0.5 or to.length() < 0.5 or from.is_equal_approx(to):
+		return
+	var turn := Quaternion(from, to)
+	var parent := _skel.get_bone_parent(i)
+	var pg := (_skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis()).orthonormalized()
+	var g := _skel.get_bone_global_pose(i).basis.orthonormalized()
+	var turned := Basis(turn) * g
+	_skel.set_bone_pose_rotation(i, (pg.inverse() * turned).get_rotation_quaternion())
 
 
 # ---------------------------------------------------------------------------
