@@ -808,6 +808,13 @@ func talk_and_set():
 	check(e.settings.nook != "burrow", "client doesn't change the enclosure itself")
 	var synced := await wait_for(func(): return e.settings.nook == "burrow", 5.0)
 	check(synced, "enclosure setting changed by the host and synced back")
+	# Round 7 pen dressing: worked out here from the synced settings and patient.
+	var dress = e.get_node_or_null("PenDressing")
+	var dressed := await wait_for(func(): return dress != null and dress.nook_kind == "burrow", 3.0)
+	var pat = e.patient()
+	var want_ground: String = load("res://scripts/data/pen_habitats_db.gd").ground_for(str(pat.species_id) if pat else "")
+	check(dressed and dress.ground_kind == want_ground and dress.get_node_or_null("Nook") != null,
+		"client: the pen dresses itself for the burrow (%s ground)" % (dress.ground_kind if dress else "?"))
 	sync.send("option", str(scene.get_path_to(e)))
 	await carry_food()
 
