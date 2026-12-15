@@ -114,6 +114,7 @@
 - Art thread restyles these placeholder nodes: `Sky/Barriers/Barrier_<island_id>/Wall` + `Puff<n>`, `Sky/Streams/Stream_<id>/Ribbon<n>` (shader in `sky.gd`), `Sky/Salvage/Crate<n>` (`Box`, `Rope`, `Balloon`, `Tag`), `Pelicarn/Winch/Model` (`Stand`, `Drum`, `Crank`), `Pelicarn/HelmControl/HelmHUD/HelmPanel`.
 - Co-op: the host simulates; Net section `flight` (`pilot`, throttle, free flight, docking, speed, in stream) and `salvage` (crate positions); a client pilot sends `Net.send_helm_input` (unreliable, ~20/s) and `Net.request_helm("leave"|"dock")`; the winch goes through `request_interact`. Clients emit `voyage_started` / `voyage_finished` themselves when the `flight` section says free flight started or ended.
 - Tests: `tests/smoke_flight.gd` (helm, throttle, wheel, climb/sink limits, crew stays on deck, wind, barrier, winch, save, dock, bump and hill, autopilot from free flight), helm and winch checks in `tests/net_test.gd`; screenshots `tests/screenshot_flight.gd` (/tmp/shots/flight_*.png).
+- Autopilot heading (2026-12-15, Romke): `travel_to` turns her nose onto the course while climbing (`TURN_DELAY` after lift-off, over `TURN_SECONDS`, `course_rotation()`), cruises nose first, and turns to the anchor's heading while coming down. Checked in `smoke_flight.gd` section 13.
 - Not yet: flocks to follow, cloud banks as a flying obstacle, collision for the ship's sides when turning against a cliff (only ahead/astern and below are checked).
 
 ## Co-op (online, 2-4 players; foundation 2026-12-12)
