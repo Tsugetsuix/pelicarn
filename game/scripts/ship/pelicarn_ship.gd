@@ -57,6 +57,8 @@ func _ready() -> void:
 	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
 	HullGuard.attach(self)  # round 7: rail guards and caps, glide-off gaps, camera kept out of the hull
+	load("res://scripts/ship/glove_story.gd").attach(self)  # Biscuit and the missing glove (content plan, feature 3)
+	load("res://scripts/ship/basket_stand.gd").attach(self)  # pass the patient: a stand to rest a basket on (feature 4)
 	_cover_roofs.call_deferred()  # round 6: keeps the camera out of the cabin roofs
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables

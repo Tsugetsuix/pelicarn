@@ -30,6 +30,11 @@ signal legend_freed(species_id: String)
 const SiteScript := preload("res://scripts/world/restore_site.gd")
 const PostScript := preload("res://scripts/world/restore_post.gd")
 const LegendScript := preload("res://scripts/world/legend_site.gd")
+const HideScript := preload("res://scripts/world/bird_hide.gd")
+## Keep a bird hide this far (m) from the salvage post, spawn spots, anything
+## you press E on, and the landing (content plan feature 2).
+const HIDE_CLEAR := 6.0
+const HIDE_LANDING_CLEAR := 10.0
 const CareItemScript := preload("res://scripts/care/care_item.gd")
 
 ## Patches are worked out and built when a player is this close to an island.
@@ -284,7 +289,65 @@ func _work_out(island_id: String, centre: Vector3) -> Dictionary:
 				p = _ground(centre + Vector3(sin(ang) * 22.0, 0, cos(ang) * 22.0), centre.y, 8.0)
 			signs.append(_vec(p if p != null else home))
 		geo.legends[sid] = {"home": _vec(home), "signs": signs}
+	var hides := {}
+	for s in RestoreDB.sites_of(island_id):
+		if RestoreDB.HIDES.has(s.id) and geo.sites.has(s.id):
+			var h: Variant = _hide_spot(island_id, str(s.id), centre, geo)
+			if h != null:
+				hides[s.id] = h
+	geo["hides"] = hides
 	return geo
+
+
+## Host: where a site's bird hide stands ({at, yaw}: the screen's front faces
+## the zone's middle), clear of the post, wreckage spots, spawn spots, things
+## you press E on and the landing; or null when no spot is free.
+func _hide_spot(island_id: String, site_id: String, centre: Vector3, geo: Dictionary) -> Variant:
+	var info: Dictionary = RestoreDB.HIDES[site_id]
+	var zone := {}
+	for z in IslandsDB.ZONES.get(island_id, []):
+		if str(z.get("name", "")) == str(info.zone):
+			zone = z
+	var mid: Vector3 = _unvec(geo.sites[site_id].c)
+	if not zone.is_empty() and zone.has("at"):
+		var g0: Variant = _ground(centre + Vector3(zone.at.x, 0, zone.at.y), centre.y, 4.0)
+		if g0 != null:
+			mid = g0
+	var avoid: Array = []  # [point, radius]
+	if geo.post != null:
+		avoid.append([_unvec(geo.post), HIDE_CLEAR])
+	for sp in geo.sites[site_id].spots:
+		avoid.append([_unvec(sp), 2.5])
+	for a in get_tree().get_nodes_in_group("anchor"):
+		avoid.append([(a as Node3D).global_position - ANCHOR_OFFSET * 0.5, HIDE_LANDING_CLEAR])
+	for n in get_tree().get_nodes_in_group("interactable"):
+		if n is Node3D and (n as Node3D).global_position.distance_to(mid) < 40.0:
+			avoid.append([(n as Node3D).global_position, HIDE_CLEAR * 0.7])
+	for m in get_tree().current_scene.find_children("*", "Marker3D", true, false) if get_tree().current_scene else []:
+		if m.get_parent() and m.get_parent().get("creature_scene") != null:
+			avoid.append([(m as Node3D).global_position, HIDE_CLEAR])
+	var best: Variant = null
+	var best_score := -INF
+	var dist: float = float(info.get("dist", 8.5))
+	for k in 16:
+		var ang := TAU * k / 16.0
+		var g: Variant = _ground(mid + Vector3(sin(ang), 0, cos(ang)) * dist, centre.y, 1.0)
+		if g == null or (g as Vector3).y < 0.4 or absf((g as Vector3).y - mid.y) > 2.5:
+			continue
+		var clear := INF
+		for av in avoid:
+			var d: float = Vector2((g as Vector3).x - av[0].x, (g as Vector3).z - av[0].z).length() - float(av[1])
+			clear = minf(clear, d)
+		if clear < 0.0:
+			continue
+		# Prefer the landward side (looking out over the beach) and room around.
+		var inland := -Vector2(sin(ang), cos(ang)).dot(Vector2(mid.x - centre.x, mid.z - centre.z).normalized())
+		var score := minf(clear, 6.0) + inland * 2.0
+		if score > best_score:
+			best_score = score
+			var to_mid := mid - (g as Vector3)
+			best = {"at": _vec(g), "yaw": atan2(to_mid.x, to_mid.z)}
+	return best
 
 
 func _rng(key: String) -> RandomNumberGenerator:
@@ -335,6 +398,17 @@ func _build_island(island_id: String) -> void:
 		site.spots = (g.spots as Array).map(func(v): return _unvec(v))
 		root.add_child(site)
 		site.global_position = _unvec(g.c)
+	for site_id in geo.get("hides", {}):
+		var node_name := "Hide_" + str(site_id)
+		if root.has_node(node_name):
+			continue
+		var h: Dictionary = geo.hides[site_id]
+		var hide: Node3D = HideScript.new()
+		hide.name = node_name
+		hide.site_id = site_id
+		root.add_child(hide)
+		hide.global_position = _unvec(h.at)
+		hide.global_rotation = Vector3(0, float(h.yaw), 0)
 	for sid in geo.legends:
 		var node_name := "Legend_" + str(sid)
 		if root.has_node(node_name):

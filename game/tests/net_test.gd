@@ -309,6 +309,7 @@ func run_host():
 	await host_release_check()
 	await host_upgrade_check()
 	await host_livery_check()
+	await host_content_check()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -478,6 +479,7 @@ func run_client():
 	await client_release_check()
 	await client_upgrade_check()
 	await client_livery_check()
+	await client_content_check()
 	await seconds(1.0)
 	sync.send("done")
 	# Stay until the host has checked everyone's name and chat.
@@ -1398,6 +1400,133 @@ func client_livery_check():
 	check(pic != null and pic.material_override.albedo_texture != null, "client %d: the photo hangs in client 1's cabin on our ship" % index)
 	sync.send("livery_seen", index)
 
+
+## Content plan after round 7: Maren's lookout and the tide pool follow the
+## shared clock alone (same flight, same water on every machine); the bird hide
+## stands for everyone once the beach is mended; Biscuit's glove story runs on
+## the host, client 1 pulls the glove out and gives it back to Nell; the host
+## offers a patient to client 1, who takes it and rests it on the basket stand.
+func host_content_check():
+	var lk = scene.get_node("Island/PuffinLookout")
+	var dusk: float = lk.DUSK_PASSES[0] + lk.PASS_SECONDS * lk.hours_per_second() * 0.5
+	sync.send("content", [lk.spot, lk.bird_pose(3, dusk).pos])
+	# The bird hide: mend the beach here.
+	var rest = root.get_node("Restoration")
+	rest._mend("puffin_beach", player)
+	net.push_now()
+	# Biscuit takes Nell's glove (to the book basket).
+	var story = ship.get_node("GloveStory")
+	story.reset()
+	story.start("basket")
+	net.push_now()
+	await wait_for(func(): return sync.count("glove_seen") == clients, 20.0)
+	story.stage = "hidden"
+	story._refresh_looks()
+	net.push_now()
+	sync.send("glove_hidden")
+	var back := await wait_for(func(): return story.stage == "done", 30.0)
+	check(back, "client 1 pulled the glove out and gave it back to Nell (%s)" % story.stage)
+	await wait_for(func(): return sync.count("glove_done") == clients, 20.0)
+	# Pass the patient: the host offers the puffin to client 1.
+	var c = puffin()
+	var c1 = null
+	for r in sync.received("content_at"):
+		if int(r[1]) == 1:
+			c1 = net.player_for_peer(r[0])
+	check(c != null and c1 != null, "a puffin and client 1 for the hand-over")
+	if c and c1:
+		var stand = ship.get_node("BasketStand")
+		place(player, stand.global_position + ship.global_basis * Vector3(1.2, 0.3, 2.0))
+		await seconds(0.5)
+		c.brain.settle()
+		c.aided = true
+		if c.carrier:
+			c.carrier.net_let_go()
+			c.carrier = null
+		player.pick_up(c)
+		net.push_now()
+		await wait_for(func(): return c1.global_position.distance_to(player.global_position) < 2.5, 15.0)
+		var h = c1.get_node("Handoff")
+		check(h.can_interact(player), "the host can offer the puffin to client 1")
+		net.run_for_peer(1, func() -> void: h.interact(player))
+		net.push_now()
+		sync.send("offered")
+		var taken := await wait_for(func(): return c.carrier == c1 and player.carried == null, 20.0)
+		check(taken, "client 1 took the puffin from the host's arms")
+		var rested := await wait_for(func(): return stand.occupant() == c, 20.0)
+		check(rested, "client 1 rested it on the basket stand")
+		check(get_nodes_in_group("creature").filter(func(x): return x.species_id == "puffin").size() == 1, "still exactly one puffin")
+	sync.send("content_done")
+	await wait_for(func(): return sync.count("content_seen") == clients, 25.0)
+
+
+func client_content_check():
+	if not await wait_for(func(): return sync.count("content") > 0, 60.0):
+		check(false, "the host never started the content check")
+		return
+	sync.send("content_at", index)
+	var data: Array = sync.received("content")[0][1]
+	var lk = scene.get_node("Island/PuffinLookout")
+	check(lk.spot.distance_to(data[0]) < 0.01, "client %d: Maren's split rock is in the same place" % index)
+	var dusk: float = lk.DUSK_PASSES[0] + lk.PASS_SECONDS * lk.hours_per_second() * 0.5
+	check((lk.bird_pose(3, dusk).pos as Vector3).distance_to(data[1]) < 0.01, "client %d: the dusk flight is the same here" % index)
+	var T = load("res://scripts/world/tides.gd")
+	var pools: Array = get_nodes_in_group("tide_pool")
+	if pools.size() > 0:
+		await seconds(0.5)
+		check(absf(pools[0].level - T.level_at(clock.day, clock.time_of_day)) < 0.05, "client %d: the tide pool follows the host's clock" % index)
+	var hide_up := await wait_for(func():
+		var h = scene.get_node_or_null("Restoration/Hide_puffin_beach")
+		return h != null and h.visible, 20.0)
+	check(hide_up, "client %d: the bird hide stands once the host's beach is mended" % index)
+	var story = ship.get_node("GloveStory")
+	var stolen := await wait_for(func(): return story.stage == "stolen", 20.0)
+	check(stolen, "client %d: Biscuit has the glove here too" % index)
+	await seconds(0.5)
+	var cat = scene.get_node_or_null("AmbientLife/ShipCat")
+	check(cat != null and cat._glove.visible, "client %d: we see it in his mouth" % index)
+	sync.send("glove_seen")
+	await wait_for(func(): return sync.count("glove_hidden") > 0, 30.0)
+	var hid := await wait_for(func(): return story.stage == "hidden" and story._hides.basket.visible, 10.0)
+	check(hid, "client %d: the glove sticks out of Wren's book basket" % index)
+	if index == 1:
+		var spot = story.get_node("Hide_basket")
+		place(player, spot.global_position + ship.global_basis * Vector3(0.8, 0.4, 0.6))
+		await seconds(0.5)
+		net.request_interact(spot)
+		var mine := await wait_for(func(): return story.stage == "pocketed" and story.holder == net.local_peer_id(), 10.0)
+		check(mine, "client 1: the glove is in our pocket")
+		var nell = ship.get_node("Nell")
+		check(nell.get_prompt().contains("glove"), "client 1: Nell's prompt offers it back")
+		place(player, nell.global_position + ship.global_basis * Vector3(0, 0.4, -1.6))
+		await seconds(0.5)
+		net.request_interact(nell)
+	var done := await wait_for(func(): return story.stage == "done" and story._spare.visible, 20.0)
+	check(done, "client %d: Nell has her glove back, the spare over the bench" % index)
+	sync.send("glove_done")
+	if index == 1:
+		# Stand by the basket stand, beside where the host will wait with the puffin.
+		var by_stand = ship.get_node("BasketStand")
+		place(player, by_stand.global_position + ship.global_basis * Vector3(0.0, 0.3, 2.0))
+		await wait_for(func(): return sync.count("offered") > 0, 40.0)
+		var host_player = net.player_for_peer(1)
+		var hh = host_player.get_node("Handoff") if host_player else null
+		var offered := await wait_for(func(): return hh != null and hh.can_interact(player), 10.0)
+		check(offered, "client 1: the host's offer shows here (%s)" % (hh.get_prompt() if hh else "no handoff"))
+		if offered:
+			net.request_interact(hh)
+			var got := await wait_for(func(): return player.carried != null and player.carried.is_in_group("creature"), 10.0)
+			check(got, "client 1: the puffin is in our arms")
+			var stand = ship.get_node("BasketStand")
+			place(player, stand.global_position + ship.global_basis * Vector3(0, 0.4, 1.3))
+			await seconds(0.5)
+			net.request_interact(stand)
+			var free := await wait_for(func(): return player.carried == null, 10.0)
+			check(free, "client 1: resting it on the stand frees our hands")
+	else:
+		place(player, deck(Vector3(-4 + index, 8.3, 30)))
+	await wait_for(func(): return sync.count("content_done") > 0, 60.0)
+	sync.send("content_seen")
 
 ## Gathering (scripts/world/forage.gd): client 1 picks a herb and lands a fish
 ## on Puffin Isle; the host's stores fill and every machine sees the patch go

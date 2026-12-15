@@ -37,6 +37,7 @@ func _ready() -> void:
 	for id in habitats:
 		_add_clues(id)
 	_add_anchor()
+	load("res://scripts/world/tide_pool.gd").attach(self, terrain, island_id)  # the changing cove (content plan, feature 5)
 	GameClock.hour_changed.connect(func(h: int) -> void:
 		if h == 7:
 			top_up())

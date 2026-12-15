@@ -12,6 +12,8 @@ const SPOTS := [Vector3(-3, 8, 2), Vector3(2.6, 8, 6.5), Vector3(-4.2, 8, 8.5), 
 	Vector3(-5.2, 8, 35), Vector3(4.6, 8, 37.5)]
 const NAP_SPOT := Vector3(-4.4, 8, 0.8)
 const SPEED := 0.9
+## Where the glove sits at his mouth (cat-local; the model faces -z). A guess.
+const GLOVE_AT := Vector3(0, 0.36, -0.42)
 
 var ship: Node3D
 var hour := 12.0
@@ -26,6 +28,9 @@ var _target := Vector3.ZERO
 var _state := "idle"
 var _timer := 2.0
 var _ray := PhysicsRayQueryParameters3D.new()
+## Nell's glove in his mouth while the glove story needs him (glove_story.gd).
+var _glove: Node3D
+var _story_was := false
 
 
 func _ready() -> void:
@@ -44,6 +49,12 @@ func _ready() -> void:
 			_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	_local = SPOTS[randi() % SPOTS.size()]
 	_play("idle")
+	_glove = load("res://scripts/ship/glove_story.gd").glove_mesh()
+	_glove.position = GLOVE_AT
+	_glove.rotation = Vector3(0.3, PI / 2, 0.2)
+	_glove.scale = Vector3.ONE * 0.75
+	_glove.visible = false
+	add_child(_glove)
 
 
 func _play(clip: String, speed := 1.0) -> void:
@@ -60,6 +71,26 @@ func _process(delta: float) -> void:
 		ship = get_tree().get_first_node_in_group("ship") as Node3D
 		if ship == null:
 			return
+	# Biscuit and the missing glove: the story (host-decided, synced) moves him.
+	var story := ship.get_node_or_null("GloveStory")
+	var pose: Dictionary = story.cat_pose() if story and story.has_method("cat_pose") else {}
+	if not pose.is_empty():
+		var to: Vector3 = pose.pos
+		if not _story_was:
+			_local = to
+		_story_was = true
+		_local = _local.move_toward(to, maxf(2.5 * delta, _local.distance_to(to) * minf(1.0, delta * 6.0)))
+		_yaw = lerp_angle(_yaw, float(pose.yaw), minf(1.0, delta * 6.0))
+		_play(str(pose.clip), 1.5 if pose.clip == "walk" else 1.0)
+		_glove.visible = bool(pose.get("glove", false))
+		global_transform = ship.global_transform * Transform3D(Basis(Vector3.UP, _yaw), _local)
+		return
+	if _story_was:
+		_story_was = false
+		_glove.visible = false
+		_state = "idle"
+		_timer = 3.0
+		_play("idle")
 	var night := hour >= 21.0 or hour < 6.0
 	match _state:
 		"walk":
