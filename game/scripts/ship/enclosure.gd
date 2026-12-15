@@ -94,6 +94,7 @@ func _ready() -> void:
 	add_to_group("enclosure")
 	_build_glass_walls()
 	_build_care_bits()
+	PenDressing.attach(self)  # habitat looks from the patient and settings (round 7)
 	GameClock.hour_changed.connect(_on_hour)
 	_update_visuals()
 
