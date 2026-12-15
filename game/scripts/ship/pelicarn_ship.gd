@@ -373,14 +373,17 @@ func travel_to(anchor: Node3D) -> void:
 		tween.pause()
 		_voyage_tween = tween
 	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if was_free:
-		# Level out and turn to the anchor's heading while climbing.
-		tween.tween_property(self, "quaternion", anchor.global_basis.get_rotation_quaternion(), 5.0)
-		tween.parallel().tween_property(self, "global_position", up, 5.0)
-	else:
-		tween.tween_property(self, "global_position", up, 5.0)
+	# The head points where she flies: level out and turn onto the course
+	# while climbing (starting a moment after lift-off so the tail doesn't
+	# swing through the dock), cruise nose first, then turn to the anchor's
+	# heading while coming down so the beak meets the landing as before.
+	var course := course_rotation(up, over, quaternion)
+	var dock_rot := anchor.global_basis.get_rotation_quaternion()
+	tween.tween_property(self, "global_position", up, 5.0)
+	tween.parallel().tween_property(self, "quaternion", course, TURN_SECONDS).set_delay(0.0 if was_free else TURN_DELAY)
 	tween.tween_property(self, "global_position", over, flight_time)
 	tween.tween_property(self, "global_position", target, 5.0)
+	tween.parallel().tween_property(self, "quaternion", dock_rot, TURN_SECONDS)
 	await tween.finished
 
 	current_anchor = anchor
@@ -390,6 +393,25 @@ func travel_to(anchor: Node3D) -> void:
 	get_node("/root/Net").broadcast_voyage(false, anchor.island_id)
 	Events.notify("Welcome to %s. The beak is down." % anchor.island_name)
 	voyage_finished.emit(anchor)
+
+
+## Autopilot turns: seconds to swing onto the course (while climbing) and onto
+## the anchor's heading (while coming down), and how long after lift-off the
+## first turn starts. Guesses.
+const TURN_SECONDS := 3.5
+const TURN_DELAY := 1.5
+
+
+## The level rotation that points the head (-z) from `from` towards `to`, or
+## `keep` levelled out when `to` is straight above or below.
+static func course_rotation(from: Vector3, to: Vector3, keep: Quaternion) -> Quaternion:
+	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	if flat.length() < 1.0:
+		var f := Basis(keep) * Vector3.FORWARD
+		flat = Vector3(f.x, 0.0, f.z)
+		if flat.length() < 0.01:
+			return Quaternion.IDENTITY
+	return Basis.looking_at(flat.normalized(), Vector3.UP).get_rotation_quaternion()
 
 
 ## Players this machine controls who are aboard start riding. In co-op every

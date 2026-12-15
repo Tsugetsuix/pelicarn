@@ -357,10 +357,31 @@ func run():
 	check(walked > 2.0, "we can walk around the deck during the voyage")
 	check(ship.is_aboard(player) and absf(deck_after.y - 8.0) < 0.2, "and stay on the deck while she flies, not sunk into it")
 	check(player.get_parent() != ship, "riders are no longer parented to the ship (the deck carries them)")
+	# Romke: on autopilot the ship must fly where her head points, and turn
+	# smoothly (no snaps) onto the course and back to the dock's heading.
 	t = 0
+	var ap_pos: Vector3 = ship.global_position
+	var ap_yaw: float = ship.global_rotation.y
+	var ap_worst_off := 0.0
+	var ap_worst_step := 0.0
+	var ap_cruise := 0
 	while ship.traveling and t < 60 * 60:
 		await frames(1)
 		t += 1
+		var ap_moved: Vector3 = ship.global_position - ap_pos
+		var ap_flat := Vector2(ap_moved.x, ap_moved.z)
+		var ap_head3: Vector3 = -ship.global_basis.z
+		var ap_head := Vector2(ap_head3.x, ap_head3.z)
+		if ap_flat.length() > 10.0 / 60.0:  # cruising faster than 10 m/s
+			ap_cruise += 1
+			ap_worst_off = maxf(ap_worst_off, rad_to_deg(absf(ap_head.angle_to(ap_flat))))
+		ap_worst_step = maxf(ap_worst_step, rad_to_deg(absf(angle_difference(ap_yaw, ship.global_rotation.y))))
+		ap_pos = ship.global_position
+		ap_yaw = ship.global_rotation.y
+	print("   autopilot: %d cruising frames, head off course at most %.1f deg, biggest turn per frame %.2f deg" % [ap_cruise, ap_worst_off, ap_worst_step])
+	check(ap_cruise > 60 and ap_worst_off < 5.0, "on autopilot she flies the way her head points")
+	check(ap_worst_step < 3.0, "and turns smoothly onto the course and back")
+	check(ship.global_basis.is_equal_approx(puffin_anchor.global_basis), "and lands lined up with the anchor")
 	check(ship.current_anchor == puffin_anchor and not player.riding, "back at Puffin Isle, voyage over")
 	check(ship.is_aboard(player), "still aboard on arrival")
 
