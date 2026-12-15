@@ -85,6 +85,7 @@ func interact(player: Node3D) -> void:
 			# An empty bucket goes back on its hook at the pump (round 4, B12);
 			# E again with free hands gives a fresh, filled one.
 			if held and (kind != "pump" or (held.kind == "bucket" and str(held.value) == "")):
+				return_fresh(held)
 				held.consume()
 				InteractFX.float_text(self, "Put back", 1.4)
 				return
@@ -107,7 +108,8 @@ func picker_spec(_setting: String) -> Dictionary:
 			options.append(v)
 	var titles := {"pump": "Water pump: what goes in the bucket?", "nook_store": "Nell's nook store: which kit?",
 		"pantry": "Pantry: which food?"}
-	var spec := {"title": titles.get(kind, ""), "options": options, "labels": Enclosure.LABELS, "current": "",
+	var labels: Dictionary = fresh_labels(Enclosure.LABELS) if kind == "pantry" else Enclosure.LABELS
+	var spec := {"title": titles.get(kind, ""), "options": options, "labels": labels, "current": "",
 		"hint": hint_for(get_tree(), setting, enclosure), "read_only": false,
 		"footer": "Click one to carry it. Wrong choice? Just swap it later. Esc to close."}
 	return with_known(spec, get_tree(), setting, enclosure)
@@ -142,8 +144,46 @@ func pick_for(player: Node3D, _setting: String, value: String) -> void:
 			if player.get("carried") == null:
 				give(player, "nook", value)
 		"pantry":
-			if player.get("carried") == null:
-				give(player, "food", value)
+			if player.get("carried") == null and value in Enclosure.OPTIONS.food:
+				give_food(player, value)
+
+
+## Host: a food from the pantry into `player`'s hands: a fresh portion the
+## crew gathered (Progress.pantry) when there is one, else ship's stores.
+static func give_food(player: Node3D, value: String) -> CareItem:
+	if player.get("carried") != null:
+		Events.notify("Your hands are full.")
+		return null
+	var progress := player.get_tree().root.get_node_or_null("Progress")
+	var fresh: bool = progress != null and progress.take_pantry(value)
+	var item := give(player, "food", value)
+	if item and fresh:
+		item.fresh = true
+		item.display_name = item.describe()
+	return item
+
+
+## Host: food put back at a pantry goes back into the fresh stock if it was fresh.
+static func return_fresh(item: CareItem) -> void:
+	if item == null or item.kind != "food" or not item.fresh:
+		return
+	var progress := item.get_tree().root.get_node_or_null("Progress")
+	if progress:
+		progress.add_pantry(item.value, 1)
+
+
+## The food labels with the fresh portions waiting in the pantry
+## ("berries (3 fresh)"), so the picker shows what was gathered.
+static func fresh_labels(labels: Dictionary) -> Dictionary:
+	var out := labels.duplicate()
+	var progress: Node = Engine.get_main_loop().root.get_node_or_null("Progress") if Engine.get_main_loop() is SceneTree else null
+	if progress == null:
+		return out
+	for food in progress.pantry:
+		var n: int = progress.pantry_count(food)
+		if n > 0:
+			out[food] = "%s (%d fresh)" % [labels.get(food, str(food).replace("_", " ")), n]
+	return out
 
 
 func _gush() -> void:

@@ -304,6 +304,7 @@ func run_host():
 	sync.send("freed", player.global_position + Vector3(2, 0, 2))
 	await host_living_check()
 	await host_restore_check()
+	await host_forage_check()
 	await host_natures_check()
 	await host_release_check()
 	await host_upgrade_check()
@@ -472,6 +473,7 @@ func run_client():
 		check(seen, "we see the released puffin heading home")
 	await client_living_check()
 	await client_restore_check()
+	await client_forage_check()
 	await client_natures_check()
 	await client_release_check()
 	await client_upgrade_check()
@@ -1395,3 +1397,85 @@ func client_livery_check():
 	var pic = ship.get_node_or_null("CrewCabins/Cabin%d/Photo/Look/Picture" % cab) if cab >= 0 else null
 	check(pic != null and pic.material_override.albedo_texture != null, "client %d: the photo hangs in client 1's cabin on our ship" % index)
 	sync.send("livery_seen", index)
+
+
+## Gathering (scripts/world/forage.gd): client 1 picks a herb and lands a fish
+## on Puffin Isle; the host's stores fill and every machine sees the patch go
+## bare and the line in the water.
+func _forage_spot(kind: String) -> Node3D:
+	for s in get_nodes_in_group("forage_spot"):
+		if str(s.spot_id).begins_with("puffin_isle_") and s.kind == kind:
+			return s
+	return null
+
+
+func host_forage_check():
+	var prog = root.get_node("Progress")
+	var forage = root.get_node("Forage")
+	var built := await wait_for(func(): return _forage_spot("comfrey") != null and _forage_spot("fishing") != null, 20.0)
+	check(built, "Puffin Isle's forage spots are built")
+	if not built:
+		return
+	var herb := _forage_spot("comfrey")
+	var fish := _forage_spot("fishing")
+	prog.gathered[herb.spot_id] = 0.0
+	prog.gathered[fish.spot_id] = 0.0
+	prog.medicine.erase("comfrey")
+	var fish_before: int = prog.pantry_count("fish") + prog.pantry_count("whole_fish")
+	net.push_now()
+	sync.send("forage")
+	var picked := await wait_for(func(): return prog.medicine_count("comfrey") >= 1, 30.0)
+	check(picked, "client 1's comfrey reached Ada's chest (%d)" % prog.medicine_count("comfrey"))
+	check(not prog.can_gather(herb.spot_id), "the comfrey patch is bare now")
+	# Client 1 casts; make the fish bite at once.
+	var cast := await wait_for(func(): return not forage.fishing_state(fish.spot_id).is_empty(), 30.0)
+	check(cast, "client 1 cast a line")
+	if cast:
+		forage._fishing[fish.spot_id].bite_at = 0.0
+	var landed := await wait_for(func(): return prog.pantry_count("fish") + prog.pantry_count("whole_fish") > fish_before, 30.0)
+	check(landed, "client 1 landed a fish for the pantry")
+	await wait_for(func(): return sync.count("forage_seen") == clients, 30.0)
+
+
+func client_forage_check():
+	if not await wait_for(func(): return sync.count("forage") > 0, 90.0):
+		check(false, "the host never started the forage check")
+		return
+	var prog = root.get_node("Progress")
+	var forage = root.get_node("Forage")
+	var built := await wait_for(func(): return _forage_spot("comfrey") != null and _forage_spot("fishing") != null, 10.0)
+	check(built, "the forage spots are built here too")
+	if not built:
+		sync.send("forage_seen")
+		return
+	var herb := _forage_spot("comfrey")
+	var fish := _forage_spot("fishing")
+	var back: Vector3 = player.global_position
+	if index == 1:
+		await wait_for(func(): return prog.can_gather(herb.spot_id), 5.0)
+		place(player, herb.global_position + Vector3(0, 0.5, 1.2))
+		await seconds(0.4)
+		check(herb.can_interact(player), "we can pick the comfrey")
+		net.request_interact(herb)
+		var bare := await wait_for(func(): return not herb.is_ripe(), 5.0)
+		check(bare, "the patch looks picked here too")
+		var off: Vector3 = (fish.global_position - fish.water_point) * Vector3(1, 0, 1)
+		off = off.normalized() if off.length() > 0.1 else Vector3.BACK
+		place(player, fish.global_position + off * 1.2 + Vector3(0, 0.6, 0))
+		await seconds(0.4)
+		await wait_for(func(): return prog.can_gather(fish.spot_id), 5.0)
+		net.request_interact(fish)
+		var line := await wait_for(func(): return not forage.fishing_state(fish.spot_id).is_empty(), 5.0)
+		check(line, "our line is in the water")
+		var bite := await wait_for(func(): return forage.fishing_state(fish.spot_id).size() > 1 and forage.fishing_state(fish.spot_id)[1], 15.0)
+		check(bite, "we see the bite (%s)" % fish.get_prompt())
+		net.request_interact(fish)
+		var got := await wait_for(func(): return prog.pantry_count("fish") + prog.pantry_count("whole_fish") > 0, 5.0)
+		check(got, "the fish shows up in the pantry here")
+	else:
+		var bare := await wait_for(func(): return not herb.is_ripe(), 30.0)
+		check(bare, "we see client 1 pick the comfrey")
+		var line := await wait_for(func(): return not forage.fishing_state(fish.spot_id).is_empty() or prog.pantry_count("fish") + prog.pantry_count("whole_fish") > 0, 30.0)
+		check(line, "we see client 1 fishing")
+	place(player, back)
+	sync.send("forage_seen")

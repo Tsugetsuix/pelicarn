@@ -45,6 +45,9 @@ static var _next_id: int = 1
 
 @export var kind: String = "food"
 @export var value: String = ""
+## Food: gathered on an island (ForageDB) rather than from the ship's stores.
+## A patient fed fresh food heals a little faster (Creature.FRESH_BONUS).
+@export var fresh: bool = false
 
 var net_id: int = 0
 var _visual: Node3D
@@ -90,7 +93,7 @@ func describe() -> String:
 	var labels: Dictionary = load("res://scripts/ship/enclosure.gd").LABELS
 	match kind:
 		"food":
-			return str(labels.get(value, value))
+			return ("fresh " if fresh else "") + str(labels.get(value, value))
 		"bucket":
 			return "empty bucket" if value == "" else "bucket (%s)" % labels.get(value, value)
 		"nook":
@@ -120,7 +123,10 @@ func get_prompt() -> String:
 		"broom":
 			return "E: Pick up the broom (sweep pens with it)"
 		"junk":
-			return "E: Pick up the " + describe()
+			# Round 8 (Romke couldn't tell what loose things were for): say it.
+			return "E: Pick up the %s (take it to the salvage crate at the landing)" % describe()
+		"seedling":
+			return "E: Pick up the %s (plant it in the trampled patch)" % describe()
 	return "E: Pick up " + describe()
 
 
@@ -364,7 +370,7 @@ static func net_list(net: Node) -> Array:
 			pos = it.position
 			yaw = it.rotation.y
 		out.append([it.net_id, it.kind, it.value, where, peer,
-			[snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01)], snappedf(yaw, 0.01)])
+			[snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01)], snappedf(yaw, 0.01), it.fresh])
 	return out
 
 
@@ -394,6 +400,9 @@ static func net_apply(net: Node, list: Array) -> void:
 			it.value = str(rec[2])
 			it.net_id = id
 			it.name = "CareItem%d" % id
+		if rec.size() > 7 and it.fresh != bool(rec[7]):
+			it.fresh = bool(rec[7])
+			it.display_name = it.describe()
 		if it.value != str(rec[2]):
 			it.set_value(str(rec[2]))
 		var peer := int(rec[4])

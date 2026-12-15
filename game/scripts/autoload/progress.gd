@@ -1,6 +1,7 @@
 extends Node
 ## The crew's progress (autoload "Progress"): supplies, reputation, ship
-## upgrades, daily crew jobs and daily gathering spots.
+## upgrades, daily crew jobs, gathering spots (supply piles and forage) and
+## the fresh food and medicine the crew has gathered (`pantry`, `medicine`).
 
 signal changed
 ## Nell finished a ship part overnight (host only; clients see `order`
@@ -16,8 +17,15 @@ var reputation: int = 0
 var built: Array = []
 ## crew id -> {"state": "none"|"active"|"ready"|"done", "points": [names]}
 var jobs: Dictionary = {}
-## gathering spot id -> day it was last used
+## gathering spot id (supply piles and forage spots) -> absolute game hour
+## (day * 24 + hour) when it is ready again. Spots not listed have never been
+## picked: ForageDB.START_SPREAD staggers their first ripening. (Saves from
+## before 2026-12-15 stored a day number here, which reads as "ready now".)
 var gathered: Dictionary = {}
+## Fresh food gathered on the islands, waiting in the pantry: food -> count.
+var pantry: Dictionary = {}
+## Medicine herbs in Dr. Ada's chest: herb -> count (ForageDB.MEDICINES).
+var medicine: Dictionary = {}
 ## Seas where every species has been discovered.
 var charted: Array = []
 ## True once every creature is found and every sea is open (the ending).
@@ -53,6 +61,8 @@ func reset() -> void:
 	built = []
 	jobs = {}
 	gathered = {}
+	pantry = {}
+	medicine = {}
 	charted = []
 	completed = false
 	order = ""
@@ -355,13 +365,87 @@ func crew_with_open_job() -> String:
 
 # --- Gathering ------------------------------------------------------------------
 
+## Absolute game hours now (day * 24 + hour), the clock gathering runs on.
+static func clock_hours() -> float:
+	return GameClock.day * 24.0 + GameClock.time_of_day
+
+
+## When a spot is ready again. Never-picked spots ripen at a staggered hour
+## from the start of the game (seeded by the spot id, same on every machine).
+func ready_at(spot_id: String) -> float:
+	if gathered.has(spot_id):
+		return float(gathered[spot_id])
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("forage_start/" + spot_id)
+	var roll := r.randf()
+	# About half are ripe on the first morning; the rest ripen one by one.
+	return 0.0 if roll < ForageDB.START_READY else 24.0 + roll * ForageDB.START_SPREAD
+
+
 func can_gather(spot_id: String) -> bool:
-	return int(gathered.get(spot_id, 0)) < GameClock.day
+	return clock_hours() >= ready_at(spot_id)
 
 
+## Host: the spot was used; ready again after a random time in `regrow`
+## ([min, max] game hours).
+func use_spot(spot_id: String, regrow: Array) -> void:
+	gathered[spot_id] = clock_hours() + randf_range(float(regrow[0]), float(regrow[1]))
+	changed.emit()
+
+
+## Host: a supply pile (driftwood, honey...). Grows back in 16-30 game hours.
 func gather(spot_id: String, amount: int) -> void:
-	gathered[spot_id] = GameClock.day
+	gathered[spot_id] = clock_hours() + randf_range(16.0, 30.0)
 	add_supplies(amount)
+
+
+func pantry_count(food: String) -> int:
+	return int(pantry.get(food, 0))
+
+
+func medicine_count(herb: String) -> int:
+	return int(medicine.get(herb, 0))
+
+
+## Host: fresh food into the pantry. Returns how many fitted.
+func add_pantry(food: String, n: int) -> int:
+	var fit := clampi(ForageDB.PANTRY_CAP - pantry_count(food), 0, n)
+	if fit > 0:
+		pantry[food] = pantry_count(food) + fit
+		changed.emit()
+	return fit
+
+
+## Host: one fresh portion out of the pantry. False if there is none.
+func take_pantry(food: String) -> bool:
+	if pantry_count(food) <= 0:
+		return false
+	pantry[food] = pantry_count(food) - 1
+	if int(pantry[food]) <= 0:
+		pantry.erase(food)
+	changed.emit()
+	return true
+
+
+## Host: herbs into Ada's chest. Returns how many fitted.
+func add_medicine(herb: String, n: int) -> int:
+	var fit := clampi(ForageDB.MEDICINE_CAP - medicine_count(herb), 0, n)
+	if fit > 0:
+		medicine[herb] = medicine_count(herb) + fit
+		changed.emit()
+	return fit
+
+
+## Host: uses the herb that helps `injury`, if the chest has one ("" if not).
+func use_medicine_for(injury: String) -> String:
+	var herb := ForageDB.medicine_for(injury)
+	if herb == "" or medicine_count(herb) <= 0:
+		return ""
+	medicine[herb] = medicine_count(herb) - 1
+	if int(medicine[herb]) <= 0:
+		medicine.erase(herb)
+	changed.emit()
+	return herb
 
 
 # --- Daily routine --------------------------------------------------------------
@@ -392,6 +476,7 @@ func _bo_feeds_patients() -> void:
 
 func to_dict() -> Dictionary:
 	return {"supplies": supplies, "reputation": reputation, "built": built, "jobs": jobs, "gathered": gathered,
+		"pantry": pantry, "medicine": medicine,
 		"charted": charted, "completed": completed, "order": order, "order_at": order_at,
 		"finished": finished, "finished_day": finished_day, "crossed": crossed}
 
@@ -402,6 +487,8 @@ func from_dict(d: Dictionary) -> void:
 	built = d.get("built", [])
 	jobs = d.get("jobs", {})
 	gathered = d.get("gathered", {})
+	pantry = d.get("pantry", {})
+	medicine = d.get("medicine", {})
 	charted = d.get("charted", [])
 	completed = bool(d.get("completed", false))
 	order = str(d.get("order", ""))
