@@ -81,7 +81,13 @@ const CLOUDY_MOON := 0.2
 const CLOUDY_AMBIENT := 0.55
 
 ## Built-in fog is kept light: LookAir's layered haze does the distance fading.
-const BUILTIN_FOG_SHARE := 0.55
+const BUILTIN_FOG_SHARE := 0.4
+## LookAir distance haze on a clear day (round 6 look fix: the review found the haze
+## "washes out the islands and makes flight less rewarding"; was 0.0021 / 90 m / 0.82,
+## and BUILTIN_FOG_SHARE was 0.55). Mist and drizzle still thicken it (w_haze).
+const CLEAR_HAZE_DENSITY := 0.0014
+const CLEAR_HAZE_START := 130.0
+const CLEAR_HAZE_MAX := 0.7
 ## Soft overcast colours for drizzle (bright lilac-grey, never muddy).
 const OVERCAST_TOP := Color(0.62, 0.68, 0.84)
 const OVERCAST_HORIZON := Color(0.86, 0.88, 0.94)
@@ -264,9 +270,9 @@ func _process(delta: float) -> void:
 		var near_col := far_col.lerp(top, 0.22 * (1.0 - night * 0.5))
 		var mist_col := horizon.lerp(Color(0.95, 0.95, 0.97) * lerpf(0.3, 1.0, daylight), 0.5).lerp(twi_hor * 0.9, dusk * 0.3)
 		_air.apply({"haze_near": near_col, "haze_far": far_col, "mist_color": mist_col,
-			"haze_density": 0.0021 * float(_mood.haze) * lerpf(1.0, 1.2, dusk) * (1.0 + w_haze),
-			"haze_start": lerpf(90.0, 45.0, clampf(w_haze, 0.0, 1.0)),
-			"haze_max": lerpf(0.82, 0.93, clampf(w_haze, 0.0, 1.0)),
+			"haze_density": CLEAR_HAZE_DENSITY * float(_mood.haze) * lerpf(1.0, 1.2, dusk) * (1.0 + w_haze * 2.0),  # mist: as thick as before round 6
+			"haze_start": lerpf(CLEAR_HAZE_START, 45.0, clampf(w_haze, 0.0, 1.0)),
+			"haze_max": lerpf(CLEAR_HAZE_MAX, 0.93, clampf(w_haze, 0.0, 1.0)),
 			"sky_haze": 0.3 + w_mist * 0.45 + w_cover * 0.2, "low_fog": w_mist, "daylight": daylight})
 	env.adjustment_contrast = _base_contrast * float(_mood.contrast)
 

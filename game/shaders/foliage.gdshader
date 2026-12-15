@@ -26,6 +26,11 @@ uniform float glint_strength : hint_range(0.0, 4.0) = 0.0;
 uniform float glint_size : hint_range(0.0, 1.0) = 0.25;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float emission_strength : hint_range(0.0, 16.0) = 0.0;
+// Grounded leaves (round 6): how far green leaves are pulled to a warm grey of the
+// same brightness, how dark the gaps between leaf clusters get, clusters per metre.
+uniform float leaf_calm : hint_range(0.0, 1.0) = 0.25;
+uniform float leaf_gaps : hint_range(0.0, 0.5) = 0.2;
+uniform float leaf_scale : hint_range(0.2, 6.0) = 1.5;
 
 // Wind.
 uniform float sway_height = 5.0;        // metres above the plant's origin where sway is full
@@ -103,8 +108,17 @@ void fragment() {
 			col *= 1.0 - (smoothstep(0.55, 0.85, f) * 0.35 + (plates - 0.5) * 0.15) * k * mix(0.4, 1.0, near);
 		} else if (emission_strength <= 0.0) {
 			// Leaves: clusters catch the sun unevenly; a little warm/cool variation.
-			float m = vnoise3(world_pos * 1.3) * 0.6 + vnoise3(world_pos * 3.7 + 4.0) * 0.4;
-			col *= 0.88 + 0.24 * m * k;
+			// Round 6 ("lumps of green modelling clay"): calmer green, deeper gaps
+			// between clusters, sunny warm clump tops and olive patches.
+			float m = vnoise3(world_pos * leaf_scale) * 0.6 + vnoise3(world_pos * leaf_scale * 2.85 + 4.0) * 0.4;
+			float lg = dot(col, vec3(0.299, 0.587, 0.114));
+			float greenness = smoothstep(0.02, 0.1, col.g - max(col.r, col.b * 1.15));
+			col = mix(col, vec3(lg) * vec3(1.06, 1.0, 0.86), leaf_calm * greenness);
+			float shade = mix(0.88 + 0.24 * m, 1.0 - leaf_gaps + 2.0 * leaf_gaps * smoothstep(0.2, 0.8, m), greenness);
+			col *= mix(1.0, shade, min(k, 1.0));
+			col = mix(col, col * vec3(1.1, 1.05, 0.8), smoothstep(0.6, 0.82, m) * 0.4 * greenness);
+			float olive = smoothstep(0.55, 0.8, vnoise3(world_pos * 0.3 + 9.0)) * greenness;
+			col = mix(col, col * vec3(1.05, 0.95, 0.72), olive * 0.4);
 			col = mix(col, col * vec3(1.08, 1.04, 0.86), smoothstep(0.6, 0.8, vnoise3(world_pos * 0.4)) * 0.5 * k);
 		}
 	} else if (grain_strength > 0.0) {

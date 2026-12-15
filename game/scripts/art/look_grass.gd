@@ -39,6 +39,15 @@ const FULL_LOD := 20.0
 const LOD_MIN := 0.22
 const BUILD_MS := 2.5
 const BLADES := 9
+## Round 6 look fix: blade height and width ranges in metres (were 0.17-0.36 tall and
+## 0.04-0.06 wide: tall dark spikes that hid small animals). Shorter, a little broader.
+const BLADE_HEIGHT := Vector2(0.11, 0.24)
+const BLADE_WIDTH := Vector2(0.05, 0.075)
+## Warm variation across a meadow (round 6): soft patches of straw-dry tips and of
+## darker moss green, from a slow noise. 0 = none.
+const STRAW_PATCHES := 0.35
+const MOSS_PATCHES := 0.25
+const MOSS_TINT := Color(0.82, 0.9, 0.62)
 ## Players that push the grass aside (shader globals pelicarn_push_0..3).
 const MAX_PUSH := 4
 
@@ -311,10 +320,19 @@ func _build(key: Vector2i) -> void:
 		buf[o + 10] = b.z.z
 		buf[o + 11] = lz
 		var tone := rng.randf_range(0.88, 1.1)
+		# Slow straw / moss patches (lush meadows only; dune grass is dry already).
+		var wx := origin.x + lx
+		var wz := origin.y + lz
+		var straw := 0.0
+		if dry < 0.6:
+			var pv := _noise.get_noise_2d(wx * 0.6 + 900.0, wz * 0.6 - 300.0)
+			straw = smoothstep(0.05, 0.45, pv) * STRAW_PATCHES
+			var mv := smoothstep(0.1, 0.5, -pv) * MOSS_PATCHES
+			col = Color(col.r * lerpf(1.0, MOSS_TINT.r, mv), col.g * lerpf(1.0, MOSS_TINT.g, mv), col.b * lerpf(1.0, MOSS_TINT.b, mv), col.a)
 		buf[o + 12] = col.r * tone
 		buf[o + 13] = col.g * tone
 		buf[o + 14] = col.b * tone
-		buf[o + 15] = clampf(dry + rng.randf_range(-0.12, 0.12), 0.0, 1.0)
+		buf[o + 15] = clampf(dry + straw + rng.randf_range(-0.12, 0.12), 0.0, 1.0)
 		y0 = minf(y0, h)
 		y1 = maxf(y1, h)
 		count += 1
@@ -353,8 +371,8 @@ static func _clump_mesh() -> ArrayMesh:
 		var facing := rng.randf() * TAU
 		var side := Vector3(cos(facing), 0, sin(facing))
 		var lean_dir := Vector3(-side.z, 0, side.x) * rng.randf_range(-1.0, 1.0) + off.normalized() * 0.6
-		var h := rng.randf_range(0.17, 0.36)
-		var w := rng.randf_range(0.04, 0.06)
+		var h := rng.randf_range(BLADE_HEIGHT.x, BLADE_HEIGHT.y)
+		var w := rng.randf_range(BLADE_WIDTH.x, BLADE_WIDTH.y)
 		var pts := []
 		for i in 3:
 			var f := i / 2.0

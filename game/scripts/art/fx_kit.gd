@@ -44,6 +44,11 @@ const THEME_AMBIENCE := {
 
 ## Half-size of the box that area effects (leaves, snow...) fill round the camera.
 const FOLLOW_RADIUS := 14.0
+## Chimney smoke (round 6 look fix): puffs alive at once per chimney, their life in
+## seconds and how opaque they get (lower = lighter haze over the roofs).
+const SMOKE_PUFFS := 5
+const SMOKE_LIFE := 6.0
+const SMOKE_ALPHA := 0.55
 
 static var _mats := {}
 
@@ -253,15 +258,17 @@ static func build(fx: Node3D, effect: String, opts := {}) -> float:
 				"emission_sphere_radius": 0.9 * s, "scale_curve": [[0.0, 0.0], [0.4, 1.0], [1.0, 0.0]],
 				"color": Color(1.0, 0.95, 0.75, 0.8)})
 		"chimney_smoke":
-			_add(fx, "Smoke", {"amount": int(9 * k), "lifetime": 4.5, "shape": "puff", "lit": true, "size": 0.9 * s, "soft": 0.3,
-				"preprocess": 4.5, "aabb": AABB(Vector3(-4, -1, -4), Vector3(10, 9, 8))},
-				{"direction": Vector3.UP, "spread": 8.0, "initial_velocity_min": 0.8, "initial_velocity_max": 1.1,
-				"gravity": Vector3(0.35, 0.1, 0.12), "damping_min": 0.05, "damping_max": 0.1,
-				"angle_min": 0.0, "angle_max": 360.0, "angular_velocity_min": -20.0, "angular_velocity_max": 20.0,
-				"emission_shape": ParticleProcessMaterial.EMISSION_SHAPE_SPHERE, "emission_sphere_radius": 0.12,
-				"scale_min": 0.8, "scale_max": 1.1, "scale_curve": [[0.0, 0.3], [0.5, 0.8], [1.0, 1.0]],
-				"color_ramp": [[0.0, Color(0.95, 0.94, 0.92, 0.0)], [0.08, Color(0.95, 0.94, 0.92, 0.9)],
-					[0.7, Color(0.9, 0.9, 0.9, 0.7)], [1.0, Color(0.9, 0.9, 0.9, 0.0)]]})
+			# Round 6: a few big soft puffs that swell and drift apart (was 9 small even
+			# puffs in a straight line, which read as a dotted trail).
+			_add(fx, "Smoke", {"amount": maxi(int(SMOKE_PUFFS * k), 2), "lifetime": SMOKE_LIFE, "shape": "puff", "lit": true,
+				"size": 1.1 * s, "soft": 0.6, "preprocess": SMOKE_LIFE, "aabb": AABB(Vector3(-5, -1, -5), Vector3(13, 11, 10))},
+				{"direction": Vector3.UP, "spread": 22.0, "initial_velocity_min": 0.45, "initial_velocity_max": 1.0,
+				"gravity": Vector3(0.35, 0.1, 0.12), "damping_min": 0.05, "damping_max": 0.15,
+				"angle_min": 0.0, "angle_max": 360.0, "angular_velocity_min": -12.0, "angular_velocity_max": 12.0,
+				"emission_shape": ParticleProcessMaterial.EMISSION_SHAPE_SPHERE, "emission_sphere_radius": 0.25,
+				"scale_min": 0.7, "scale_max": 1.3, "scale_curve": [[0.0, 0.35], [0.5, 1.2], [1.0, 1.9]],
+				"color_ramp": [[0.0, Color(0.95, 0.94, 0.92, 0.0)], [0.15, Color(0.95, 0.94, 0.92, SMOKE_ALPHA)],
+					[0.6, Color(0.92, 0.91, 0.9, SMOKE_ALPHA * 0.6)], [1.0, Color(0.9, 0.9, 0.9, 0.0)]]})
 		"campfire":
 			_add(fx, "Flames", {"amount": 16, "lifetime": 0.65, "shape": "flame", "glow": 1.35, "size": 0.55 * s,
 				"preprocess": 1.0},

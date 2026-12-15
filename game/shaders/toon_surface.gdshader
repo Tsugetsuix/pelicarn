@@ -50,6 +50,21 @@ uniform float backlight : hint_range(0.0, 2.0) = 0.55;        // only on foliage
 // Grounded material detail: 0 auto, 1 paint, 2 wood, 3 metal, 4 stone, 5 ground, 6 canvas, 7 none.
 uniform float detail_kind = 0.0;
 uniform float detail_strength : hint_range(0.0, 2.0) = 1.0;
+// Grass ground (grounded look, round 6 "less fluorescent"): how far green ground is
+// pulled towards a soft warm grey of the same brightness, and how much of it turns
+// into slow patches of straw, bare earth and moss (toward the loading picture).
+uniform float grass_calm : hint_range(0.0, 1.0) = 0.36;
+uniform float grass_patches : hint_range(0.0, 1.0) = 0.45;
+uniform vec3 grass_straw : source_color = vec3(0.80, 0.74, 0.47);
+uniform vec3 grass_earth : source_color = vec3(0.56, 0.45, 0.32);
+uniform vec3 grass_moss : source_color = vec3(0.42, 0.50, 0.25);
+// Leaf clusters on green painted shapes (bushes, canopies, turf mounds; round 6):
+// 0 = smooth paint as before, 1 = full clusters. leaf_scale = clumps per metre.
+// How much steeper than top_threshold a single ground triangle may be and still
+// count as turf on islands with rock sides (0 = strict, 0.3 = loose).
+uniform float top_face_slack : hint_range(0.0, 0.5) = 0.12;
+uniform float leaf_clusters : hint_range(0.0, 1.0) = 1.0;
+uniform float leaf_scale : hint_range(0.2, 6.0) = 1.7;
 // Island rock palette (per island, set on each node by scripts/art/look_rock.gd as
 // linear colours): rock_a / rock_b = the two stone colours the strata swing between
 // (rock_a.a = how much the palette replaces the surface's own colour, rock_b.a =
@@ -336,6 +351,13 @@ vec3 grounded_detail(int kind, vec3 col, vec3 n_world, vec3 vtx, out float h, in
 	} else if (kind == 5) {
 		// Ground: grass, sand, snow, earth on top; earth and stone layers on the sides.
 		float top = smoothstep(top_threshold - 0.12, top_threshold + 0.1, n_world.y);
+		if (rock_a.a > 0.0) {
+			// Island ground with rock sides: the smooth vertex normals of a ledge bleed
+			// turf down the cliff face in long green spikes (round 6 "fluorescent").
+			// The triangle's own slope keeps the turf on the ledge.
+			vec3 fnw = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
+			top = min(top, smoothstep(top_threshold - 0.12, top_threshold + 0.1, abs(fnw.y) + top_face_slack));
+		}
 		vec3 lin_srgb = sqrt(max(col, vec3(0.0)));   // rough sRGB for classifying
 		float sat = max(lin_srgb.r, max(lin_srgb.g, lin_srgb.b)) - min(lin_srgb.r, min(lin_srgb.g, lin_srgb.b));
 		float v = max(lin_srgb.r, max(lin_srgb.g, lin_srgb.b));
@@ -346,9 +368,18 @@ vec3 grounded_detail(int kind, vec3 col, vec3 n_world, vec3 vtx, out float h, in
 		float mid = fbm2(world_pos.xz * 0.7 + 5.0);
 		float small = vnoise2(world_pos.xz * 7.0) * aa_fade(world_pos, 7.0);
 		// Grass ground: lush and sun-dried patches, darker under the blades, clover dots.
-		vec3 lush = col * vec3(0.84, 0.97, 0.8);
-		vec3 dry = col * vec3(1.18, 1.08, 0.74);
+		vec3 gcol = mix(col, vec3(lum(col)) * vec3(1.06, 1.0, 0.86), grass_calm);
+		vec3 lush = gcol * vec3(0.84, 0.97, 0.8);
+		vec3 dry = gcol * vec3(1.18, 1.08, 0.74);
 		vec3 g = mix(lush, dry, smoothstep(0.42, 0.72, big) * 0.8);
+		// Straw, earth and moss patches keep the ground's brightness, change its hue.
+		float gl = lum(g);
+		float pstraw = smoothstep(0.55, 0.75, fbm2(world_pos.xz * 0.05 + 31.0));
+		float pmoss = smoothstep(0.58, 0.78, fbm2(world_pos.xz * 0.09 - 17.0));
+		float pearth = smoothstep(0.7, 0.85, fbm2(world_pos.xz * 0.3 + 3.0)) * (0.5 + 0.5 * pstraw);
+		g = mix(g, grass_straw * gl / lum(grass_straw) * 1.05, pstraw * 0.6 * grass_patches);
+		g = mix(g, grass_moss * gl / lum(grass_moss) * 0.92, pmoss * 0.55 * grass_patches);
+		g = mix(g, grass_earth * gl / lum(grass_earth) * 0.85, pearth * 0.5 * grass_patches);
 		g *= 0.88 + 0.16 * mid + (small - 0.5) * 0.14 * k;
 		float clover = smoothstep(0.78, 0.86, vnoise2(world_pos.xz * 3.1 + 9.0)) * near;
 		g = mix(g, g * vec3(0.8, 1.05, 0.78), clover * 0.5 * k);
@@ -402,6 +433,23 @@ vec3 grounded_detail(int kind, vec3 col, vec3 n_world, vec3 vtx, out float h, in
 		vec3 c = col * (1.0 + (w - 0.5) * 0.1 * k * near);
 		c *= 0.95 + 0.1 * fbm3(world_pos * 0.6);
 		h = w * 0.25 * near;
+		// Round 6 "clay lumps": green painted shapes (bush and tree canopies, turf
+		// mounds) get leaf clusters: calmer green, dark gaps between clumps, sunny
+		// warm clump tops, olive/moss patches and a stronger bump.
+		float leafc = smoothstep(0.03, 0.1, col.g - max(col.r, col.b * 1.15)) * leaf_clusters;  // green, not teal
+		if (leafc > 0.0) {
+			float cl = vnoise3(world_pos * leaf_scale) * 0.65 + vnoise3(world_pos * leaf_scale * 2.7 + 11.0) * 0.35;
+			float fine = vnoise3(world_pos * leaf_scale * 7.0) * aa_fade(world_pos, leaf_scale * 7.0);
+			vec3 lc = mix(col, vec3(lum(col)) * vec3(1.06, 1.0, 0.86), grass_calm * 0.8);
+			lc *= mix(1.0, 0.7 + 0.42 * smoothstep(0.25, 0.75, cl), k);
+			lc *= 1.0 + (fine - 0.5) * 0.12 * near * k;
+			float olive = smoothstep(0.55, 0.8, vnoise3(world_pos * 0.3 + 9.0));
+			lc = mix(lc, grass_moss * lum(lc) / lum(grass_moss), olive * 0.4);
+			lc = mix(lc, lc * vec3(1.1, 1.05, 0.8), smoothstep(0.62, 0.85, cl) * 0.4);
+			c = mix(c, lc, leafc);
+			h = mix(h, (cl * 0.9 + fine * 0.3 * near) * 3.0, leafc);
+			cav = mix(0.0, (1.0 - smoothstep(0.2, 0.55, cl)) * 0.5, leafc);
+		}
 		return c;
 	}
 	return col;

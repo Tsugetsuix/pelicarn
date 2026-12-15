@@ -18,10 +18,11 @@ extends Node
 
 const PALETTES := {
 	# Hearthwater sea cliffs (Puffin Isle, Gullrock): warm cream limestone, sea-green moss.
-	"cliffs": ["c2b59a", "8e8574", 0.9, 0.95, "6f9a3e", 0.5, 0.72, 1.0, 1.0, 1.25],
+	"cliffs": ["c2b59a", "8e8574", 0.9, 0.95, "728f48", 0.5, 0.72, 1.0, 1.0, 1.25],
 	# Puffin Isle (v1 art pass, toward the concept pictures): soft grey stone with a
-	# warm cast, bright turf growing on the ledges. Guesses.
-	"puffin": ["aca8a0", "7e7a73", 0.9, 0.45, "79ad45", 0.28, 0.45, 1.0, 1.4, 1.8],
+	# warm cast, turf growing on the ledges. Guesses. Round 6: growth 79ad45 -> 809a55
+	# (the lime ledges read "fluorescent" in the video review).
+	"puffin": ["aca8a0", "7e7a73", 0.9, 0.45, "809a55", 0.28, 0.45, 1.0, 1.4, 1.8],
 	# Saltmere: honey sandstone, a little moss.
 	"harbour": ["bfa47f", "8c7a66", 0.85, 0.8, "6c8f3e", 0.38, 0.9, 1.0, 1.0, 1.0],
 	# Hollowwood / Bramble: dark mossy stone.

@@ -314,13 +314,13 @@ func _build_hud() -> void:
 	_top = HudStyle.label("", 24, true, HudStyle.GOLD)
 	_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_top)
-	_mid = HudStyle.label("", 19)
+	_mid = HudStyle.label("", 21)  # round 6: one size up (was 19)
 	_mid.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_mid)
 	_dock = HudStyle.label("", 21, true, HudStyle.GREEN)
 	_dock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_dock)
-	_hint = HudStyle.rich(16, 820)
+	_hint = HudStyle.rich(19, 820)  # control legend; round 6: one size up (was 16, "especially small")
 	box.add_child(_hint)
 	FlightArt.style_helm(_hud, _panel, self)  # art: brass frame, compass and telegraph dials
 

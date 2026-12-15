@@ -29,6 +29,13 @@ const MAX_ROUTE_BANKS := 34
 const SCENERY_BANKS := 14
 const BANK_PUFFS := 13
 const BANK_VIEW := 1500.0
+## Round 6 look fix: route banks sit beside the autopilot line, not on it, so the ship
+## sails past them at eye level instead of a white wall crossing the deck. Metres from
+## the line to the bank centre (a bank reaches about 50-65 m out from its centre).
+const ROUTE_BANK_SIDE := Vector2(95.0, 140.0)
+## Most a cloud bank whitens the view when the camera is inside one (free flight
+## straight into a bank still shows it, just not as a solid white screen).
+const VEIL_STRENGTH := 0.7
 const MIST_PUFFS := 22
 const MIST_RADIUS := 150.0
 
@@ -222,11 +229,13 @@ func _build_banks() -> void:
 	var spots: Array[Vector3] = []
 	# Routes: banks on the straight lines the ship flies between anchors, at cruise height.
 	var pairs := []
+	var routes := []   # every anchor-to-anchor line (the autopilot flies straight)
 	for i in islands.size():
 		for j in range(i + 1, islands.size()):
 			var a: Vector3 = islands[i].anchor
 			var b: Vector3 = islands[j].anchor
 			var d := Vector2(a.x - b.x, a.z - b.z).length()
+			routes.append([d, a, b])
 			if d > 260.0 and d < 1150.0:
 				pairs.append([d, a, b])
 	pairs.sort_custom(func(x, y): return x[0] < y[0])
@@ -235,13 +244,14 @@ func _build_banks() -> void:
 			break
 		var a: Vector3 = pr[1]
 		var b: Vector3 = pr[2]
-		for attempt in 4:
+		for attempt in 8:
 			var t := rng.randf_range(0.3, 0.7)
 			var p := a.lerp(b, t)
 			var side := Vector3(b.z - a.z, 0, a.x - b.x).normalized()
-			p += side * rng.randf_range(-22.0, 22.0)
+			p += side * rng.randf_range(ROUTE_BANK_SIDE.x, ROUTE_BANK_SIDE.y) * (1.0 if (spots.size() + attempt) % 2 == 0 else -1.0)
 			p.y = lerpf(a.y, b.y, t) + CRUISE_HEIGHT + rng.randf_range(-4.0, 8.0)
-			if _clear_of_islands(p, islands, ISLAND_CLEAR) and _far_from(p, spots, 150.0):
+			if _clear_of_islands(p, islands, ISLAND_CLEAR) and _far_from(p, spots, 150.0) \
+					and _clear_of_routes(p, routes, ROUTE_BANK_SIDE.x * 0.75):
 				spots.append(p)
 				break
 	var route_count := spots.size()
@@ -254,6 +264,20 @@ func _build_banks() -> void:
 			spots.append(p)
 	for i in spots.size():
 		_add_bank(spots[i], rng, i >= route_count)
+
+
+## True when `p` is at least `clear` m (flat) from every autopilot line in `pairs`
+## ([length, anchor a, anchor b]), so no route flies through a bank.
+func _clear_of_routes(p: Vector3, pairs: Array, clear: float) -> bool:
+	var q := Vector2(p.x, p.z)
+	for pr in pairs:
+		var a := Vector2(pr[1].x, pr[1].z)
+		var b := Vector2(pr[2].x, pr[2].z)
+		var ab := b - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+		if q.distance_to(a + ab * t) < clear:
+			return false
+	return true
 
 
 func _far_from(p: Vector3, spots: Array[Vector3], dist: float) -> bool:
@@ -346,7 +370,7 @@ func _update_veil(cam: Vector3, delta: float) -> void:
 			continue
 		var q := (cam - c) / Vector3(r.x + 10.0, r.y + 12.0, r.z + 10.0)
 		v = maxf(v, 1.0 - smoothstep(0.45, 1.0, q.length()))
-	veil = lerpf(veil, v, 1.0 - exp(-delta * 3.0))
+	veil = lerpf(veil, v * VEIL_STRENGTH, 1.0 - exp(-delta * 3.0))
 	for m in _haze_mats:
 		m.set_shader_parameter("veil", veil)
 
