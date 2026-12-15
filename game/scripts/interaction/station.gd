@@ -62,7 +62,7 @@ func _local_held() -> Node3D:
 ## The pantry crate: a picker of foods (see care_source.gd for the others).
 func picker_spec(_setting: String) -> Dictionary:
 	var options: Array = enclosure.OPTIONS.food
-	var spec := {"title": "Pantry crate: which food?", "options": options, "labels": enclosure.LABELS, "current": "",
+	var spec := {"title": "Pantry crate: which food?", "options": options, "labels": CareSource.fresh_labels(enclosure.LABELS), "current": "",
 		"hint": CareSource.hint_for(get_tree(), "food", enclosure), "read_only": false,
 		"footer": "Click a food to carry it, then put it in the bowl. Esc to close."}
 	return CareSource.with_known(spec, get_tree(), "food", enclosure)
@@ -81,7 +81,7 @@ func picker_choose(setting: String, value: String) -> void:
 ## Host: `player` picked a food at the pantry crate.
 func pick_for(player: Node3D, _setting: String, value: String) -> void:
 	if kind == "food_type" and player.get("carried") == null and value in enclosure.OPTIONS.food:
-		CareSource.give(player, "food", value)
+		CareSource.give_food(player, value)
 
 
 func _care_prompt() -> String:
@@ -200,6 +200,7 @@ func _care_interact(player: Node3D) -> void:
 				InteractFX.press(self)
 		"food_type":
 			if held:
+				CareSource.return_fresh(held)
 				held.consume()
 				InteractFX.float_text(self, "Put back", 1.2)
 			else:

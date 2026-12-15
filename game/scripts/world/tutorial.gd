@@ -83,6 +83,8 @@ const TIPS := [
 		"when": "_tip_cabin"},
 	{"id": "workbench", "title": "Nell's workbench", "text": "Nell's workbench turns supplies into rooms, tools and new seas",
 		"when": "_tip_workbench"},
+	{"id": "forage", "title": "Living off the land", "text": "{interact} on bushes, herbs, rock pools and fishing spots: fresh food heals faster, herbs help Ada",
+		"when": "_tip_forage"},
 	{"id": "helm", "title": "The helm", "text": "{interact} take the helm    {helm_map} map and autopilot",
 		"when": "_tip_helm"},
 ]
@@ -753,6 +755,17 @@ func _tip_gather() -> bool:
 	var p := _player()
 	for n in get_tree().get_nodes_in_group("interactable"):
 		if n.get("spot_id") != null and p and n.global_position.distance_to(p.global_position) < 10.0:
+			return true
+	return false
+
+
+## Near a ripe forage spot once the first patient is in a pen.
+func _tip_forage() -> bool:
+	var p := _player()
+	if p == null or not _past("enclosure"):
+		return false
+	for n in get_tree().get_nodes_in_group("forage_spot"):
+		if n.call("is_ripe") and (n as Node3D).global_position.distance_to(p.global_position) < 8.0:
 			return true
 	return false
 
