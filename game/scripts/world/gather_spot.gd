@@ -1,6 +1,8 @@
 extends Node3D
-## Something you can collect once a day for supplies (driftwood, honey...).
-## The pile disappears once collected and comes back the next day.
+## A pile you can collect for supplies (driftwood, honey...), the material Nell
+## builds with. The pile disappears once collected and comes back after a
+## random 16-30 game hours (Progress.gather); piles start staggered.
+## Food and medicine come from forage spots (scripts/world/forage.gd).
 
 @export var spot_id: String = "driftwood"
 @export var label: String = "Collect driftwood"
@@ -15,6 +17,7 @@ func _ready() -> void:
 	$Name.text = title
 	Progress.changed.connect(_refresh)
 	GameClock.day_started.connect(func(_d: int) -> void: _refresh())
+	GameClock.hour_changed.connect(func(_h: int) -> void: _refresh())
 	_refresh()
 
 
@@ -27,12 +30,12 @@ func _refresh() -> void:
 
 func get_prompt() -> String:
 	if Progress.can_gather(spot_id):
-		return "E: %s (+%d supplies)" % [label, amount]
-	return "Already collected today. More tomorrow."
+		return "E: %s (+%d supplies for Nell's workbench)" % [label, amount]
+	return "Collected. More washes up later."
 
 
 func can_interact(_player: Node3D) -> bool:
-	return true
+	return Progress.can_gather(spot_id)
 
 
 func interact(_player: Node3D) -> void:

@@ -43,6 +43,10 @@ var species: String = ""
 var injury: String = ""
 ## How calm the patient is (0..1): calmer is easier.
 var calm: float = 0.5
+## The herb from Ada's medicine chest used this session ("" = none; ForageDB).
+var medicine: String = ""
+## Herbs we already told this machine's crew they could gather (one hint each).
+static var _herb_hinted: Dictionary = {}
 var patient: Node3D = null
 
 var _started: float = 0.0  # seconds the current session has run (game time: stops while paused)
@@ -150,6 +154,7 @@ func start(player: Node3D, c: Node3D, due: String) -> void:
 	game = InjuryDB.table_game(injury, due, species)
 	calm = _calm_of(c)
 	user_peer = player.get_multiplayer_authority()
+	_use_medicine(c)
 	helper_peer = 0
 	session += 1
 	_started = 0.0
@@ -157,6 +162,24 @@ func start(player: Node3D, c: Node3D, due: String) -> void:
 	var net := get_node_or_null("/root/Net")
 	if net:
 		net.push_now()
+
+
+## Host: a herb from Ada's chest that helps this injury calms the patient (an
+## easier game) and adds a little to the bonus. Without one, a one-time hint
+## says where to find it.
+func _use_medicine(c: Node3D) -> void:
+	medicine = ""
+	var progress := get_node_or_null("/root/Progress")
+	if progress == null or injury == "":
+		return
+	medicine = progress.use_medicine_for(injury)
+	var herb := ForageDB.medicine_for(injury)
+	if medicine != "":
+		calm = clampf(calm + ForageDB.MEDICINE_CALM, 0.0, 1.0)
+		Events.notify("From Ada's medicine chest: %s. The %s settles down." % [ForageDB.MEDICINES[medicine].use, _short(species)])
+	elif herb != "" and not _herb_hinted.has("%s/%d" % [herb, user_peer]):
+		_herb_hinted["%s/%d" % [herb, user_peer]] = true
+		Events.notify("Ada: \"Some %s would help with this. It grows wild on the islands.\"" % ForageDB.MEDICINES[herb].name)
 
 
 ## Calm patients are easier: well cared for, or not wriggling.
@@ -209,9 +232,13 @@ func finish_for(peer: int, score: float) -> void:
 	helper_peer = 0
 	patient = null
 	if c == null or not is_instance_valid(c):
+		medicine = ""
 		return
 	c.set("in_treatment", false)
 	c.call("apply_treatment", score)
+	if medicine != "":
+		c.set("treat_bonus", minf(0.25 + ForageDB.MEDICINE_BONUS, float(c.get("treat_bonus")) + ForageDB.MEDICINE_BONUS))
+	medicine = ""
 	var bonus := int(round(float(c.get("treat_bonus")) * 100.0))
 	var verdict := "Perfect work!" if score >= 0.85 else ("Nicely done." if score >= 0.5 else "A bit wobbly, but it's done.")
 	# Round 6 video review: no floating numbers; one plain line instead.
@@ -328,7 +355,7 @@ static func net_list(net: Node) -> Dictionary:
 	if world == null:
 		return out
 	for t in net.get_tree().get_nodes_in_group("treatment_table"):
-		out[str(world.get_path_to(t))] = [t.user_peer, t.session, t.game, t.kind, t.species, t.helper_peer, snappedf(t.calm, 0.01), t.injury]
+		out[str(world.get_path_to(t))] = [t.user_peer, t.session, t.game, t.kind, t.species, t.helper_peer, snappedf(t.calm, 0.01), t.injury, t.medicine]
 	return out
 
 
@@ -350,6 +377,7 @@ static func net_apply(net: Node, d: Dictionary) -> void:
 		t.helper_peer = int(rec[5])
 		t.calm = float(rec[6])
 		t.injury = str(rec[7]) if rec.size() > 7 else ""
+		t.medicine = str(rec[8]) if rec.size() > 8 else ""
 
 
 # --- Look (placeholder) --------------------------------------------------------------

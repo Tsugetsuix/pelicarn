@@ -155,6 +155,16 @@ const LIST := [
 	{"id": "up_the_rope", "steam": "ACH_UP_THE_ROPE", "title": "Up the Rope",
 		"text": "Ride the winch line all the way up to the deck.",
 		"group": "Out and about", "scope": "you", "check": "event"},
+	# Gathering food and medicine (scripts/world/forage.gd).
+	{"id": "gone_fishing", "steam": "ACH_GONE_FISHING", "title": "Gone Fishing",
+		"text": "Land a fish for the pantry.",
+		"group": "Out and about", "scope": "you", "check": "stat:fish", "goal": 1},
+	{"id": "full_pantry", "steam": "ACH_FULL_PANTRY", "title": "Living off the Land",
+		"text": "Gather from 25 bushes, rock pools and herb patches.",
+		"group": "Out and about", "scope": "you", "check": "stat:forage", "goal": 25, "stat": "STAT_FORAGE"},
+	{"id": "hedge_doctor", "steam": "ACH_HEDGE_DOCTOR", "title": "Hedge Doctor",
+		"text": "Pick 10 healing herbs for Ada's medicine chest.",
+		"group": "Out and about", "scope": "you", "check": "stat:herbs", "goal": 10, "stat": "STAT_HERBS"},
 	# Mending the islands (scripts/world/restoration.gd).
 	{"id": "green_fingers", "steam": "ACH_GREEN_FINGERS", "title": "Green Fingers",
 		"text": "Mend a damaged patch of an island.",

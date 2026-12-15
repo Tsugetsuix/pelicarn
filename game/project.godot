@@ -36,6 +36,7 @@ Restoration="*res://scripts/world/restoration.gd"
 PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 Achievements="*res://scripts/autoload/achievements.gd"
 Livery="*res://scripts/autoload/livery.gd"
+Forage="*res://scripts/world/forage.gd"
 
 [display]
 

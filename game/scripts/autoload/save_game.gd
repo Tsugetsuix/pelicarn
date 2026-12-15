@@ -147,7 +147,7 @@ func reset_state() -> void:
 	GameClock.paused = false
 	Archive.data = {}
 	Progress.reset()
-	for auto in ["Happenings", "Keepsakes", "Restoration", "Livery"]:
+	for auto in ["Happenings", "Keepsakes", "Restoration", "Livery", "Forage"]:
 		var n := get_node_or_null("/root/" + auto)
 		if n and n.has_method("reset"):
 			n.reset()
@@ -269,6 +269,7 @@ func save() -> void:
 			"registered": c.registered,
 			"recovery": c.recovery,
 			"fed_today": c.fed_today,
+			"fresh_meal": c.fresh_meal,
 			"fed_at": c.fed_at,
 			"ate_right_food": c.ate_right_food,
 			"on_ship": on_ship,
@@ -356,6 +357,7 @@ func load_into(world: Node) -> void:
 		c.registered = cd.registered
 		c.recovery = float(cd.recovery)
 		c.fed_today = cd.fed_today
+		c.fresh_meal = bool(cd.get("fresh_meal", false))
 		c.fed_at = float(cd.get("fed_at", -1.0))
 		c.ate_right_food = cd.get("ate_right_food", true)
 		c.days_unfed = int(cd.days_unfed)

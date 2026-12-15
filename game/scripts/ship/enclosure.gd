@@ -402,11 +402,12 @@ func put_food(item: CareItem) -> bool:
 		Events.notify("The %s is full and happy. Save the food for tomorrow." % p.species_short_name())
 		return false
 	var food := item.value
+	var fresh := item.fresh
 	item.consume()
 	set_option("food", food, true)
 	InteractFX.press(bowl)
 	if p:
-		if not p.feed(food):
+		if not p.feed(food, fresh):
 			Events.notify("The %s already had a nibble today. It sniffs the new food and turns away." % p.species_short_name())
 	else:
 		# Waits in the bowl: the next patient put in this pen eats it (Creature.on_dropped).

@@ -16,6 +16,9 @@ const BASE_RECOVERY := 15.0
 ## Nights to heal with every need met (more for species with long care).
 ## Gemini round 6: was 1, so the mid-recovery check-up never came up.
 const NIGHTS_TO_HEAL := 2.0
+## A day fed fresh food gathered on the islands heals this much faster
+## (ForageDB; a guess until a playtest confirms it).
+const FRESH_BONUS := 0.2
 const NIGHTS_LONG_CARE := 3.0
 const WRONG_FOOD_RECOVERY := 5.0
 const RECOVERY_PER_NEED := 12.0
@@ -65,6 +68,9 @@ var fed_today: bool = false
 ## from it on every machine. Host sets it; saved and synced.
 var fed_at: float = -1.0
 var ate_right_food: bool = false
+## Today's right meal was fresh food gathered on an island (ForageDB): it
+## heals FRESH_BONUS faster tonight. Saved; reset each morning.
+var fresh_meal: bool = false
 var days_unfed: int = 0
 var enclosure: Node3D = null
 var found_position: Vector3
@@ -842,7 +848,7 @@ func _face(point: Vector3) -> void:
 
 # --- Care -----------------------------------------------------------------
 
-func feed(food: String) -> bool:
+func feed(food: String, fresh: bool = false) -> bool:
 	var food_need := SpeciesDB.need(species_id, "food")
 	var right: bool = food == food_need.get("value", "")
 	# One meal a day; but a wrong meal can be put right the same day.
@@ -851,11 +857,15 @@ func feed(food: String) -> bool:
 	fed_today = true
 	ate_right_food = right
 	fed_at = (GameClock.day - 1) * 24.0 + GameClock.time_of_day
+	fresh_meal = ate_right_food and fresh
 	if ate_right_food:
 		var audio := get_node_or_null("/root/Audio")
 		if audio:
 			audio.play_creature_call(species_id, global_position)
-		Events.notify("The %s gobbles it up happily." % species_short_name())
+		if fresh_meal:
+			Events.notify("The %s gobbles up the fresh food. Fresh from the islands, it will mend faster tonight." % species_short_name())
+		else:
+			Events.notify("The %s gobbles it up happily." % species_short_name())
 	else:
 		Events.notify("The %s sniffs the food and only nibbles a little. Maybe it eats something else?" % species_short_name())
 	return true
@@ -899,6 +909,8 @@ func nightly_recovery(met: Array) -> float:
 	var clean := CLEAN_RECOVERY if enclosure and enclosure.has_method("is_clean") and enclosure.is_clean() else 0.0
 	# Its nature: what helps this one most (CreatureNatures.care_mult).
 	pace *= CreatureNatures.care_mult(self)
+	if fresh_meal:
+		pace *= 1.0 + FRESH_BONUS
 	return (100.0 * share * share / nights + clean) * pace
 
 
@@ -933,6 +945,7 @@ func _on_day_started(_day: int) -> void:
 			Events.notify("The %s went hungry yesterday." % species_short_name())
 	fed_today = false
 	ate_right_food = false
+	fresh_meal = false
 	fed_at = -1.0
 	treat_today = false
 	company = 0.0
