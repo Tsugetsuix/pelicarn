@@ -17,6 +17,8 @@ func _ready() -> void:
 	add_child(terrain)
 	terrain.build(alpine)
 	_add_landmarks(alpine)
+	# Island landmarks (arch, banks, lichen boulders, bell rock): looks only.
+	load("res://scripts/world/hand_island_landmarks.gd").attach(self, island_id)
 	if alpine:
 		_habitat("marmot", -1, 16, 20)
 		_habitat("chough", 0, 18, 21)

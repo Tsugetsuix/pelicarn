@@ -38,6 +38,7 @@ func _ready() -> void:
 		_add_clues(id)
 	_add_anchor()
 	load("res://scripts/world/tide_pool.gd").attach(self, terrain, island_id)  # the changing cove (content plan, feature 5)
+	load("res://scripts/world/island_landmarks.gd").attach(self, terrain, island_id)  # one landmark + flowers per generated island (v1 art push)
 	GameClock.hour_changed.connect(func(h: int) -> void:
 		if h == 7:
 			top_up())

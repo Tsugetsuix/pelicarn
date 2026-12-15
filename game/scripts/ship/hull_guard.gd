@@ -77,6 +77,8 @@ static func attach(ship: Node3D) -> void:
 		_add_stern(ship, aft, STERN_AFT)
 	_add_glide_signs(ship)
 	_cover_camera(ship)
+	# Looks only: pots, lanterns, washing lines, crates on the deck (no collision).
+	load("res://scripts/ship/deck_dressing.gd").attach(ship)
 
 
 ## A body under `parent` whose shapes are placed in ship space.

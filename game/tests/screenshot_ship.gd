@@ -19,6 +19,9 @@ const VIEWS := {
 	# Round 6: rope ladders down both sides, pantry crate by the pen gate.
 	"ship_ladder_port": [Vector3(-30, 5, -12), Vector3(-9, 5, 2)],
 	"ship_ladder_star": [Vector3(26, 3, 14), Vector3(9, 5, 2)],
+	# Deck dressing: the concept picture view (aft towards the pens) and a cabin door close up.
+	"deck_concept": [Vector3(-3.4, 10.0, 1.0), Vector3(1.5, 9.3, 28)],
+	"deck_cabins": [Vector3(1.2, 9.9, 37.2), Vector3(6.6, 9.9, 40.2)],
 	"ship_pen_gate": [Vector3(3, 11.5, 1), Vector3(-1.5, 8.5, 10)],
 }
 

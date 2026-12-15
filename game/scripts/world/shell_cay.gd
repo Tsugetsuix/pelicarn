@@ -16,6 +16,8 @@ func _ready() -> void:
 			Vector3(25, 0, -17), Vector3(15, 0, -15), Vector3(-8, 0, 28), Vector3(11, 0, 27)]:
 		_palm(point)
 	_build_shore()
+	# Landmarks (giant shell, fat mooring posts, leaning palms, hibiscus): looks only.
+	load("res://scripts/world/hand_island_landmarks.gd").attach(self, "shell_cay")
 	for i in 29:
 		var plank := CSGBox3D.new()
 		plank.size = Vector3(1.05, 0.22, 3.0)
