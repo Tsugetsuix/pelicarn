@@ -57,5 +57,5 @@ func interact(_player: Node3D) -> void:
 	Archive.add_note(species_id, need_id)
 	Events.say("Field notes", [
 		SpeciesDB.need(species_id, need_id).clue,
-		"(Added to your field notes. Try it out in the enclosure to make it an archive entry.)",
+		"(Field note added.)",
 	])

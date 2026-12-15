@@ -102,13 +102,19 @@ func _care_prompt() -> String:
 		"nook":
 			if held:
 				return "E: Set down the " + held.describe()
-			return "E: Look at the nook (now: %s)" % labels[enclosure.settings.nook]
+			# Round 7 video review: "now: no nook" read badly, and didn't say
+			# where a nook comes from.
+			if str(enclosure.settings.nook) == "none":
+				return "Empty nook spot: bring a nook kit from the nook store by the workshop"
+			return "E: Look at the nook (%s)" % labels[enclosure.settings.nook]
 		"basin":
 			if held:
 				if held.value == "":
 					return "E: Scoop the basin out" if enclosure.settings.basin != "empty" else "Empty bucket: fill it at the water pump"
 				return "E: Pour in the " + held.describe()
-			return "E: Look at the basin (now: %s)" % labels[enclosure.settings.basin]
+			if str(enclosure.settings.basin) == "empty":
+				return "Empty basin: fill a bucket at the water pump"
+			return "E: Look at the basin (%s)" % labels[enclosure.settings.basin]
 		"lamp":
 			return "E: Turn the lamp dial (now: %s)" % labels[enclosure.settings.lamp]
 	return enclosure.station_prompt(kind)
