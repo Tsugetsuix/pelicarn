@@ -26,6 +26,8 @@ const BUILDABLE := {"EnclosureB": "enclosure_2", "Galley": "galley", "CrowsNest"
 
 ## How far the aft deck reaches behind the main deck (ship z 56 to 86).
 const AFT_LENGTH := 30.0
+## Where the third pen stands on the aft deck (ship z).
+const PEN_C_Z := 64.0
 
 const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
 const NpcScene := preload("res://scenes/npc/npc.tscn")
@@ -169,7 +171,10 @@ func _build_extra_rooms() -> void:
 	if not has_node("EnclosureC"):
 		var pen: Node3D = EnclosureScene.instantiate()
 		pen.name = "EnclosureC"
-		pen.position = Vector3(0, 8, 63)
+		# Ship z 64 (round 6): the aft deck's corner props end at z 57.6, so
+		# the pen's front glass (z 58.7) leaves a walkway round both sides to
+		# the sick bay and map room (tests/smoke_deck_paths.gd).
+		pen.position = Vector3(0, 8, PEN_C_Z)
 		add_child(pen)
 	var aft := Node3D.new()
 	aft.name = "AftDeck"
