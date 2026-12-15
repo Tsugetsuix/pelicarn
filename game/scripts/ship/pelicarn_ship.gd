@@ -41,6 +41,7 @@ var flight: Node
 var helm_control: Node
 const WinchLine := preload("res://scripts/ship/winch_line.gd")
 const Gangway := preload("res://scripts/ship/gangway.gd")
+const BoardingLadder := preload("res://scripts/ship/boarding_ladder.gd")
 const CrewCabins := preload("res://scripts/ship/crew_cabins.gd")
 const ShipParts := preload("res://scripts/ship/ship_parts.gd")
 
@@ -50,6 +51,7 @@ const ShipParts := preload("res://scripts/ship/ship_parts.gd")
 func _ready() -> void:
 	add_to_group("ship")
 	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
+	BoardingLadder.attach(self)  # rope ladders down both sides (E: Climb aboard) + rail guards by the pens
 	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)

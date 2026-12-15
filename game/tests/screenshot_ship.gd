@@ -16,6 +16,10 @@ const VIEWS := {
 	"ship_ramp": [Vector3(-4, 4.5, -46), Vector3(0, 12, -14)],
 	"ship_headroom": [Vector3(3.5, 11, -9.5), Vector3(-1, 10.5, -19)],
 	"ship_head": [Vector3(-16, 26, -40), Vector3(0, 23, -22)],
+	# Round 6: rope ladders down both sides, pantry crate by the pen gate.
+	"ship_ladder_port": [Vector3(-30, 5, -12), Vector3(-9, 5, 2)],
+	"ship_ladder_star": [Vector3(26, 3, 14), Vector3(9, 5, 2)],
+	"ship_pen_gate": [Vector3(3, 11.5, 1), Vector3(-1.5, 8.5, 10)],
 }
 
 func _initialize():

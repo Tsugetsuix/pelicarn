@@ -56,6 +56,9 @@ var _open_tween: Tween
 # Winch line ride.
 var _line: Node3D = null
 var _line_up: bool = true
+## The current "line" is a boarding ladder (boarding_ladder.gd, round 6): same
+## scripted climb, but no winch signals (sound, "Up the Rope").
+var _on_ladder: bool = false
 var _phase: int = 0  # 0 grab/step on, 1 along the rope, 2 swing onto the deck
 var _phase_t: float = 0.0
 var _s: float = 0.0  # metres down the rope from its top
@@ -368,11 +371,13 @@ func start_line(line: Node3D, up: bool) -> void:
 	player.velocity = Vector3.ZERO
 	_line = line
 	_line_up = up
+	_on_ladder = line.get("is_ladder") == true
 	_phase = 0
 	_phase_t = 0.0
 	_from = player.global_position
 	_s = _bottom_s(line) if up else 0.0
-	player.emit_signal("line_ride_started", up)
+	if not _on_ladder:
+		player.emit_signal("line_ride_started", up)
 
 
 func stop_line() -> void:
@@ -380,7 +385,9 @@ func stop_line() -> void:
 		return
 	_line = null
 	player.velocity = Vector3.ZERO
-	player.emit_signal("line_ride_finished", _line_up)
+	if not _on_ladder:
+		player.emit_signal("line_ride_finished", _line_up)
+	_on_ladder = false
 
 
 ## Scripted move along the rope; the rope moves with the ship.

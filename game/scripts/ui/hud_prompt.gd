@@ -4,6 +4,8 @@ extends Control
 ## a fixed box at the bottom of the screen. Falls back to the lower centre
 ## when the thing is off screen. "E: Pick up..." becomes a key cap with the
 ## key actually bound to interact.
+## Round 6 (item 9): for people (NPCs, crew, other players) the slip sits
+## beside them at chest height, screen right, never over the face.
 
 var player: Node3D = null
 
@@ -98,9 +100,15 @@ func _process(delta: float) -> void:
 	var want := Vector2((vp.x - _slip.size.x) * 0.5, vp.y * 0.72)
 	var anchor: Variant = _anchor_point()
 	var cam := get_viewport().get_camera_3d()
+	var person := _person_focus()
+	if person != null and cam:
+		# Beside the person: a point at chest height, a little to camera right.
+		anchor = person.global_position + Vector3.UP * PERSON_CHEST + cam.global_basis.x * PERSON_SIDE
 	if anchor != null and cam and not cam.is_position_behind(anchor):
 		var sp := cam.unproject_position(anchor)
 		var p := sp - Vector2(_slip.size.x * 0.5, _slip.size.y + 6)
+		if person != null:
+			p = sp + Vector2(10, -_slip.size.y * 0.5)
 		if Rect2(Vector2(-40, -40), vp + Vector2(80, 80)).has_point(sp):
 			want = Vector2(clampf(p.x, 16, vp.x - _slip.size.x - 16), clampf(p.y, 90, vp.y - _slip.size.y - 120))
 	if not _placed:
@@ -125,6 +133,24 @@ func _anchor_point() -> Variant:
 	if is_instance_valid(held) and held is Node3D:
 		return (held as Node3D).global_position + Vector3.UP * 0.9
 	return player.global_position + Vector3.UP * 2.3
+
+
+## Chest height (m above the feet) and how far beside a person the slip sits.
+const PERSON_CHEST := 1.25
+const PERSON_SIDE := 0.45
+
+
+## The focused person (NPC, crew, another player), else null.
+func _person_focus() -> Node3D:
+	if player == null or not is_instance_valid(player):
+		return null
+	var f: Variant = player.get("_focused")
+	if not is_instance_valid(f) or not (f is Node3D) or not (f as Node3D).is_inside_tree():
+		return null
+	var n := f as Node3D
+	if n.is_in_group("npc") or n.is_in_group("player") or n.get("npc_id") != null or n.has_method("talk"):
+		return n
+	return null
 
 
 func _height_of(n: Node3D) -> float:

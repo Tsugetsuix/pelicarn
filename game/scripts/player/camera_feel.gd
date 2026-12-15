@@ -24,6 +24,14 @@ var _indoors := false
 const INDOOR_PULL := 1.7
 ## A roof closer than this above the player's feet counts as indoors.
 const ROOF_CHECK := 6.0
+## Round 6 (item 10): talking to someone closer than this (m, flat) steps the
+## player back a little (at most CLOSE_NUDGE m, NUDGE_SPEED m/s) and the camera
+## stays wider, so it isn't chest to chest.
+const CLOSE_TALK := 1.6
+const CLOSE_NUDGE := 0.6
+const NUDGE_SPEED := 1.4
+var _nudged := 0.0
+var _close := false
 
 
 static func attach(p: CharacterBody3D) -> void:
@@ -95,8 +103,11 @@ func _process(delta: float) -> void:
 	_punch = move_toward(_punch, 0.0, delta * 3.5)
 	fov -= 6.0 * _punch * _punch
 	if _frame_speaker(delta):
-		fov -= 6.0
-		dist -= 1.0
+		if _close:
+			dist += 0.5
+		else:
+			fov -= 6.0
+			dist -= 1.0
 	player.set("cam_fov_extra", lerpf(float(player.get("cam_fov_extra")), fov, 1.0 - exp(-6.0 * delta)))
 	player.set("cam_distance_extra", dist)
 	# Shake: smooth noise, scaled by trauma squared.
@@ -115,6 +126,8 @@ func _frame_speaker(delta: float) -> bool:
 	var hud := get_tree().current_scene.get_node_or_null("HUD") if get_tree().current_scene else null
 	if hud == null or not hud.has_method("is_dialogue_open") or not hud.is_dialogue_open():
 		_speaker = null
+		_nudged = 0.0
+		_close = false
 		return false
 	if _speaker == null or not is_instance_valid(_speaker):
 		_speaker = _find_speaker(str(hud.get("dialogue_speaker_name")))
@@ -128,12 +141,34 @@ func _frame_speaker(delta: float) -> bool:
 	to.y = 0.0
 	if to.length() < 0.2:
 		return false
-	var want_yaw := atan2(-to.x, -to.z) + 0.35
+	_close = to.length() < CLOSE_TALK
+	_step_back(to, delta)
+	var want_yaw := atan2(-to.x, -to.z) + (0.5 if _close else 0.35)
 	var rot := pivot.global_rotation
 	rot.y = lerp_angle(rot.y, want_yaw, 1.0 - exp(-3.5 * delta))
 	rot.x = lerpf(rot.x, deg_to_rad(-9.0), 1.0 - exp(-3.0 * delta))
 	pivot.global_rotation = rot
 	return true
+
+
+## Too close to the speaker: ease this machine's player back a little.
+func _step_back(to_speaker: Vector3, delta: float) -> void:
+	var d := to_speaker.length()
+	if d >= CLOSE_TALK or _nudged >= CLOSE_NUDGE or not player.is_on_floor() \
+			or player.get("riding") == true:
+		return
+	var step := minf(minf(NUDGE_SPEED * delta, CLOSE_TALK - d), CLOSE_NUDGE - _nudged)
+	if step <= 0.001:
+		return
+	var move := -to_speaker / d * step
+	# Only onto ground (never back off a ledge or into the sea).
+	var at := player.global_position + move * (0.35 / step)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 0.6, 1, [player.get_rid()])
+	if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		_nudged = CLOSE_NUDGE
+		return
+	player.move_and_collide(move)
+	_nudged += step
 
 
 func _find_speaker(speaker_name: String) -> Node3D:

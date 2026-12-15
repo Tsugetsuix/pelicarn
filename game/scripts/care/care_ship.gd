@@ -6,7 +6,8 @@ extends RefCounted
 ##   BroomRack   on deck opposite the pump (brooms for sweeping pens)
 ##   NookStore   Nell's store of nook kits, by the workshop
 ##   Pantry      a food crate in the galley (each pen also has its own
-##               pantry crate: the "food_type" station beside the bowl)
+##               pantry crate: the "food_type" station beside the gate,
+##               outside the glass, round 6)
 ##   TreatTable  in the sick bay; TreatTableHead stands in near Wren until
 ##               the sick bay is built (treatment_table.gd)
 

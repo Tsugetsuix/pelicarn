@@ -44,7 +44,9 @@ func goto(pos: Vector3, face_y: float = 0.0):
 
 ## Walk up to a node (from +z, facing it) and press E.
 func use(node: Node3D):
-	await goto(node.global_position + Vector3(0, 0.3, 1.2))
+	# The pantry crate stands outside the pen's front glass (round 6): from the front.
+	var front: bool = node.name == "FoodCrate"
+	await goto(node.global_position + Vector3(0, 0.3, -1.2 if front else 1.2), PI if front else 0.0)
 	print("   at ", node.name, ": ", player._prompt)
 	await press("interact")
 	await frames(2)
