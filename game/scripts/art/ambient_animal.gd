@@ -51,9 +51,21 @@ var _hop_t := 0.0
 var _hop_len := 1.0
 var _hop_h := 4.0
 var _asleep := false
+## Fly mode (round 7, item 3): the least height above circle_center per slice of
+## the circle that keeps the bird FLY_CLEAR above the ground under its path
+## (measured once with rays), so circling birds rise over cliffs instead of
+## flying through them. Empty until measured.
+var _lift_ring := PackedFloat32Array()
+var _lift := 0.0
+## Slices of the circle measured, metres kept between a flyer and the ground,
+## and how fast (1/s) the extra height eases in and out.
+const LIFT_SLICES := 48
+const FLY_CLEAR := 3.0
+const LIFT_EASE := 1.5
 
 
 func setup(model_scene: PackedScene) -> void:
+	add_to_group("ambient_animal")  # LookNightRim: a moonlit edge at night (round 7)
 	_model = model_scene.instantiate() as Node3D
 	_model.name = "Model"
 	_model.scale = Vector3.ONE * scale_factor
@@ -265,6 +277,16 @@ func _do_circle(delta: float) -> void:
 	_angle += delta * fly_speed / maxf(circle_radius, 1.0)
 	var r := circle_radius * (1.0 + 0.15 * sin(_angle * 0.7 + _phase))
 	var p := circle_center + Vector3(sin(_angle) * r, circle_height + sin(_angle * 1.3 + _phase) * 2.0, cos(_angle) * r)
+	if _lift_ring.is_empty():
+		_measure_lift()
+	if not _lift_ring.is_empty():
+		# Look a slice ahead too, so the bird climbs before the cliff, not in it.
+		var f := fposmod(_angle, TAU) / TAU * LIFT_SLICES
+		var i := int(f) % LIFT_SLICES
+		var need := maxf(_lift_ring[i], maxf(_lift_ring[(i + 1) % LIFT_SLICES], _lift_ring[(i + LIFT_SLICES - 1) % LIFT_SLICES]))
+		var want := maxf(0.0, need - (p.y - circle_center.y))
+		_lift = lerpf(_lift, want, minf(1.0, delta * LIFT_EASE)) if want < _lift else maxf(_lift, want)
+		p.y += _lift
 	var dir := p - global_position
 	global_position = p
 	if dir.length() > 0.001:
@@ -272,6 +294,32 @@ func _do_circle(delta: float) -> void:
 		rotation.y = atan2(-flat.x, -flat.z)
 		# Bank into the turn.
 		rotation.z = lerpf(rotation.z, -0.35, minf(1.0, delta * 2.0))
+
+
+## Fills _lift_ring: for each slice of the circle, the height above
+## circle_center the bird needs to stay FLY_CLEAR over the highest ground
+## under its path (inner and outer edge of the radius wobble).
+func _measure_lift() -> void:
+	if not is_inside_tree():
+		return
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var q := PhysicsRayQueryParameters3D.new()
+	var ring := PackedFloat32Array()
+	ring.resize(LIFT_SLICES)
+	for k in LIFT_SLICES:
+		var a := TAU * (k + 0.5) / LIFT_SLICES
+		var need := -INF
+		for rr in [0.82, 1.0, 1.18]:
+			var x := circle_center + Vector3(sin(a), 0, cos(a)) * circle_radius * float(rr)
+			q.from = Vector3(x.x, circle_center.y + 150.0, x.z)
+			q.to = Vector3(x.x, circle_center.y - 10.0, x.z)
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				need = maxf(need, (hit.position as Vector3).y - circle_center.y + FLY_CLEAR)
+		ring[k] = need
+	_lift_ring = ring
 
 
 func _do_swim(delta: float) -> void:

@@ -245,6 +245,12 @@ static func _ensure_look(b: Node3D) -> void:
 
 # --- Wind streams --------------------------------------------------------------------
 
+## Round 7 (item 5): air ribbons shown per stream (of the five sky.gd builds) and
+## leaves riding each stream (was 5 rolled ribbons and 36 leaves: rows of white
+## spirals over the sea).
+const STREAM_RIBBONS := 2
+const STREAM_MOTES := 12
+
 static func dress_stream(node: Node3D, s: Dictionary) -> void:
 	var from: Vector3 = s.from
 	var to: Vector3 = s.to
@@ -257,30 +263,41 @@ static func dress_stream(node: Node3D, s: Dictionary) -> void:
 		return m)
 	var fwd := (to - from).normalized()
 	var along := Basis.looking_at(-fwd, Vector3.UP)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(s.get("id", "")) + "|look")
 	var n := 0
 	for c in node.get_children():
 		var ribbon := c as MeshInstance3D
 		if ribbon == null or not String(ribbon.name).begins_with("Ribbon"):
 			continue
+		# Round 7 (item 5): only STREAM_RIBBONS of them show (the rest stay as
+		# hidden placeholders so the node names hold), each its own seed,
+		# strength, width and roll, so streams don't repeat one another.
+		if n >= STREAM_RIBBONS:
+			ribbon.visible = false
+			n += 1
+			continue
 		var old := ribbon.mesh as PlaneMesh
 		var plane := PlaneMesh.new()
-		plane.size = Vector2(old.size.x * 2.6, old.size.y) if old else Vector2(10.0, length)
+		plane.size = Vector2(old.size.x * rng.randf_range(2.0, 3.0), old.size.y) if old else Vector2(10.0, length)
 		plane.subdivide_depth = clampi(int(length / 8.0), 4, 64)
 		ribbon.mesh = plane
 		ribbon.material_override = mat
-		# Rolled evenly round the stream so it reads as a tube of air from any side.
-		ribbon.basis = along * Basis(Vector3(0, 0, 1), n * PI / 5.0 + 0.3)
+		ribbon.set_instance_shader_parameter("ribbon_seed", rng.randf())
+		ribbon.set_instance_shader_parameter("ribbon_alpha", rng.randf_range(0.55, 1.0))
+		ribbon.basis = along * Basis(Vector3(0, 0, 1), rng.randf_range(-0.7, 0.7) + n * 1.9)
+		ribbon.position += Vector3(0, rng.randf_range(-0.15, 0.15) * width, 0)
 		n += 1
 	# Leaves and feathers riding the stream.
 	var motes := GPUParticles3D.new()
 	motes.name = "Motes"
 	var speed: float = float(s.get("strength", 14.0))
-	motes.amount = 36
+	motes.amount = STREAM_MOTES
 	motes.lifetime = clampf(length / speed, 3.0, 9.0)
 	motes.preprocess = motes.lifetime
 	motes.randomness = 0.4
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	motes.visibility_range_end = 700.0
+	motes.visibility_range_end = 260.0
 	motes.visibility_aabb = AABB(Vector3(-width, -width, -length * 0.6), Vector3(width * 2.0, width * 2.0, length * 1.2))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -328,7 +345,7 @@ static func dress_updraft(u: Node3D, height: float) -> void:
 			var m := ShaderMaterial.new()
 			m.shader = UPDRAFT_SHADER
 			m.set_shader_parameter("mode", 0)
-			m.set_shader_parameter("strength", 0.55)
+			m.set_shader_parameter("strength", 0.3)
 			m.set_shader_parameter("haze_enabled", true)
 			return m)
 	var swirl := u.get_node_or_null("Swirl") as MeshInstance3D
@@ -342,13 +359,13 @@ static func dress_updraft(u: Node3D, height: float) -> void:
 			var m := ShaderMaterial.new()
 			m.shader = UPDRAFT_SHADER
 			m.set_shader_parameter("mode", 1)
-			m.set_shader_parameter("strength", 0.6)
+			m.set_shader_parameter("strength", 0.35)
 			m.set_shader_parameter("haze_enabled", true)
 			return m)
 	# A few warm leaves lifted round and round up the column.
 	var motes := GPUParticles3D.new()
 	motes.name = "Motes"
-	motes.amount = 12
+	motes.amount = 5  # round 7: was 12
 	motes.lifetime = 5.0
 	motes.preprocess = 5.0
 	motes.randomness = 0.5

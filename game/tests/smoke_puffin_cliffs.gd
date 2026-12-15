@@ -212,6 +212,7 @@ func run() -> void:
 	check(float(cliffs._height_at(Vector3(46, 0, -22))) < 0.0, "the bathing puffins' water east stays open sea")
 	check(float(cliffs._height_at(Vector3(0, 0, 60))) < 0.0, "no cliff land south by the ship")
 	await shore_checks(space, player)
+	placement_checks()
 	print("FAILURES ", failures)
 	quit()
 
@@ -260,3 +261,77 @@ func shore_checks(space: PhysicsDirectSpaceState3D, player: CharacterBody3D) -> 
 		if not hit.is_empty() and (hit.position as Vector3).y > 3.6:
 			hits += 1
 	check(hits == 0, "nothing solid stands on the gameplay spots (%d)" % hits)
+
+
+## Share of the upper part of a box (island-local) that is under the ground of
+## `t` (a terrain with _height_at). A prop standing on the ground scores 0, one
+## pushed into a cliff wall scores high.
+func buried_share(t: Node, box: AABB) -> float:
+	var n := 0
+	var b := 0
+	for i in 3:
+		for j in 4:
+			for k in 3:
+				var l := box.position + box.size * Vector3(0.25 + i * 0.25, 0.4 + j * 0.2, 0.25 + k * 0.25)
+				n += 1
+				if float(t._height_at(l)) > l.y + 0.05:
+					b += 1
+	return float(b) / n
+
+
+## Round 7 (item 3): nothing placed on the islands sits inside the rock. A blue
+## mooring post and a dark lobster pot stood inside Puffin Isle's cliff wall at
+## the north landing, and circling puffins flew through the inner bank.
+## Every terrain prop (except rock-like ones, which may sink into rock, and
+## water plants) is checked against its terrain's heightmap; ambient animals
+## standing on the cliffs and circling birds against Puffin Isle's.
+func placement_checks() -> void:
+	const ROCKLIKE := ["rock", "stack", "ice", "crystal", "floating", "cloud", "reed", "cattail", "boulder",
+		"coral", "tide_pool", "lily", "tussock", "jetty", "boardwalk", "mesa", "hoodoo", "peak", "snow_mound"]
+	var terrains := 0
+	for t in scene.find_children("*", "Node3D", true, false):
+		if not (t.has_method("_height_at") and t.get("placed_props") != null):
+			continue
+		terrains += 1
+		var bad: Array = []
+		for e in t.placed_props:
+			var box: AABB = (e[1] as Transform3D) * (e[2] as AABB)
+			var nm := String(e[0])
+			if box.size.y < 0.05 or ROCKLIKE.any(func(w: String) -> bool: return w in nm):
+				continue
+			var f := buried_share(t, box)
+			if f > 0.3:
+				bad.append("%s %.2f at %s" % [nm, f, box.get_center()])
+		check(bad.is_empty(), "%s: no prop stuck in the ground (%s)" % [scene.get_path_to(t), ", ".join(bad.slice(0, 4))])
+	check(terrains >= 10, "placement checked on %d terrains" % terrains)
+	var cliffs: Node3D = scene.get_node("Island/PuffinCliffs")
+	var life: Node = scene.get_node_or_null("AmbientLife/Life_puffin_isle")
+	check(life != null, "Puffin Isle's ambient life is out")
+	if life == null:
+		return
+	var stuck: Array = []
+	var flyers := 0
+	for a in life.get_children():
+		if a.get("mode") == null:
+			continue
+		if a.mode == "fly":
+			flyers += 1
+			var ring: PackedFloat32Array = a._lift_ring
+			var worst := -99.0
+			for s in 64:
+				var ang := TAU * s / 64.0
+				var lift := 0.0
+				if not ring.is_empty():
+					lift = maxf(0.0, ring[int(ang / TAU * ring.size()) % ring.size()] - (a.circle_height - 2.0))
+				for rr in [0.85, 1.0, 1.15]:
+					var p: Vector3 = a.circle_center + Vector3(sin(ang) * a.circle_radius * rr, a.circle_height - 2.0 + lift,
+							cos(ang) * a.circle_radius * rr)
+					var l := cliffs.to_local(p)
+					worst = maxf(worst, float(cliffs._height_at(l)) - l.y)
+			if worst > 0.0:
+				stuck.append("%s flies %.1f m into the cliffs" % [a.name, worst])
+		else:
+			var l := cliffs.to_local((a as Node3D).global_position)
+			if Vector2(l.x, l.z).length() > cliffs.RIM and float(cliffs._height_at(l + Vector3(0, 0, 0))) > l.y + 0.6:
+				stuck.append("%s %s %s at %s home %s: %.1f m under the cliff ground" % [a.name, a.species, a.mode, l, a._home, float(cliffs._height_at(l)) - l.y])
+	check(flyers > 0 and stuck.is_empty(), "%d circling birds and the cliff animals stay out of the rock (%s)" % [flyers, ", ".join(stuck)])

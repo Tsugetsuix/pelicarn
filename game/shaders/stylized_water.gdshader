@@ -17,11 +17,15 @@ uniform float wave_height = 0.18;
 uniform float wave_scale = 1.0;           // <1 = longer waves
 uniform float wave_speed = 0.6;
 uniform float sparkle_strength = 1.4;
-uniform float streak_strength : hint_range(0.0, 1.0) = 0.12;
-uniform float whitecap_strength : hint_range(0.0, 1.0) = 0.3;    // white crests on the waves (round 6: was 0.75, "broad white streaks")
+uniform float streak_strength : hint_range(0.0, 1.0) = 0.08;   // round 7: was 0.12
+uniform float whitecap_strength : hint_range(0.0, 1.0) = 0.2;    // white crests on the waves (round 6: was 0.75, "broad white streaks"; round 7: was 0.3, "large ocean streaks")
 uniform float whitecap_near : hint_range(0.0, 80.0) = 30.0;      // metres: crests fade out closer than this (at swimming height they stretched into huge white bands)
 uniform float whitecap_low_cam : hint_range(0.0, 20.0) = 6.0;    // camera height (m above the sea) below which crests fade further
-uniform float shore_lines : hint_range(0.0, 1.0) = 0.6;          // foam lines rolling to the shore (round 6: was 1.0)
+uniform float shore_lines : hint_range(0.0, 1.0) = 0.45;         // foam lines rolling to the shore (round 6: was 1.0; round 7: was 0.6)
+uniform float shore_foam : hint_range(0.0, 1.0) = 0.7;           // round 7: opacity of the foam band at the shore (was a solid white rim)
+uniform float shore_break : hint_range(0.0, 1.0) = 0.55;         // round 7: how much the band breaks up along the coast (0 = even line)
+uniform float waterline_foam : hint_range(0.0, 1.0) = 0.5;       // round 7: thin foam line on steep rock, hulls and bodies (was 0.9)
+uniform float depth_wobble : hint_range(0.0, 0.4) = 0.12;        // round 7: noise on the shallow-to-deep blend so its contours aren't drawn lines
 uniform float body_clear : hint_range(0.0, 1.0) = 0.85;           // how clear the water stays over a swimmer, hull or rock face just under the surface
 uniform float body_depth : hint_range(0.1, 6.0) = 2.0;           // metres: fully clear down to half this, back to the normal sea by this depth (keep under the sea floor depth near islands, ~2.6 m)
 uniform float body_alpha : hint_range(0.0, 1.0) = 0.2;           // opacity of the water over such things (the shallows over sand are shallow_alpha)
@@ -114,7 +118,8 @@ void fragment() {
 	}
 
 	float dt = clamp(depth / depth_range, 0.0, 1.0);
-	vec3 col = mix(shallow_color, deep_color, smoothstep(0.0, 1.0, sqrt(dt)));
+	float wob = vnoise(world_pos.xz * 0.05 + vec2(t * 0.01, 0.0)) - 0.5;
+	vec3 col = mix(shallow_color, deep_color, smoothstep(0.0, 1.0, clamp(sqrt(dt) + wob * depth_wobble * 2.0, 0.0, 1.0)));
 	float view_dist = length(VERTEX);
 
 	// Big slow colour patches so open water isn't one flat blue.
@@ -141,7 +146,10 @@ void fragment() {
 	float foam = 1.0 - smoothstep(fw * 0.55, fw, depth + (fn - 0.5) * 0.25);
 	float foam_ring = (1.0 - smoothstep(fw * 1.6, fw * 2.2, depth)) * step(0.72, fn) * 0.8;
 	foam = clamp(max(foam, foam_ring), 0.0, 1.0);
-	float waterline = (1.0 - smoothstep(0.05, 0.14, depth + (fn - 0.5) * 0.06)) * 0.9;
+	// Round 7: the band breaks up along the coast and never goes solid white.
+	float along_coast = smoothstep(0.25, 0.75, vnoise(world_pos.xz * 0.18 + vec2(t * 0.03, -t * 0.02)));
+	foam *= shore_foam * mix(1.0 - shore_break, 1.0, along_coast);
+	float waterline = (1.0 - smoothstep(0.05, 0.14, depth + (fn - 0.5) * 0.06)) * waterline_foam;
 	foam = mix(waterline, foam, flatness);
 
 	// Foam lines that roll in towards the shore and fade as they arrive.
