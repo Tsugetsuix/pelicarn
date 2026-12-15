@@ -47,7 +47,7 @@ func _colours() -> void:
 			if src:
 				m.set_shader_parameter("sun_direction", src.get_shader_parameter("sun_direction"))
 				m.set_shader_parameter("glow_color", src.get_shader_parameter("glow_color"))
-		elif key.begins_with("wall|") or key == "stream":
+		elif key.begins_with("wall|") or key == "stream" or key.begins_with("updraft"):
 			m.set_shader_parameter("sky_light", light)
 
 

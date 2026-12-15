@@ -53,7 +53,7 @@ func lift_at(pos: Vector3, sink: float = 2.4) -> float:
 func _build_look(height: float) -> void:
 	var wisps := GPUParticles3D.new()
 	wisps.name = "Wisps"
-	wisps.amount = 48
+	wisps.amount = WISPS
 	wisps.lifetime = 4.0
 	wisps.preprocess = 4.0
 	wisps.randomness = 0.4
@@ -79,13 +79,13 @@ func _build_look(height: float) -> void:
 	pm.scale_max = 1.4
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.2, 0.75, 1.0])
-	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 0.98, 0.92, 0.85), Color(1, 1, 1, 0.6), Color(1, 1, 1, 0)])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 0.98, 0.92, 0.45), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0)])
 	var rt := GradientTexture1D.new()
 	rt.gradient = ramp
 	pm.color_ramp = rt
 	wisps.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.9, 2.8)
+	quad.size = Vector2(0.5, 1.8)
 	quad.material = _wisp_material()
 	wisps.draw_pass_1 = quad
 	add_child(wisps)
@@ -94,8 +94,8 @@ func _build_look(height: float) -> void:
 	var column := MeshInstance3D.new()
 	column.name = "Column"
 	var tube := CylinderMesh.new()
-	tube.top_radius = radius * 0.8
-	tube.bottom_radius = radius * 0.8
+	tube.top_radius = radius * COLUMN_WIDTH
+	tube.bottom_radius = radius * COLUMN_WIDTH
 	tube.height = height
 	tube.cap_top = false
 	tube.cap_bottom = false
@@ -119,7 +119,7 @@ func _build_look(height: float) -> void:
 	swirl.position = Vector3(0, 0.6, 0)
 	swirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(1, 0.97, 0.88, 0.35)
+	m.albedo_color = Color(1, 0.97, 0.88, 0.2)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	swirl.material_override = m
@@ -133,6 +133,18 @@ func _build_look(height: float) -> void:
 ## columns still mark where to glide.
 const QUIET_NEAR := 45.0
 var _quiet_t := 0.0
+var _fade := -1.0
+## Round 7 (item 6, "golden portals"): rising wisps per column (was 48), the
+## visible tube's radius as a share of the lift radius (was 0.8), how strong
+## the look stays at night, and the distance fade (metres) with what is left
+## of a far column by day. Guesses.
+const WISPS := 14
+const COLUMN_WIDTH := 0.5
+const NIGHT_FADE := 0.3
+const GLIDE_NIGHT_FADE := 0.6
+const FADE_NEAR := 50.0
+const FADE_FAR := 220.0
+const FAR_FLOOR := 0.2
 
 
 func _process(delta: float) -> void:
@@ -143,10 +155,37 @@ func _process(delta: float) -> void:
 	if _quiet_t <= 0.0:
 		_quiet_t = 0.25
 		var show := _wanted_visible()
+		var fade := look_fade() if show else 0.0
 		for n in ["Column", "Swirl", "Wisps", "Motes"]:
 			var c := get_node_or_null(n) as Node3D
 			if c:
-				c.visible = show
+				c.visible = show and fade > 0.02
+				if c is GeometryInstance3D and c.visible and absf(fade - _fade) > 0.01:
+					if c is GPUParticles3D:
+						(c as GPUParticles3D).amount_ratio = clampf(fade, 0.15, 1.0)
+					else:
+						(c as GeometryInstance3D).set_instance_shader_parameter("look_fade", fade)
+		_fade = fade
+
+
+## Round 7 (item 6): how strongly the column shows for this machine's camera
+## (0..1): full by day close by, NIGHT_FADE at night, easing out between
+## FADE_NEAR and FADE_FAR metres (down to FAR_FLOOR by day, so a far column
+## still hints where to glide; nothing at night).
+func look_fade() -> float:
+	var clock := get_node_or_null("/root/GameClock")
+	var night := FxKit.night_amount(float(clock.get("time_of_day"))) if clock else 0.0
+	var cam := get_viewport().get_camera_3d() if get_viewport() else null
+	var near := 1.0
+	if cam:
+		var d := cam.global_position.distance_to(global_position + Vector3(0, minf(top_y - global_position.y, 40.0) * 0.5, 0))
+		near = 1.0 - smoothstep(FADE_NEAR, FADE_FAR, d)
+	var far_floor := lerpf(FAR_FLOOR, 0.0, night)
+	# A glider looking for lift at night still finds the column near by.
+	var net := get_node_or_null("/root/Net")
+	var me: Node = net.local_player() if net else null
+	var night_fade := GLIDE_NIGHT_FADE if me and me.get("gliding") == true else NIGHT_FADE
+	return lerpf(1.0, night_fade, night) * maxf(near, far_floor)
 
 
 func _wanted_visible() -> bool:
@@ -167,7 +206,8 @@ func _wisp_material() -> Material:
 	if ResourceLoader.exists("res://scripts/art/fx_kit.gd"):
 		var kit: Variant = load("res://scripts/art/fx_kit.gd")
 		if kit:
-			return kit.sprite_material("wisp", false, 1.0, true, 0.3) as Material
+			# Lit (round 7): the unshaded wisps glowed white at night.
+			return kit.sprite_material("wisp", true, 1.0, true, 0.3) as Material
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

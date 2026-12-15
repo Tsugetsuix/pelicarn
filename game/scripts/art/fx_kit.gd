@@ -53,6 +53,18 @@ const SMOKE_ALPHA := 0.55
 static var _mats := {}
 
 
+## 0 by day, 1 at night, eased over dusk (18-20) and dawn (5-7). For looks that
+## fade at night (round 7: updrafts, clue sparkles, the night rim on animals).
+static func night_amount(hour: float) -> float:
+	if hour >= 20.0 or hour < 5.0:
+		return 1.0
+	if hour >= 18.0:
+		return (hour - 18.0) / 2.0
+	if hour < 7.0:
+		return 1.0 - (hour - 5.0) / 2.0
+	return 0.0
+
+
 # --- Public API ------------------------------------------------------------
 
 ## Plays an effect at a world position. Returns the effect node.

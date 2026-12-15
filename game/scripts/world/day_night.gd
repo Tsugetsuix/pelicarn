@@ -49,6 +49,8 @@ extends Node3D
 @export var day_sea_shallow: Color = Color(0.30, 0.84, 0.80)
 @export var night_sea_shallow: Color = Color(0.07, 0.22, 0.30)
 
+## Round 7: moonlit edge on animals near this machine's player at night.
+const NightRim := preload("res://scripts/art/look_night_rim.gd")
 const LookGradingScript := preload("res://scripts/art/look_grading.gd")
 
 var _sea_material: ShaderMaterial
@@ -101,6 +103,7 @@ func _ready() -> void:
 	LookProfile.attach(self)
 	LookGrass.attach(self)
 	LookRock.attach(self)
+	NightRim.attach(self)
 	var sea := get_node_or_null("Sea") as MeshInstance3D
 	if sea and sea.mesh:
 		_sea_material = sea.mesh.surface_get_material(0) as ShaderMaterial

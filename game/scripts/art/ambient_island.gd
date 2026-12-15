@@ -73,6 +73,10 @@ const THEME_EXTRAS := {
 	"marsh": [], "sky": [],
 }
 
+## Puffin Isle: angle (degrees from +z, 90 = east) where the raft of
+## swimming puffins starts, in the open water east of the cliffs (round 7).
+const PUFFIN_RAFT_DEG := 64.0
+
 ## How far the "sit" pose's seat is above the feet (seat on a ledge).
 const SIT_DROP := 0.48
 
@@ -393,14 +397,21 @@ func _plan_puffin_isle() -> void:
 			var p: Variant = random_spot(center + Vector3(6, 0, -14), 2.0, 13.0)
 			if p != null:
 				_animal("puffin", p))
-	for i in 5:
-		var a := deg_to_rad(250.0 + i * 9.0)
-		_job(_swimmer.bind("puffin", center + Vector3(sin(a), 0, cos(a)) * 60.0, 0.08))
-	for i in 5:
-		_job(_flyer.bind("puffin", center + Vector3(-10, 0, 0), _rng.randf_range(18, 40), _rng.randf_range(9, 20), 7.0))
 	# The tall cliffs (scripts/world/puffin_cliffs.gd): a colony on the turf
 	# slope and the clifftop, and puffins standing on the sea-face ledges.
 	var cliffs: Node = get_tree().current_scene.get_node_or_null("Island/PuffinCliffs") if get_tree().current_scene else null
+	# A raft of puffins on the open water east of the island (round 7, item 3:
+	# it used to float in the west, which the cliffs now cover, so the birds
+	# showed through the rock). Each one moves out until it is on open sea.
+	for i in 5:
+		var a := deg_to_rad(PUFFIN_RAFT_DEG + i * 8.0)
+		var r := 60.0
+		if cliffs and cliffs.has_method("is_open_sea"):
+			while r < 110.0 and not cliffs.is_open_sea(Vector3(sin(a) * r, 0, cos(a) * r), 4.0):
+				r += 5.0
+		_job(_swimmer.bind("puffin", center + Vector3(sin(a), 0, cos(a)) * r, 0.08))
+	for i in 5:
+		_job(_flyer.bind("puffin", center + Vector3(-10, 0, 0), _rng.randf_range(18, 40), _rng.randf_range(9, 20), 7.0))
 	if cliffs and cliffs.has_method("top_point"):
 		var colony := center + Vector3(sin(deg_to_rad(166.0)) * 74.0, 0, cos(deg_to_rad(166.0)) * 74.0)
 		for i in 8:

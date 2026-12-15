@@ -58,6 +58,9 @@ const SHELF_EXTRA := 3.0
 const SHELF_H := 0.7
 const PATH_LANDING := 0.12
 const SLIPWAY := 7.0
+## How far (m) seaward of the path line the landing's mooring post stands (the
+## lobster pot 1.2 m less), so both sit on the shelf, clear of the cliff wall.
+const LANDING_PROPS_OUT := 2.2
 ## Sea face: [fraction of the top height where a ledge sits, ledge width (m)].
 const LEDGES := [[0.72, 2.2], [0.46, 2.0], [0.22, 2.4]]
 ## Horizontal width (m) of each near-vertical step between ledges.
@@ -65,6 +68,11 @@ const STEP := 0.9
 const CELL := 1.0
 const EXTENT := 104.0
 const SEA_FLOOR := -4.0
+## Round 7: the sea floor deepens to DEEP_FLOOR (m) from SEA_SHELF metres off the
+## coast over SEA_SLOPE metres (see _deepen). Deep enough for the sea's deep colour.
+const DEEP_FLOOR := -14.0
+const SEA_SHELF := 10.0
+const SEA_SLOPE := 18.0
 ## Clifftop colours (sRGB): turf, dry turf, sand at the foot, cliff sides.
 const TURF := "74ad45"
 const TURF_DRY := "a7b45c"
@@ -282,8 +290,22 @@ func _build_heights() -> void:
 			var x := _org.x + i * CELL
 			var z := _org.y + j * CELL
 			var p := _profile(x, z)
-			_hf[j * _n + i] = p.x
+			_hf[j * _n + i] = _deepen(x, z, p.x)
 			_land[j * _n + i] = 1 if p.y > 0.0 and Vector2(x, z).length() > RIM - 1.0 else 0
+
+
+## Round 7 (item 10): the flat sea floor (SEA_FLOOR) used to run out to the
+## square edge of this grid and stop, so the sea drew a turquoise square with
+## a hard line to the deep blue round it. Past SEA_SHELF metres off the coast
+## the floor now slopes down to DEEP_FLOOR over SEA_SLOPE metres, and always
+## reaches it at the grid's edge.
+func _deepen(x: float, z: float, h: float) -> float:
+	if h > SEA_FLOOR + 0.01:
+		return h
+	var beyond := Vector2(x, z).length() - _coast_r(atan2(x, z))
+	var k := smoothstep(SEA_SHELF, SEA_SHELF + SEA_SLOPE, beyond)
+	k = maxf(k, smoothstep(EXTENT - 26.0, EXTENT - 2.0, maxf(absf(x), absf(z))))
+	return lerpf(SEA_FLOOR, DEEP_FLOOR, k)
 
 
 ## Ground height at a local point (bilinear over the grid; sea floor outside).
@@ -510,8 +532,14 @@ func _dress() -> void:
 	var land := path_point(PATH_LANDING * 0.4)
 	var out := Vector3(land.x, 0, land.z).normalized()
 	var side := out.cross(Vector3.UP)
-	_place("mooring_post", land - out * 1.6 + side * 1.2, 1.0, atan2(out.x, out.z))
-	_place("lobster_pot", land - out * 1.4 - side * 1.0, 0.9, atan2(out.x, out.z) + 0.4, [])
+	# Round 7 (item 3): they stood 1.6 m in from the path line at a fixed
+	# height, which is inside the cliff wall (a blue post and a dark pot poked
+	# out of the rock). Now they sit on the landing shelf, seaward of the path
+	# line, on the ground (y 0 = _place drops them onto _height_at).
+	var post := land + out * LANDING_PROPS_OUT + side * 1.6
+	var pot := land + out * (LANDING_PROPS_OUT - 1.2) + side * 3.2
+	_place("mooring_post", Vector3(post.x, 0, post.z), 1.0, atan2(out.x, out.z))
+	_place("lobster_pot", Vector3(pot.x, 0, pot.z), 0.9, atan2(out.x, out.z) + 0.4, [])
 	# Sea stacks standing off the cliffs, and rocks awash at the foot. Only
 	# where there is open sea all round (round 4, B11: the coast juts out by
 	# the colony slope and the ramp, so _coast_r alone isn't enough).
