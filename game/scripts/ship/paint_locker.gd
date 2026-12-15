@@ -9,6 +9,11 @@ extends StaticBody3D
 ## Ship-local spot and turn (the open front faces local -x: the deck's middle).
 const SPOT := Vector3(7.2, 8.0, 11.1)
 const YAW := PI / 2.0
+## Round 7 (video 2:12): only usable from the front, where the doors are. The
+## player must stand within FRONT_ARC_DEG of straight out from the doors and
+## at least FRONT_MIN in front of the cupboard's middle (metres).
+const FRONT_ARC_DEG := 60.0
+const FRONT_MIN := 0.3
 
 
 static func attach(ship: Node3D) -> PaintLocker:
@@ -39,11 +44,22 @@ func get_prompt() -> String:
 	return "E: Paint and dress up the ship"
 
 
-func can_interact(_player: Node3D) -> bool:
-	return true
+func can_interact(player: Node3D) -> bool:
+	return player != null and in_front(player.global_position)
+
+
+## True when `point` (world) is in front of the doors (local -z), not beside
+## or behind the cupboard.
+func in_front(point: Vector3) -> bool:
+	var p := to_local(point)
+	if -p.z < FRONT_MIN:
+		return false
+	return Vector2(p.x, -p.z).normalized().dot(Vector2(0.0, 1.0)) >= cos(deg_to_rad(FRONT_ARC_DEG))
 
 
 func interact(player: Node3D) -> void:
+	if not can_interact(player):
+		return
 	InteractFX.press(self)
 	var lv := get_node_or_null("/root/Livery")
 	if lv:

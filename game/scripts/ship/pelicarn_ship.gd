@@ -53,9 +53,10 @@ const ShipParts := preload("res://scripts/ship/ship_parts.gd")
 func _ready() -> void:
 	add_to_group("ship")
 	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
-	BoardingLadder.attach(self)  # rope ladders down both sides (E: Climb aboard) + rail guards by the pens
+	BoardingLadder.attach(self)  # rope ladders down both sides (E: Climb aboard)
 	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
+	HullGuard.attach(self)  # round 7: rail guards and caps, glide-off gaps, camera kept out of the hull
 	_cover_roofs.call_deferred()  # round 6: keeps the camera out of the cabin roofs
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables

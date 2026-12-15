@@ -117,10 +117,14 @@ func run():
 	var guards: Node = ship.get_node_or_null("RailGuards")
 	if OS.get_cmdline_user_args().has("noguard") and guards:
 		guards.collision_layer = 0
-	check(guards != null and guards.get_child_count() == 2, "RailGuards on both sides")
+	check(guards != null and guards.get_child_count() >= 2, "RailGuards on both sides")
 	# Stand on the pump and the broom rack (steps by the rail) and jump outward.
 	for spec in [["pump", Vector3(5.7, 9.4, 22.5), 1.0], ["broom rack", Vector3(-6.2, 9.4, 22.5), -1.0],
-			["pen passage", Vector3(-6.5, 8.3, 28.0), -1.0], ["cabin bunk", Vector3(6.4, 9.0, 37.5), 1.0]]:
+			["pen passage", Vector3(-6.5, 8.3, 28.0), -1.0], ["cabin bunk", Vector3(6.4, 9.0, 37.5), 1.0],
+			# Round 7 (video 2:10-2:18): the crates by the paint locker, the
+			# winch, the hammock and the stern corner crates.
+			["crates by the paint locker", Vector3(7.0, 9.3, 8.3), 1.0], ["salvage winch", Vector3(7.0, 9.6, 5.0), 1.0],
+			["hammock", Vector3(-6.0, 9.3, -3.0), -1.0], ["stern corner crate", Vector3(-6.5, 9.3, 54.75), -1.0]]:
 		await place(ship.to_global(spec[1]), 20)
 		var dir: Vector3 = ship.global_basis * Vector3(spec[2], 0, 0)
 		player.get_node("CameraPivot").global_rotation = Vector3(0, atan2(-dir.x, -dir.z), 0)
@@ -129,13 +133,42 @@ func run():
 		for i in 100:
 			if i % 25 == 0:
 				Input.action_press("jump")
-			elif i % 25 == 4:
-				Input.action_release("jump")
+			elif i % 25 == 20:
+				Input.action_release("jump")  # round 7: full (held) jumps
 			await physics_frame
 		for a in ["move_forward", "sprint", "jump"]:
 			Input.action_release(a)
 		await physics(30)
 		check(ship.is_aboard(player), "jumping outward from the %s keeps you aboard" % spec[0])
+
+	print("4b. the bow glide-off gap drops you clear of the hull")
+	# Round 7: from the crates in the forward corners (HullGuard.GLIDE_GAPS)
+	# a jump outward goes over the rail cap and down past the outside of the
+	# hull (skin at |x| 8.32), never inside it.
+	for spec in [["port", Vector3(-6.9, 9.2, -7.1), -1.0], ["starboard", Vector3(6.9, 9.2, -7.1), 1.0]]:
+		await place(ship.to_global(spec[1]), 20)
+		var dir: Vector3 = ship.global_basis * Vector3(spec[2], 0, 0)
+		player.get_node("CameraPivot").global_rotation = Vector3(0, atan2(-dir.x, -dir.z), 0)
+		Input.action_press("move_forward")
+		Input.action_press("sprint")
+		var closest := INF
+		for i in 150:
+			if i == 2:
+				Input.action_press("jump")  # a full jump: held, not tapped
+			elif i == 30:
+				Input.action_release("jump")
+			await physics_frame
+			var lp: Vector3 = ship.to_local(player.global_position)
+			if lp.y < 7.9 and lp.y > 1.0:
+				closest = minf(closest, absf(lp.x))
+		for a in ["move_forward", "sprint", "jump"]:
+			Input.action_release(a)
+		await physics(10)
+		check(not ship.is_aboard(player), "%s glide-off gap: a jump takes you over the side" % spec[0])
+		check(closest > 8.7, "%s glide-off gap: falling past the hull, never inside it (closest |x| %.2f, skin 8.32)" % [spec[0], closest])
+		var g: Node = player.get_node_or_null("Glider")
+		if g and g.has_method("close"):
+			g.close()
 
 	print("5. the pantry crate stands by the pen gate")
 	var prog = root.get_node("Progress")
