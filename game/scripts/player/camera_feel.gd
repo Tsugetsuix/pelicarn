@@ -32,6 +32,13 @@ const CLOSE_NUDGE := 0.6
 const NUDGE_SPEED := 1.4
 var _nudged := 0.0
 var _close := false
+## Round 6 (video review, 4:55): the glider's canopy and brass handle filled
+## the middle of the screen. While gliding the camera rises this far (metres)
+## so it looks over the canopy (its top is about 3.1 m above the feet).
+const GLIDE_RISE := 1.7
+## Metres per second the rise eases in and out.
+const RISE_SPEED := 2.5
+var _rise := 0.0
 
 
 static func attach(p: CharacterBody3D) -> void:
@@ -99,6 +106,8 @@ func _process(delta: float) -> void:
 	if gliding:
 		fov += 9.0
 		dist += 1.2
+	_rise = move_toward(_rise, GLIDE_RISE if gliding else 0.0, RISE_SPEED * delta)
+	player.set("cam_height_extra", _rise)
 	# Catch punch: a quick narrowing of the view that springs back.
 	_punch = move_toward(_punch, 0.0, delta * 3.5)
 	fov -= 6.0 * _punch * _punch

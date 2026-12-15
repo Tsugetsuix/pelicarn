@@ -21,6 +21,14 @@ const PEEK_UP := 0.035
 ## How far it looks left and right (radians), and how often (seconds).
 const PEEK_TURN := 0.55
 const PEEK_EVERY := 2.6
+## Round 6 (video review): carried face-forward, a puffin showed the camera
+## only its black back ("a featureless black snowman", "a bowling ball"). The
+## animal turns this far (radians, ~110 degrees, its face to the carrier's
+## left) inside its basket, so its face and side show from behind and in first
+## person. A pose: every machine shows it.
+const CARRY_TURN := 1.9
+## Bigger animals in the crate turn less, so they stay inside it.
+const CARRY_TURN_CRATE := 0.6
 
 var item: Node3D
 var carrier: Node3D
@@ -39,6 +47,8 @@ var _peek_t := 0.0
 var _peek_yaw := 0.0
 var _peek_want := 0.0
 var _peek_wait := 0.8
+## The turn this carried animal gets (0 for things that aren't animals).
+var _turn := 0.0
 
 
 ## Call right after the item was parented to the hands. `from` is where it
@@ -52,6 +62,8 @@ func setup(the_item: Node3D, by: Node3D, from: Transform3D) -> void:
 		_from_pos = rel.origin
 		_from_rot = rel.basis.orthonormalized().get_rotation_quaternion()
 	_setup_basket()
+	if item.is_in_group("creature") and item.get("body_visual") is Node3D:
+		_turn = CARRY_TURN if _basket else CARRY_TURN_CRATE
 	_apply(0.0)
 
 
@@ -86,6 +98,10 @@ func _exit_tree() -> void:
 		if body and rest != null:
 			body.position.y = float(rest)
 			body.rotation.y = 0.0
+	elif _turn != 0.0 and item and is_instance_valid(item):
+		var b := item.get("body_visual") as Node3D
+		if b:
+			b.rotation.y = 0.0
 
 
 ## A quick side-to-side "no" shake, e.g. when there's no room to put it down.
@@ -135,6 +151,22 @@ func _apply(delta: float) -> void:
 	item.quaternion = _from_rot.slerp(Quaternion.IDENTITY, e) * sway
 	if _basket:
 		_peek(delta)
+	elif _turn != 0.0:
+		_face_out()
+
+
+## Turns the animal (not its crate) so its face shows, eased in with the lift.
+## creature.gd rewrites the rotation each frame while it wriggles: add to it
+## then; otherwise set it outright.
+func _face_out() -> void:
+	var body := item.get("body_visual") as Node3D
+	if body == null:
+		return
+	var turn := _turn * clampf(_t / (EASE_TIME * 2.0), 0.0, 1.0)
+	if float(item.get("wriggle")) > 0.12:
+		body.rotation.y += turn
+	else:
+		body.rotation.y = turn
 
 
 ## The animal peeks out over the rim: breathes, pops up a little and looks
@@ -142,6 +174,7 @@ func _apply(delta: float) -> void:
 func _peek(delta: float) -> void:
 	_peek_t += delta
 	if _peek_t < 0.5:
+		_face_out()
 		return
 	var body := item.get("body_visual") as Node3D
 	var rest: Variant = item.get("_rest_y")
@@ -155,5 +188,9 @@ func _peek(delta: float) -> void:
 	var up := absf(_peek_yaw) / PEEK_TURN
 	body.position.y = float(rest) - PEEK_SINK + PEEK_UP * up + sin(_peek_t * 2.4) * 0.004
 	# A wriggling animal sets its own turn (creature.gd); a calm one looks about.
+	# Either way it sits turned (CARRY_TURN) so its face shows.
+	var turn := _turn * clampf(_t / (EASE_TIME * 2.0), 0.0, 1.0)
 	if float(item.get("wriggle")) <= 0.12:
-		body.rotation.y = _peek_yaw
+		body.rotation.y = _peek_yaw + turn
+	else:
+		body.rotation.y += turn

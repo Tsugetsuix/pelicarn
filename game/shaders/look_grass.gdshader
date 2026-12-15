@@ -50,6 +50,12 @@ void vertex() {
 	// Thinned far clumps get a little wider so the carpet stays full.
 	float widen = 1.0 + smoothstep(15.0, rng, dist) * 0.8;
 	VERTEX.xz *= widen;
+	// Round 6 (video review): a camera down at grass level (crouching, the
+	// first aid close shot) had single blades poking into the lens. Clumps
+	// within about a metre of a camera lower than ~0.6 m above them lie flat.
+	float low = 1.0 - smoothstep(0.6, 0.9, CAMERA_POSITION_WORLD.y - root.y);
+	float near_cam = length((root - CAMERA_POSITION_WORLD).xz);
+	keep *= mix(1.0, smoothstep(0.7, 1.3, near_cam), low);
 	VERTEX.y *= keep;
 	// Wind in world space.
 	vec2 wd = normalize(wind_dir);

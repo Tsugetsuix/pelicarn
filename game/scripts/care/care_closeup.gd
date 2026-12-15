@@ -61,6 +61,23 @@ const KNEEL_STEP := 0.6
 ## Nearest and furthest the camera may be from the animal (metres).
 const MIN_DIST := 0.8
 const MAX_DIST := 7.0
+## Round 6 (video review): the shot opened behind the player's own head and
+## hat. Players count as blocking the view: a capsule this wide (metres) from
+## their feet up to PLAYER_TOP (standing, hat included) or PLAYER_KNEEL_TOP
+## (this machine's player kneeling in the field).
+const PLAYER_RADIUS := 0.42
+const PLAYER_TOP := 2.05
+const PLAYER_KNEEL_TOP := 1.4
+## The shot now starts on the chosen spot (no blend that passes the head); the
+## view settles in from this many degrees wider instead.
+const SETTLE_FOV := 7.0
+## Other animals that wander into the shot are hidden on this machine while it
+## runs (looks only): within this distance of the camera (metres), or this
+## close (plus their own size) to the line from the camera to the patient.
+const HIDE_NEAR_CAMERA := 1.5
+const HIDE_NEAR_LINE := 0.35
+## Seconds between checks for animals in the way.
+const HIDE_SCAN := 0.1
 
 var subject: Node3D = null
 var player: Node3D = null
@@ -102,6 +119,11 @@ var _bandage_grown := false
 var _bandage_axis := 0
 ## Where the wrap sits on the patient, flat, in its own frame (table only).
 var _bandage_local := Vector3.ZERO
+## Where this machine's player will be during the shot (for the body check).
+var _player_spot := Vector3.ZERO
+## Other animals' visuals hidden while the shot runs: instance id -> Node3D.
+var _hidden := {}
+var _hide_t := 0.0
 
 
 ## Opens the close shot on `subject` for this machine's `player` (null if it can't).
@@ -149,13 +171,19 @@ func _ready() -> void:
 	_cam = Camera3D.new()
 	_cam.name = "CloseupCamera"
 	_cam.near = 0.05
+	# Round 6: open straight on the chosen spot; easing from the player's own
+	# camera passed right behind their head (and hat) for most of a second.
+	# Only the view settles in a little (SETTLE_FOV).
+	_from = _shot
+	_from_fov = _shot_fov + SETTLE_FOV
 	_cam.fov = _from_fov
 	add_child(_cam)
-	_cam.global_transform = _from
+	_cam.global_transform = _shot
 	_cam.make_current()
 	var frame := _frame()
 	_from_rel = frame.affine_inverse() * _from
 	_shot_rel = frame.affine_inverse() * _shot
+	_hide_in_the_way()
 	_move_from = frame.affine_inverse() * _move_from
 	_move_to = frame.affine_inverse() * _move_to
 	var visual := player.get("visual") as Node3D
@@ -178,6 +206,7 @@ func release() -> void:
 		_from = _cam.global_transform
 		_from_fov = _cam.fov
 	_restore_animal()
+	_show_hidden()
 
 
 ## True while it is blending in or holding the shot.
@@ -208,6 +237,10 @@ func _process(delta: float) -> void:
 		_cam.fov = lerpf(_from_fov, _shot_fov, k)
 		_step_player(k)
 		_apply_react()
+		_hide_t -= delta
+		if _hide_t <= 0.0:
+			_hide_t = HIDE_SCAN
+			_hide_in_the_way()
 		return
 	_t = minf(1.0, _t + delta / BLEND_OUT)
 	var k_out := smoothstep(0.0, 1.0, _t)
@@ -220,6 +253,7 @@ func _process(delta: float) -> void:
 ## Gone now: the player's camera is current again.
 func _end_now() -> void:
 	_restore_animal()
+	_show_hidden()
 	_out = true
 	if player and is_instance_valid(player):
 		if _player_cam and is_instance_valid(_player_cam) and player.is_multiplayer_authority():
@@ -366,6 +400,7 @@ func _skip_rids() -> Array[RID]:
 
 
 func _compute_shot(player_pos: Vector3) -> void:
+	_player_spot = player_pos
 	var a := subject.global_position
 	var h := _height()
 	var mid := Vector3(a.x, _box.position.y + h * 0.5, a.z)
@@ -392,15 +427,23 @@ func _compute_shot(player_pos: Vector3) -> void:
 	var best := Vector3.ZERO
 	var best_score := INF
 	var i := 0
+	# Round 6: two higher spots last (looking down past heads and hats).
+	var spots: Array[Array] = []
 	for s in [side, -side]:
 		for o in [orbit, orbit * 0.3, orbit + 0.45]:
-			var dir: Vector3 = (s * cos(o) - u * sin(o)).normalized()
-			var pos: Vector3 = mid + dir * dist + Vector3.UP * up
-			var score := _blocked(look, mid, player_pos, pos) + 0.05 * i
-			i += 1
-			if score < best_score:
-				best_score = score
-				best = pos
+			spots.append([s, o, up])
+	for s in [side, -side]:
+		spots.append([s, orbit + 0.2, up + dist * 0.6])
+	for spot in spots:
+		var s: Vector3 = spot[0]
+		var o: float = spot[1]
+		var dir: Vector3 = (s * cos(o) - u * sin(o)).normalized()
+		var pos: Vector3 = mid + dir * dist + Vector3.UP * float(spot[2])
+		var score := _blocked(look, mid, player_pos, pos) + 0.05 * i
+		i += 1
+		if score < best_score:
+			best_score = score
+			best = pos
 	var at := _clear(look, best)
 	_shot = Transform3D(Basis.looking_at(look - at, Vector3.UP), at)
 
@@ -429,6 +472,34 @@ func _blocked(look: Vector3, mid: Vector3, player_pos: Vector3, pos: Vector3) ->
 		if body and (str(body.name).contains("Ground") or str(body.name).contains("Terrain")):
 			continue
 		score += 1.5
+	score += _players_in_way(pos, [look, mid])
+	return score
+
+
+## Players (this machine's own included, with their heads and hats) between
+## the camera at `pos` and what it looks at, or right beside the lens. The
+## physics rays skip players (their capsules are not the whole look), so
+## they are checked as simple upright capsules here.
+func _players_in_way(pos: Vector3, targets: Array) -> float:
+	var score := 0.0
+	for p in subject.get_tree().get_nodes_in_group("player"):
+		var p3 := p as Node3D
+		if p3 == null or not p3.is_inside_tree() or not p3.is_visible_in_tree():
+			continue
+		var feet := _player_spot if p3 == player else p3.global_position
+		var top := PLAYER_KNEEL_TOP if p3 == player and mode == "field" else PLAYER_TOP
+		var a := feet + Vector3.UP * 0.1
+		var b := feet + Vector3.UP * top
+		# The lens inside (or brushing) someone.
+		var near := Geometry3D.get_closest_point_to_segment(pos, a, b)
+		if near.distance_to(pos) < PLAYER_RADIUS + CAMERA_ROOM:
+			score += 3.0
+			continue
+		for t: Vector3 in targets:
+			var pts := Geometry3D.get_closest_points_between_segments(pos, t, a, b)
+			if pts[0].distance_to(pts[1]) < PLAYER_RADIUS:
+				score += 3.0
+				break
 	return score
 
 
@@ -446,6 +517,75 @@ func _clear(look: Vector3, pos: Vector3) -> Vector3:
 	if not ground.is_empty():
 		pos.y = maxf(pos.y, float((ground.position as Vector3).y) + 0.12)
 	return pos
+
+
+# --- Other animals in the way (looks only, this machine) ---------------------------
+
+## Hides the `Animal` visuals of other creatures and wildlife that come between
+## the camera and the patient or right up to the lens; shows them again once
+## they are clear (with a little slack, so they don't flicker).
+func _hide_in_the_way() -> void:
+	if _cam == null or subject == null or not is_instance_valid(subject):
+		return
+	var eye := _cam.global_position
+	var target := subject.global_position + Vector3.UP * _height() * 0.5
+	var seen := {}
+	for group in ["creature", "wildlife"]:
+		for n in subject.get_tree().get_nodes_in_group(group):
+			var c := n as Node3D
+			if c == null or c == subject or not c.is_inside_tree():
+				continue
+			var id := c.get_instance_id()
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var body := c.get("body_visual") as Node3D
+			if body == null:
+				body = c.get_node_or_null("Animal") as Node3D
+			if body == null:
+				continue
+			var slack := 0.3 if _hidden.has(id) else 0.0
+			if _in_the_way(c, eye, target, slack):
+				if not _hidden.has(id) and body.visible:
+					body.visible = false
+					_hidden[id] = body
+			elif _hidden.has(id):
+				_show_one(id)
+	# Gone meanwhile (despawned): forget them.
+	for id in _hidden.keys():
+		if not is_instance_valid(_hidden[id]):
+			_hidden.erase(id)
+
+
+func _in_the_way(c: Node3D, eye: Vector3, target: Vector3, slack: float) -> bool:
+	# About a small animal's half height and girth (metres).
+	var size := 0.35
+	var mid := c.global_position + Vector3.UP * size
+	if mid.distance_to(eye) < HIDE_NEAR_CAMERA + slack:
+		return true
+	var line := target - eye
+	var len2 := line.length_squared()
+	if len2 < 0.0001:
+		return false
+	var t := (mid - eye).dot(line) / len2
+	if t <= 0.0 or t >= 0.95:
+		return false
+	var on_line := eye + line * t
+	return mid.distance_to(on_line) < size + HIDE_NEAR_LINE + slack
+
+
+func _show_one(id: int) -> void:
+	var body: Variant = _hidden.get(id)
+	_hidden.erase(id)
+	if body is Node3D and is_instance_valid(body):
+		(body as Node3D).visible = true
+
+
+## Every animal hidden for the shot shows again.
+func _show_hidden() -> void:
+	for id in _hidden.keys():
+		_show_one(id)
+	_hidden.clear()
 
 
 # --- Where things are on screen ------------------------------------------------------

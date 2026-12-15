@@ -120,6 +120,11 @@ const REACH_SWIM_UP := 1.0
 ## Controller right-stick look speed (radians per second), if Settings lacks it.
 @export var stick_sensitivity: float = 2.5
 @export var third_person_distance: float = 4.5
+## Round 6 (video review): in first person the carried thing moves this far
+## (metres: right, up, forward) from the carry point, low on the right.
+## Round 6: the spring arm keeps this far (metres) from what it hits (was 0.2).
+const SPRING_MARGIN := 0.3
+const FIRST_PERSON_CARRY := Vector3(0.4, -0.2, -0.12)
 ## How quickly the camera catches up with the player (higher = tighter).
 @export var camera_follow_speed: float = 12.0
 @export var sprint_fov_kick: float = 6.0
@@ -150,6 +155,9 @@ const REACH_SWIM_UP := 1.0
 var cam_fov_extra: float = 0.0
 var cam_distance_extra: float = 0.0
 var cam_shake_offset: Vector2 = Vector2.ZERO
+## Round 6: metres the third-person camera's pivot rises (CameraFeel: over the
+## glider's canopy while gliding).
+var cam_height_extra: float = 0.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
@@ -253,6 +261,10 @@ var _was_local: bool = true
 func _ready() -> void:
 	spring_arm.spring_length = third_person_distance
 	spring_arm.add_excluded_object(get_rid())
+	# Round 6: a little more room between the camera and walls, and the
+	# camera-only roof boxes (CameraKeepOut) in its mask.
+	spring_arm.margin = SPRING_MARGIN
+	spring_arm.collision_mask = CameraKeepOut.SPRING_MASK
 	_spawn_point = global_position
 	_pivot_base = camera_pivot.position
 	_base_fov = camera.fov
@@ -800,6 +812,10 @@ func _after_move(delta: float, input: Dictionary, dir: Vector3, fall_before: flo
 
 	# Hold carried things up out of the water while swimming.
 	var carry_target := _carry_base + (Vector3(0.0, 0.95, 0.15) if _swimming else Vector3.ZERO)
+	# Round 6: in first person what you carry sits low on the right, so the way
+	# ahead stays clear (this machine only: puppets never run this).
+	if first_person and not _swimming:
+		carry_target += FIRST_PERSON_CARRY
 	carry_point.position = carry_point.position.lerp(carry_target, 1.0 - exp(-8.0 * delta))
 
 	glider.after_move(delta, on_floor)
@@ -843,6 +859,8 @@ func _update_camera(delta: float, input: Dictionary) -> void:
 	_cam_lag = _cam_lag.limit_length(1.2)
 
 	var pivot := global_position + global_basis * _pivot_base + _cam_lag
+	if not first_person:
+		pivot += Vector3.UP * cam_height_extra
 	# Keep a third-person camera above the sea while swimming (the sea has no
 	# collision, so the spring arm can't avoid it by itself).
 	if _swimming and not first_person:

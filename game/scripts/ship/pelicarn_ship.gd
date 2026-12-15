@@ -56,6 +56,7 @@ func _ready() -> void:
 	BoardingLadder.attach(self)  # rope ladders down both sides (E: Climb aboard) + rail guards by the pens
 	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
+	_cover_roofs.call_deferred()  # round 6: keeps the camera out of the cabin roofs
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	_build_flight()
@@ -195,6 +196,17 @@ func _build_extra_rooms() -> void:
 	for room in ["SickBay", "MapRoom"]:
 		var r := get_node(room) as Node3D
 		_dress(r, "sick_bay" if room == "SickBay" else "map_room", [r])
+
+
+## Round 6 (video review): the workshop and galley roofs stand above their
+## 4 m colliders, and the camera went into them; a camera-only box
+## (CameraKeepOut) over each roof keeps it out. Players walk as before.
+func _cover_roofs() -> void:
+	for room in ["Workshop", "Galley"]:
+		var r := get_node_or_null(room) as Node3D
+		var model := r.get_node_or_null("Model") as Node3D if r else null
+		if model and not r.has_node("CameraKeepOut"):
+			CameraKeepOut.cover_above(r, model, 3.9)
 
 
 ## Swaps a room's placeholder look for the art pass model when it exists
