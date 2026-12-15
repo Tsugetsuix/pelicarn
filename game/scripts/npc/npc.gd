@@ -29,6 +29,12 @@ func _ready() -> void:
 
 
 func get_prompt() -> String:
+	# Carrying a crewmate's glove Biscuit ran off with (glove_story.gd).
+	var story := get_tree().get_first_node_in_group("glove_story")
+	var net := get_node_or_null("/root/Net")
+	var me: Node = net.local_player() if net and net.has_method("local_player") else null
+	if story and me and str(story.OWNER) == npc_id and story.holder_is(me):
+		return "E: Give %s her glove" % str(story.OWNER_NAME)
 	return "E: Talk to " + display_name
 
 
@@ -43,6 +49,10 @@ func usable_while_carrying() -> bool:
 
 func interact(player: Node3D) -> void:
 	_turn_to_face(player)
+	# A glove Biscuit ran off with goes back to its owner (glove_story.gd).
+	var story := get_tree().get_first_node_in_group("glove_story")
+	if story and story.try_return(self, player):
+		return
 	# Someone's errand comes first: hand over what a crewmate asked for.
 	var crew_id := Progress.fetch_job_from(npc_id) if npc_id != "" else ""
 	if crew_id != "":

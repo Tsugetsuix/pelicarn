@@ -289,6 +289,18 @@ func settle(seconds: float = 30.0) -> void:
 	_timer = seconds
 
 
+## A calm, idle animal strolls to `point` (a bird hide sends a gull to the
+## scraps in front of it). False when it is busy, scared or held.
+func wander_to(point: Vector3) -> bool:
+	if pinned() or held or state not in [S.IDLE, S.WANDER] or alert >= ALERT_AT:
+		return false
+	if _flat(point - creature.global_position).length() > 30.0:
+		return false
+	force_wander(point)
+	_timer = 14.0
+	return true
+
+
 ## For tests: walk to a point now.
 func force_wander(point: Vector3) -> void:
 	_target = point
@@ -508,6 +520,13 @@ func noise_of(pl: Node3D) -> float:
 	# Night animals notice a lit lantern from further off (scripts/player/lantern.gd).
 	if bool(pl.get("lantern_on")) and family() == "night":
 		n *= 1.35
+	# Crouched behind a bird hide's screen (scripts/world/bird_hide.gd): much
+	# quieter to healthy wild animals on the far side. Hurt ones aren't fooled.
+	if bool(pl.get("crouching")) and creature != null and bool(creature.get("wild_healthy")):
+		for h in get_tree().get_nodes_in_group("bird_hide"):
+			if h.covers(pl.global_position, creature.global_position):
+				n *= float(h.NOISE_MULT)
+				break
 	return n
 
 

@@ -50,6 +50,7 @@
 [ext_resource type="PackedScene" path="res://scenes/fx/campfire.tscn" id="r2_campfire"]
 [ext_resource type="Script" path="res://scripts/world/puffin_cliffs.gd" id="pc_cliffs"]
 [ext_resource type="Script" path="res://scripts/world/puffin_shore.gd" id="ps_shore"]
+[ext_resource type="Script" path="res://scripts/world/puffin_lookout.gd" id="pl_lookout"]
 
 [sub_resource type="ShaderMaterial" id="SkyMat"]
 shader = ExtResource("20_sky_shader")
@@ -531,7 +532,7 @@ transform = Transform3D(0.2991, 0, -0.4007, 0, 0.5, 0, 0.4007, 0, 0.2991, 21.275
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -22, 1.5, 30)
 npc_id = "maren"
 display_name = "Old Maren, fisher"
-lines = Array[String](["Ahoy, airship folk. Come for the puffins, have you?", "Cheeky little things. They bob about in the waves by the far rocks all day long.", "And every evening, right as the sun goes down, they all come home to the hill at once. Quite a sight. Worth a look around dusk."])
+lines = Array[String](["Ahoy, airship folk. Come for the puffins, have you?", "Cheeky little things. They bob about in the waves by the far rocks all day long.", "And every evening, right as the sun goes down, they all come home to the hill at once. Quite a sight around dusk.", "Go up to the split rock on the north clifftop and sit tight by it at sundown. They skim so low there one took my hat clean off!"])
 coat_color = Color(0.3, 0.38, 0.5, 1)
 hat_color = Color(0.95, 0.78, 0.1, 1)
 
@@ -787,3 +788,6 @@ script = ExtResource("pc_cliffs")
 
 [node name="PuffinShore" type="Node3D" parent="Island"]
 script = ExtResource("ps_shore")
+
+[node name="PuffinLookout" type="Node3D" parent="Island"]
+script = ExtResource("pl_lookout")

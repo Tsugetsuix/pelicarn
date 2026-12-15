@@ -286,6 +286,9 @@ func _ready() -> void:
 	glider.setup(self)
 	add_child(glider)
 	lantern = LanternScript.attach(self)
+	var handoff: Node3D = load("res://scripts/player/handoff.gd").new()  # pass the patient to a friend
+	handoff.name = "Handoff"
+	add_child(handoff)
 	CameraFeel.attach(self)
 	net_pos = global_position
 	_setup_net_sync()

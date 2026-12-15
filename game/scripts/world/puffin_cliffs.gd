@@ -340,6 +340,30 @@ func is_top(local: Vector3) -> bool:
 	return _height_at(local) > 8.0 and _slope_at(local.x, local.z) < 0.5
 
 
+## Island-local height of the ground (cliff land or the beach disc) at `local`.
+func ground_y(local: Vector3) -> float:
+	return _height_at(local)
+
+
+## Island-local point on the clifftop at angle `a_deg`, `back` metres in from
+## where the clifftop ends at the sea face (Maren's lookout uses it), or null.
+func edge_point(a_deg: float, back: float) -> Variant:
+	var a := deg_to_rad(a_deg)
+	var top := -1.0
+	var r := RIM + BANK
+	while r < EXTENT:
+		var p := Vector3(sin(a) * r, 0, cos(a) * r)
+		if is_top(p):
+			top = r
+		elif top > 0.0:
+			break
+		r += 0.5
+	if top < 0.0:
+		return null
+	var q := Vector3(sin(a), 0, cos(a)) * (top - back)
+	return Vector3(q.x, _height_at(q), q.z)
+
+
 ## Island-local clifftop point near `around` (for ambient puffins), or null.
 func top_point(around: Vector3, radius: float, rand: RandomNumberGenerator) -> Variant:
 	for i in 30:
@@ -577,11 +601,14 @@ func _dress() -> void:
 
 
 var _burrow_xf: Array = []
+## Island-local burrow spots (on the ground), for the lookout's landing puffins.
+var burrow_spots: Array[Vector3] = []
 
 
 ## Queues a turf burrow mound (PuffinShore's shared mesh), front facing `yaw`.
 func _burrow(p: Vector3, s: float, yaw: float) -> void:
 	var y := _height_at(p)
+	burrow_spots.append(Vector3(p.x, y, p.z))
 	_burrow_xf.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * s), Vector3(p.x, y - 0.06, p.z)))
 
 

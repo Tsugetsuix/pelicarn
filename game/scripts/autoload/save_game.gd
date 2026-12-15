@@ -248,6 +248,11 @@ func save() -> void:
 		var n := get_node_or_null("/root/" + pair[1])
 		if n and n.has_method("to_dict"):
 			data[pair[0]] = n.to_dict()
+	# Small world systems keep their own sections (group "saved_section", key
+	# `save_key`, to_dict / from_dict / reset), e.g. Biscuit's glove story.
+	for n in get_tree().get_nodes_in_group("saved_section"):
+		if n.has_method("to_dict"):
+			data[str(n.save_key)] = n.to_dict()
 	for e in get_tree().get_nodes_in_group("enclosure"):
 		data.enclosures.append(e.settings.duplicate())
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
@@ -319,6 +324,11 @@ func load_into(world: Node) -> void:
 				n.from_dict(data[pair[0]])
 			elif n.has_method("reset"):
 				n.reset()
+	for n in get_tree().get_nodes_in_group("saved_section"):
+		if data.has(str(n.save_key)) and n.has_method("from_dict"):
+			n.from_dict(data[str(n.save_key)])
+		elif n.has_method("reset"):
+			n.reset()
 	# Progress first: it switches built rooms (like the second enclosure) on.
 	Progress.from_dict(data.get("progress", {}))
 	var ship := get_tree().get_first_node_in_group("ship")

@@ -88,6 +88,15 @@ const SITES := {
 }
 
 ## Seedlings by island (the basket at the landing hands these out).
+## Bird hides (content plan after round 7, feature 2): once the patch is
+## mended, a low screen made from its wreckage stands by it (BirdHide,
+## scripts/world/bird_hide.gd). zone = the wildlife zone it looks out on
+## (IslandsDB.ZONES), forage = the species the host sends to the scraps in
+## front, dist = how far (m) from the zone's middle the screen stands.
+const HIDES := {
+	"puffin_beach": {"zone": "Beach", "forage": "herring_gull", "dist": 8.5},
+}
+
 const PLANT_NAMES := {
 	"hawthorn": "hawthorn seedling", "apple": "apple sapling", "oak": "oak sapling", "reed": "reed cutting",
 	"palm": "palm sprout", "cactus": "cactus cutting", "pine": "pine sapling", "cloudbloom": "cloudbloom sprout",
