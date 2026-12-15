@@ -1502,7 +1502,7 @@ func client_content_check():
 		await seconds(0.5)
 		net.request_interact(nell)
 	var done := await wait_for(func(): return story.stage == "done" and story._spare.visible, 20.0)
-	check(done, "client %d: Nell has her glove back, the spare on its hook" % index)
+	check(done, "client %d: Nell has her glove back, the spare over the bench" % index)
 	sync.send("glove_done")
 	if index == 1:
 		# Stand by the basket stand, beside where the host will wait with the puffin.

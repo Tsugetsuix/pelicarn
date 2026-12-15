@@ -5,7 +5,7 @@ extends SceneTree
 # cat) carries the glove, trots off when someone comes close and waits for
 # them; the glove is hidden, can't be pulled out with full hands, goes in a
 # pocket, only its owner takes it back (from that player), the spare glove
-# then hangs out of reach; saves keep it (mid-chase loads as hidden).
+# then hangs over the workbench board; saves keep it (mid-chase loads as hidden).
 #   godot --headless --path . --script res://tests/smoke_glove.gd
 var scene
 var ship: Node3D
@@ -154,8 +154,8 @@ func run() -> void:
 	ach.earned.erase("paws_off")
 	nell.interact(player)
 	check(story.stage == "done", "Nell gets it back")
-	check(story._spare.visible, "her spare glove hangs on a hook")
-	check(story._spare.global_position.y > ship.to_global(Vector3(0, 8, 0)).y + 2.0, "out of reach (%.1f m up)" % (story._spare.global_position.y - ship.to_global(Vector3(0, 8, 0)).y))
+	check(story._spare.visible, "her spare glove hangs over the workbench board")
+	check(story._spare.global_position.y > ship.to_global(Vector3(0, 8, 0)).y + 1.5, "above the bench (%.1f m up)" % (story._spare.global_position.y - ship.to_global(Vector3(0, 8, 0)).y))
 	check(ach.earned.has("paws_off"), "Paws Off earned")
 	# Done stays done: no second story.
 	ship.traveling = true
