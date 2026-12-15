@@ -60,7 +60,9 @@ const WATCH_STILL := 1.5
 ## animal must be within these many degrees of where the player's camera looks
 ## (synced `look_yaw`): SIGHT_CONE to discover it, WATCH_CONE to write a note.
 ## Within NOTICE_NEAR m an animal is seen whatever the view. Guesses.
-const SIGHT_CONE := 75.0
+## Round 7 video review: 75 found a seal pup while you looked at bones
+## beside it; now it must be near the middle of the view.
+const SIGHT_CONE := 40.0
 const WATCH_CONE := 50.0
 const NOTICE_NEAR := 3.0
 ## Binoculars (a tool upgrade) let you see and watch from further away.

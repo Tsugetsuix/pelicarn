@@ -39,6 +39,11 @@ var _batches := {}
 ## density, linear colour with alpha = dryness]. Kind 0 = the whole top inside the
 ## outline, 1 = an oval patch. Later entries win.
 var _grass_zones: Array = []
+## Every prop put down by _place: [prop name, local Transform3D of the mesh,
+## mesh AABB]. Batched props live in MultiMeshes, whose transforms the headless
+## renderer doesn't keep, so placement checks (tests/smoke_puffin_cliffs.gd,
+## round 7) read this instead.
+var placed_props: Array = []
 
 
 func build(alpine: bool) -> void:
@@ -390,6 +395,7 @@ func _place(prop_name: String, p: Vector3, s: Variant = 1.0, yaw: Variant = null
 	if not _batches.has(key):
 		_batches[key] = {"info": info, "xforms": [], "name": prop_name}
 	_batches[key].xforms.append(Transform3D(basis, pos) * (info[1] as Transform3D))
+	placed_props.append([prop_name, Transform3D(basis, pos) * (info[1] as Transform3D), (info[0] as Mesh).get_aabb()])
 	if col.is_empty():
 		col = _default_collision(prop_name)
 	if not col.is_empty():

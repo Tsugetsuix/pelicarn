@@ -45,8 +45,21 @@ const BARRIER_RADIUS := 230.0
 ## Flying into a locked sea's wall (playtest round 4, B9): the ship stops
 ## (throttle to Stop) and swings round to face out over BARRIER_TURN_SECONDS,
 ## and the sea's message is not repeated within BARRIER_NOTE_SECONDS. Guesses.
-const BARRIER_TURN_SECONDS := 3.0
+const BARRIER_TURN_SECONDS := 16.0
 const BARRIER_NOTE_SECONDS := 20.0
+## Round 7 (video 3:13-3:17, "stops and turns like a machine"): she sees the
+## wall BARRIER_LOOKAHEAD seconds of travel ahead and eases to a stop over
+## BARRIER_BRAKE_SECONDS (stopping takes about half that many seconds of her
+## speed in metres), rearing nose-up by up to BARRIER_REAR rad and shuddering
+## (BARRIER_SHUDDER rad, fading over BARRIER_SHUDDER_SECONDS); then she turns
+## to face out at up to BARRIER_TURN_RATE rad/s (giving up after
+## BARRIER_TURN_SECONDS). Guesses.
+const BARRIER_LOOKAHEAD := 1.4
+const BARRIER_BRAKE_SECONDS := 1.8
+const BARRIER_REAR := 0.035
+const BARRIER_SHUDDER := 0.02
+const BARRIER_SHUDDER_SECONDS := 1.6
+const BARRIER_TURN_RATE := 0.3
 const BARRIERS := {
 	"greenmantle": {"text": "The Mistbank is too thick to fly through. Pelicarn turns back. (Needs the fog lantern.)",
 		"crossed": "The fog lantern cuts a bright path through the Mistbank. Green islands appear out of the haze: the Greenmantle Sea!",

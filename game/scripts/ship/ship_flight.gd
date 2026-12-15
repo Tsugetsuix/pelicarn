@@ -32,6 +32,9 @@ const LEAN_ROLL := 0.06       # rad of bank at full turn and speed
 const DOCK_RANGE := 45.0      # metres (flat) from an anchor to dock
 const DOCK_MAX_SPEED := 7.0
 const DOCK_SECONDS := 4.0
+const DOCK_MAX_ABOVE := 90.0  # metres above the anchor she can still dock from
+## The helm says what docking needs once an island's anchor is this close (m, flat).
+const DOCK_HINT_RANGE := 260.0
 const CLEARANCE := 3.0        # metres kept between hull and ground
 
 ## Hull sample points (ship space) checked against the ground below.
@@ -63,6 +66,13 @@ var _stun: float = 0.0
 ## Turning away from a locked sea's wall: seconds left and the heading out.
 var _turn_away: float = 0.0
 var _away_yaw: float = 0.0
+## Round 7 (video 3:13-3:17): easing to a stop before a locked sea's wall:
+## seconds left, the speed when it began, and the shudder (0..1, fades) with
+## its clock. Looks come from the ship's transform, so every machine sees them.
+var _brake: float = 0.0
+var _brake_from: float = 0.0
+var _shake: float = 0.0
+var _shake_t: float = 0.0
 ## Counts the host's own throttle changes (a barrier stopping her); the pilot's
 ## HelmControl takes the new setting when it changes. Synced.
 var throttle_serial: int = 0
@@ -147,7 +157,7 @@ func set_input(peer: int, new_throttle: int, new_turn: float, new_lift: float) -
 		return
 	# While a barrier turns her away, the host's Stop wins over a friend's
 	# packets that were sent before they heard about it.
-	if _turn_away > 0.0:
+	if _turn_away > 0.0 or _brake > 0.0:
 		new_throttle = throttle
 	throttle = clampi(new_throttle, -1, max_throttle())
 	turn = clampf(new_turn, -1.0, 1.0)
@@ -195,9 +205,26 @@ func dock_candidate() -> Node3D:
 	if a == null:
 		return null
 	var flat := Vector2(a.global_position.x - ship.global_position.x, a.global_position.z - ship.global_position.z)
-	if flat.length() > DOCK_RANGE or ship.global_position.y - a.global_position.y > 90.0:
+	if flat.length() > DOCK_RANGE or ship.global_position.y - a.global_position.y > DOCK_MAX_ABOVE:
 		return null
 	return a
+
+
+## Round 7 (video 4:03-4:27): why Pelicarn can't dock at anchor `a` right
+## now, for the helm HUD: "locked", "far", "high", "fast", or "" (she can).
+func dock_problem(a: Node3D) -> String:
+	if a == null:
+		return "far"
+	if not a.is_reachable():
+		return "locked"
+	var flat := Vector2(a.global_position.x - ship.global_position.x, a.global_position.z - ship.global_position.z)
+	if flat.length() > DOCK_RANGE:
+		return "far"
+	if ship.global_position.y - a.global_position.y > DOCK_MAX_ABOVE:
+		return "high"
+	if absf(speed) > DOCK_MAX_SPEED:
+		return "fast"
+	return ""
 
 
 func try_dock() -> bool:
@@ -278,12 +305,23 @@ func _take_off() -> void:
 
 
 func _fly(delta: float) -> void:
+	_check_barrier_ahead()
 	var target_speed: float = float(THROTTLE.get(throttle, 0.0)) * MAX_SPEED
 	if _stun > 0.0:
 		target_speed = 0.0
-	speed = move_toward(speed, target_speed, ACCEL * delta)
 	var steer := clampf(0.45 + absf(speed) / 10.0, 0.45, 1.0)
-	yaw_rate = move_toward(yaw_rate, -turn * MAX_YAW * steer, YAW_ACCEL * delta)
+	if _brake > 0.0:
+		# Easing to a stop before a sea's wall: smooth, wheel held straight.
+		_brake = maxf(_brake - delta, 0.0)
+		var k := 1.0 - _brake / SkyDB.BARRIER_BRAKE_SECONDS
+		speed = _brake_from * (1.0 - k * k * (3.0 - 2.0 * k))
+		yaw_rate = move_toward(yaw_rate, 0.0, YAW_ACCEL * delta)
+		if _brake <= 0.0:
+			_turn_away = SkyDB.BARRIER_TURN_SECONDS
+	else:
+		speed = move_toward(speed, target_speed, ACCEL * delta)
+		if _turn_away <= 0.0:  # (while turning away from a wall she steers herself, below)
+			yaw_rate = move_toward(yaw_rate, -turn * MAX_YAW * steer, YAW_ACCEL * delta)
 	var climb := MAX_CLIMB * (UpgradesDB.STORM_CLIMB if Progress.is_built("storm_sails") else 1.0)
 	vspeed = move_toward(vspeed, lift * climb, CLIMB_ACCEL * delta)
 	var sky := _sky()
@@ -292,10 +330,14 @@ func _fly(delta: float) -> void:
 	wind = wind.lerp(want_wind, 1.0 - exp(-0.9 * delta))
 
 	if _turn_away > 0.0:
-		# Pushed back by a sea barrier: she swings round to face out herself.
+		# Stopped by a sea barrier: she swings round to face out herself,
+		# slowly, easing into and out of the turn (round 7).
 		_turn_away -= delta
-		yaw_rate = 0.0
-		_yaw = lerp_angle(_yaw, _away_yaw, 1.0 - exp(-2.0 * delta))
+		var diff := angle_difference(_yaw, _away_yaw)
+		var want := clampf(diff * 0.8, -SkyDB.BARRIER_TURN_RATE, SkyDB.BARRIER_TURN_RATE)
+		yaw_rate = move_toward(yaw_rate, want, YAW_ACCEL * delta)
+		if absf(diff) < 0.03 and absf(yaw_rate) < 0.02:
+			_turn_away = 0.0
 	_yaw += yaw_rate * delta
 	var fwd := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 	var vel := fwd * speed + Vector3.UP * vspeed + wind
@@ -318,7 +360,14 @@ func _fly(delta: float) -> void:
 	var spd := clampf(absf(speed) / MAX_SPEED, 0.0, 1.0)
 	_roll = lerpf(_roll, clampf(yaw_rate / MAX_YAW, -1.0, 1.0) * LEAN_ROLL * spd, 1.0 - exp(-1.5 * delta))
 	_pitch = lerpf(_pitch, clampf(vspeed / climb, -1.0, 1.0) * 0.025, 1.0 - exp(-1.5 * delta))
-	_move_ship(Transform3D(Basis.from_euler(Vector3(_pitch, _yaw, _roll)), pos))
+	# A barrier stop: she rears a little (nose up) while braking and shudders.
+	var rear := 0.0
+	if _brake > 0.0:
+		rear = SkyDB.BARRIER_REAR * sin(PI * (1.0 - _brake / SkyDB.BARRIER_BRAKE_SECONDS))
+	_shake = maxf(_shake - delta / SkyDB.BARRIER_SHUDDER_SECONDS, 0.0)
+	_shake_t += delta
+	var shudder := SkyDB.BARRIER_SHUDDER * _shake * _shake * sin(_shake_t * 23.0)
+	_move_ship(Transform3D(Basis.from_euler(Vector3(_pitch + rear + shudder * 0.4, _yaw, _roll + shudder)), pos))
 
 
 var _colliders: Array[Node3D] = []
@@ -419,18 +468,64 @@ func _barriers(pos: Vector3) -> Vector3:
 	pos.x = c.x + out.x * r
 	pos.z = c.z + out.z * r
 	var fwd := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
-	if fwd.dot(out) * speed < 0.0:
-		speed = -signf(speed) * 2.0
-		_stun = 1.2
-		# "Pelicarn turns back": stop the engines and turn her to face out, so
-		# holding the throttle open doesn't creep her back in (round 4, B9).
-		throttle = 0
-		throttle_serial += 1
-		_turn_away = SkyDB.BARRIER_TURN_SECONDS
-		_away_yaw = atan2(-out.x, -out.z)
-	wind = out * 3.0
+	if fwd.dot(out) * speed < 0.0 and _brake <= 0.0 and _turn_away <= 0.0:
+		# Reached the wall without seeing it coming (wind, a turn): brake now.
+		_start_barrier_stop(zone, out)
+	wind = wind.lerp(out * 1.5, 0.1)
 	_note("barrier_" + str(zone.sea), str(zone.text), SkyDB.BARRIER_NOTE_SECONDS)
 	return pos
+
+
+## Round 7: a locked sea's wall within BARRIER_LOOKAHEAD seconds ahead starts
+## the stop early, so she eases to a halt in front of it.
+func _check_barrier_ahead() -> void:
+	if _brake > 0.0 or _turn_away > 0.0 or absf(speed) < 0.5:
+		return
+	var sky := _sky()
+	if sky == null:
+		return
+	var fwd := Vector3(-sin(_yaw), 0.0, -cos(_yaw)) * signf(speed)
+	var look := absf(speed) * SkyDB.BARRIER_LOOKAHEAD + 6.0
+	var zone: Dictionary = sky.locked_zone_at(ship.global_position + fwd * look)
+	if zone.is_empty():
+		return
+	var c: Vector3 = zone.center
+	var out := Vector3(ship.global_position.x - c.x, 0.0, ship.global_position.z - c.z)
+	if out.length() < 0.01:
+		out = Vector3(0, 0, 1)
+	out = out.normalized()
+	if fwd.dot(out) >= 0.0:
+		return
+	_start_barrier_stop(zone, out)
+	_note("barrier_" + str(zone.sea), str(zone.text), SkyDB.BARRIER_NOTE_SECONDS)
+
+
+## "Pelicarn turns back": the engines go to Stop (so holding the throttle open
+## doesn't creep her back in, round 4 B9), she eases to a halt with a shudder
+## over BARRIER_BRAKE_SECONDS, then turns to face out (round 7).
+func _start_barrier_stop(zone: Dictionary, out: Vector3) -> void:
+	_brake = SkyDB.BARRIER_BRAKE_SECONDS
+	_brake_from = speed
+	_shake = 1.0
+	throttle = 0
+	throttle_serial += 1
+	_away_yaw = atan2(-out.x, -out.z)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_sfx"):
+		audio.play_sfx("ship_bump", ship.global_position)
+	barrier_sea = str(zone.get("sea", ""))
+	_push()
+
+
+## The sea whose wall stopped her last (for the helm HUD's line); synced.
+var barrier_sea: String = ""
+
+
+## True while easing to a stop at, or turning away from, a sea's wall.
+func barrier_stopping() -> bool:
+	if not multiplayer.is_server():
+		return barrier_sea != ""  # the host only sends it while she's stopping
+	return _brake > 0.0 or _turn_away > 0.0
 
 
 func _note(key: String, text: String, cooldown: float) -> void:
@@ -483,7 +578,8 @@ func heading() -> float:
 
 func net_state() -> Dictionary:
 	return {"pilot": pilot_peer, "throttle": throttle, "free_flight": free_flight, "docking": docking.island_id if docking else "",
-		"speed": snappedf(speed, 0.5), "stream": in_stream, "throttle_serial": throttle_serial}
+		"speed": snappedf(speed, 0.5), "stream": in_stream, "throttle_serial": throttle_serial,
+		"barrier": barrier_sea if barrier_stopping() else ""}
 
 
 func net_apply(d: Dictionary) -> void:
@@ -497,6 +593,7 @@ func net_apply(d: Dictionary) -> void:
 	free_flight = bool(d.get("free_flight", false))
 	speed = float(d.get("speed", 0.0))
 	in_stream = bool(d.get("stream", false))
+	barrier_sea = str(d.get("barrier", ""))
 	var dock_id := str(d.get("docking", ""))
 	docking = ship.find_anchor(dock_id) if dock_id != "" else null
 	if free_flight and not was_free:

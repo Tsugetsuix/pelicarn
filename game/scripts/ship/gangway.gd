@@ -15,6 +15,16 @@ const DOOR_OPEN_DEG := 100.0
 const FLAT_ANGLE := deg_to_rad(18.0)  # BeakRamp's tilt
 const STOW_DROP := 0.85       # lower the flattened gangway under the head room floor
 const STOW_SLIDE := 21.4      # then slide it this far back into the bow
+## Round 7 (video 4:22-4:23): a camera-only slab (CameraKeepOut) this thick,
+## just inside the door plane, is on whenever the doors aren't fully open
+## (`DOOR_CAM_BELOW`), so the camera stays out of the gap between the leaves
+## while they swing too (ChestDoorBlock only blocks once they're shut). When
+## shut it sits inside ChestDoorBlock, so the camera rests where it did.
+## DoorNotice interactables (`ChestDoors/Notice<n>`) at these ship-local x
+## stand on the inside saying why they're shut.
+const DOOR_CAM_THICK := 0.15
+const DOOR_CAM_BELOW := 0.95  # doors_open() (eased) under this: slab on
+const NOTICE_X: Array[float] = [-3.6, 0.0, 3.6]
 
 var ship: Node3D
 var deployed := 1.0           # 1 = doors open and gangway out, 0 = stowed and shut
@@ -25,6 +35,7 @@ var _visual_rest: Transform3D # ship-local
 var _hinge: Vector3           # ship-local, the gangway's top end
 var _doors: Array = []        # [node, rest basis (ship-local transform), sign]
 var _door_block: StaticBody3D
+var _door_cam: StaticBody3D
 
 
 static func attach(s: Node3D) -> Node:
@@ -69,6 +80,29 @@ func _make_door_block() -> void:
 	_door_block.add_child(cs)
 	_door_block.position = Vector3(0, 11.25, -20.2)
 	ship.add_child.call_deferred(_door_block)
+	# Camera-only slab in the door plane, ending at the block's inner face
+	# (z -20.0).
+	_door_cam = StaticBody3D.new()
+	_door_cam.name = "ChestDoorCameraKeepOut"
+	_door_cam.collision_layer = 0
+	_door_cam.collision_mask = 0
+	var ccs := CollisionShape3D.new()
+	var cbox := BoxShape3D.new()
+	cbox.size = Vector3(11.0, 6.5, DOOR_CAM_THICK)
+	ccs.shape = cbox
+	_door_cam.add_child(ccs)
+	_door_cam.position = Vector3(0, 11.25, -20.0 - DOOR_CAM_THICK * 0.5)
+	ship.add_child.call_deferred(_door_cam)
+	var notices := Node3D.new()
+	notices.name = "ChestDoors"
+	for i in NOTICE_X.size():
+		var n := DoorNotice.new()
+		n.name = "Notice%d" % i
+		n.gangway = self
+		n.lead = is_zero_approx(NOTICE_X[i])  # the middle one gives the hint line
+		n.position = Vector3(NOTICE_X[i], 9.3, DoorNotice.DOOR_Z + 0.2)
+		notices.add_child(n)
+	ship.add_child.call_deferred(notices)
 
 
 ## Docked = at an anchor, not on the autopilot and not flown by hand.
@@ -129,3 +163,5 @@ func _apply() -> void:
 		_door_block.process_mode = Node.PROCESS_MODE_INHERIT
 		for c in _door_block.get_children():
 			(c as CollisionShape3D).disabled = o > 0.05
+	if _door_cam:
+		_door_cam.collision_layer = CameraKeepOut.LAYER if o < DOOR_CAM_BELOW else 0

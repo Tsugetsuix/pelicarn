@@ -214,7 +214,7 @@ static func lighthouse_beam() -> Node3D:
 	cone.top_radius = 0.5
 	cone.bottom_radius = 4.5
 	cone.height = 55.0
-	cone.radial_segments = 12
+	cone.radial_segments = 24  # round 7: smooth normals, so the soft sides don't facet
 	cone.rings = 1
 	cone.cap_top = false
 	cone.cap_bottom = false

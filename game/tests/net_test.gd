@@ -535,6 +535,9 @@ func client_helm_check():
 		check(moved, "our helm moves the ship (host-simulated, %.1f m)" % ship.global_position.distance_to(start))
 		check(flight.free_flight, "free flight reached us")
 		check(on_deck(player), "we stay at the wheel while flying")
+		# Round 7: near an island the helm says what docking needs.
+		helm._update_hud()
+		check(helm._dock.visible and String(helm._dock.text).to_lower().contains("dock"), "our helm says what docking needs: '%s'" % helm._dock.text)
 		sync.send("flew", ship.global_position)
 		helm.test_controls(0, 0.0, 0.0)
 		await seconds(0.5)
@@ -553,13 +556,34 @@ func client_helm_check():
 		check(got, "our winch press reels the crate in (supplies synced: %d -> %d)" % [before, prog.supplies])
 	else:
 		var stayed := true
+		var worst := ""
 		var end := Time.get_ticks_msec() + 30000
 		while sync.count("left_helm") == 0 and Time.get_ticks_msec() < end:
 			await seconds(0.1)
 			if not on_deck(player):
 				stayed = false
-		check(stayed, "we stay on the deck while a crewmate flies")
+				worst = "%s barrier '%s'" % [str(ship.to_local(player.global_position)), flight.barrier_sea]
+		check(stayed, "we stay on the deck while a crewmate flies %s" % worst)
 		check(not helm.piloting, "only one pilot at a time")
+		# Round 7 (video 4:22): in flight the chest doors are shut; E on them
+		# (through the host) tells us how to get off.
+		var gw = ship.get_node("Gangway")
+		var shut := await wait_for(func(): return float(gw.doors_open()) < 0.05, 8.0)
+		check(shut, "client %d: the chest doors shut while she flies" % index)
+		var notice: Node3D = ship.get_node_or_null("ChestDoors/Notice1")
+		if shut and notice:
+			place(player, ship.to_global(Vector3(0.0, 8.3, -18.4)))
+			await seconds(0.4)
+			var said: Array[String] = []
+			var hear := func(t: String) -> void: said.append(t)
+			var ev: Node = root.get_node("Events")
+			ev.message.connect(hear)
+			check(notice.can_interact(player) and notice.get_prompt().contains("shut"), "client %d: the shut doors say so ('%s')" % [index, notice.get_prompt()])
+			net.request_interact(notice)
+			var told := await wait_for(func(): return said.any(func(t): return t.contains("stay shut")), 6.0)
+			check(told, "client %d: E on the shut doors tells us how to get off (via the host)" % index)
+			ev.message.disconnect(hear)
+			place(player, ship.to_global(Vector3(-2.0, 8.3, 4.0)))
 	await wait_for(func(): return sync.count("helm_done") > 0, 30.0)
 	await seconds(0.5)
 
@@ -784,6 +808,13 @@ func talk_and_set():
 	check(e.settings.nook != "burrow", "client doesn't change the enclosure itself")
 	var synced := await wait_for(func(): return e.settings.nook == "burrow", 5.0)
 	check(synced, "enclosure setting changed by the host and synced back")
+	# Round 7 pen dressing: worked out here from the synced settings and patient.
+	var dress = e.get_node_or_null("PenDressing")
+	var dressed := await wait_for(func(): return dress != null and dress.nook_kind == "burrow", 3.0)
+	var pat = e.patient()
+	var want_ground: String = load("res://scripts/data/pen_habitats_db.gd").ground_for(str(pat.species_id) if pat else "")
+	check(dressed and dress.ground_kind == want_ground and dress.get_node_or_null("Nook") != null,
+		"client: the pen dresses itself for the burrow (%s ground)" % (dress.ground_kind if dress else "?"))
 	sync.send("option", str(scene.get_path_to(e)))
 	await carry_food()
 
@@ -1318,6 +1349,13 @@ func client_livery_check():
 		await seconds(0.5)
 		lv.choose("lights", 1)
 		await seconds(1.0)
+		# Round 7: from beside the locker (not its front): refused by the host.
+		player.global_position = locker.global_position + ship.global_basis * Vector3(-0.2, 0.6, 1.5)
+		player.velocity = Vector3.ZERO
+		await seconds(0.5)
+		net.request_interact(locker)
+		await seconds(1.5)
+		check(not opened[0], "client %d: the paint locker doesn't open from its side" % index)
 		# At the locker: open it through the host, then pick.
 		player.global_position = locker.global_position + ship.global_basis * Vector3(-1.6, 0.6, 0)
 		player.velocity = Vector3.ZERO
