@@ -100,6 +100,16 @@ func carry_shots(spot: Vector3):
 	cam.global_position = mid + fwd * 2.6 + right * 0.5 + Vector3(0, 0.2, 0)
 	cam.look_at(mid, Vector3.UP)
 	await shot("p1b_carry_front")
+	# Round 6: the player's own views while carrying (third person from
+	# behind, then first person: the puffin low on the right, face showing).
+	player.camera.make_current()
+	face(player, spot + Vector3(0, 0, -5))
+	await shot("p1b_carry_back", 30)
+	player.set_first_person(true)
+	player.get_node("CameraPivot").global_rotation.x = deg_to_rad(-12.0)
+	await shot("p1b_carry_fp", 30)
+	player.set_first_person(false)
+	cam.make_current()
 	# Putting it down, part way through (gentle lower).
 	player.drop()
 	await shot("p1b_carry_putdown", 8)
@@ -125,6 +135,8 @@ func field_shots(spot: Vector3):
 		if ui == null:
 			print("no ui for ", case_id)
 			continue
+		# Round 6: the very first frames of the close-up (no pass behind the head).
+		await shot("p1b_field_%s_start" % ui.game, 1)
 		ui.start_now()
 		# Slow software frames: keep the host from giving up on it meanwhile.
 		c.field_aid._started = Time.get_ticks_msec() / 1000.0 + 3600.0
@@ -201,6 +213,7 @@ func table_shots():
 	if ui == null:
 		print("no table ui")
 		return
+	await shot("p1b_table_start", 1)
 	ui._started = true
 	table._started = Time.get_ticks_msec() / 1000.0 + 3600.0
 	for i in 9:

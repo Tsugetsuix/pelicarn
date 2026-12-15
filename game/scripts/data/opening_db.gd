@@ -29,8 +29,11 @@ const LINES := {
 	"table": ["The treatment table first. Lay it down there and press E: a good bandage helps it heal."],
 	"pen": ["This pen's free. Put it down inside, gently."],
 	"feed": ["Now, dinner. The crate by the pen has food.", "Pick something and put it in the bowl."],
+	## Said once it is fed but its basin isn't right yet (round 6).
+	"water": ["Good. Now water: fill a bucket at the pump between the pens.",
+		"Puffins bathe in seawater. Pour it into the basin."],
 	"handoff": ["There. It's safe with us now.",
-		"From here it's your call. Watch its wild kin to learn what it needs.",
+		"It mends while it sleeps. Rest in the hammock tonight and look in on it in the morning.",
 		"I'll be in the head room if you need me."],
 }
 
@@ -49,6 +52,8 @@ const HURRY_SPEED := 4.4
 const CREEP_SPEED := 1.3
 ## She stops this far from the hurt animal (m).
 const APPROACH_DIST := 7.0
+## While standing she keeps at least this far from the nearest player (m, guess).
+const PERSONAL_DIST := 2.2
 ## A player this close to the hurt animal also ends the walk there (m).
 const SNEAK_RANGE := 11.0
 ## Crouching this close to it counts as creeping up (m).
@@ -72,6 +77,8 @@ const GREET_SECONDS := 6.5
 const GREET_WINDOW := 4.0
 ## After the goodbye she is gone at the latest after this many seconds.
 const HANDOFF_MAX := 30.0
+## Seconds Wren waits by the pen for the water once it is fed (guess).
+const WATER_WAIT_MAX := 150.0
 ## Seconds between two "this way!" calls while she waits.
 const WAIT_CALL_GAP := 14.0
 

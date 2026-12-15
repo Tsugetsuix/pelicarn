@@ -26,6 +26,8 @@ const BUILDABLE := {"EnclosureB": "enclosure_2", "Galley": "galley", "CrowsNest"
 
 ## How far the aft deck reaches behind the main deck (ship z 56 to 86).
 const AFT_LENGTH := 30.0
+## Where the third pen stands on the aft deck (ship z).
+const PEN_C_Z := 64.0
 
 const EnclosureScene := preload("res://scenes/ship/enclosure.tscn")
 const NpcScene := preload("res://scenes/npc/npc.tscn")
@@ -41,6 +43,7 @@ var flight: Node
 var helm_control: Node
 const WinchLine := preload("res://scripts/ship/winch_line.gd")
 const Gangway := preload("res://scripts/ship/gangway.gd")
+const BoardingLadder := preload("res://scripts/ship/boarding_ladder.gd")
 const CrewCabins := preload("res://scripts/ship/crew_cabins.gd")
 const ShipParts := preload("res://scripts/ship/ship_parts.gd")
 
@@ -50,8 +53,10 @@ const ShipParts := preload("res://scripts/ship/ship_parts.gd")
 func _ready() -> void:
 	add_to_group("ship")
 	WinchLine.attach(self)  # glider and winch line: rope down the port side, island updrafts
+	BoardingLadder.attach(self)  # rope ladders down both sides (E: Climb aboard) + rail guards by the pens
 	Gangway.attach(self)  # gangway slides into the bow and the chest doors close when not docked
 	_build_extra_rooms()
+	_cover_roofs.call_deferred()  # round 6: keeps the camera out of the cabin roofs
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	_build_flight()
@@ -167,7 +172,10 @@ func _build_extra_rooms() -> void:
 	if not has_node("EnclosureC"):
 		var pen: Node3D = EnclosureScene.instantiate()
 		pen.name = "EnclosureC"
-		pen.position = Vector3(0, 8, 63)
+		# Ship z 64 (round 6): the aft deck's corner props end at z 57.6, so
+		# the pen's front glass (z 58.7) leaves a walkway round both sides to
+		# the sick bay and map room (tests/smoke_deck_paths.gd).
+		pen.position = Vector3(0, 8, PEN_C_Z)
 		add_child(pen)
 	var aft := Node3D.new()
 	aft.name = "AftDeck"
@@ -188,6 +196,17 @@ func _build_extra_rooms() -> void:
 	for room in ["SickBay", "MapRoom"]:
 		var r := get_node(room) as Node3D
 		_dress(r, "sick_bay" if room == "SickBay" else "map_room", [r])
+
+
+## Round 6 (video review): the workshop and galley roofs stand above their
+## 4 m colliders, and the camera went into them; a camera-only box
+## (CameraKeepOut) over each roof keeps it out. Players walk as before.
+func _cover_roofs() -> void:
+	for room in ["Workshop", "Galley"]:
+		var r := get_node_or_null(room) as Node3D
+		var model := r.get_node_or_null("Model") as Node3D if r else null
+		if model and not r.has_node("CameraKeepOut"):
+			CameraKeepOut.cover_above(r, model, 3.9)
 
 
 ## Swaps a room's placeholder look for the art pass model when it exists

@@ -83,6 +83,21 @@ func run():
 	check(counts.glider_opened == opened + 1, "glider_opened emitted")
 	check(player.velocity.y > -3.5 and player.velocity.y < 0.0, "fall speed capped low")
 	check(player.get_node("Visual").get_node_or_null("Umbrella") != null and player.get_node("Visual/Umbrella").visible, "umbrella shown")
+	# Round 6: this machine's camera looks over the canopy, and the brass shaft
+	# goes see-through for this player only (others see the whole umbrella).
+	var shaft := player.get_node_or_null("Visual/Umbrella/Handle") as Node3D
+	var hgeo: GeometryInstance3D = shaft if shaft is GeometryInstance3D else (shaft.find_children("*", "GeometryInstance3D", true, false)[0] if shaft else null)
+	check(hgeo != null and hgeo.transparency > 0.5, "own glider: the handle is see-through (%.2f)" % (hgeo.transparency if hgeo else -1.0))
+	check(float(player.cam_height_extra) > 1.0, "own glider: the camera rises over the canopy (%.2f m)" % float(player.cam_height_extra))
+	check(player.camera.global_position.y > player.global_position.y + 3.2, "own glider: the camera is above the canopy (%.2f m over the feet)" % (player.camera.global_position.y - player.global_position.y))
+	# Camera-only roof boxes: the workshop roof, in the spring arm's mask only.
+	var roof := scene.get_node_or_null("Pelicarn/Workshop/CameraKeepOut") as StaticBody3D
+	check(roof != null and roof.collision_layer != 1 and roof.collision_layer != 0 and roof.collision_mask == 0, "workshop roof has a camera-only box")
+	var galley_roof := scene.get_node_or_null("Pelicarn/Galley/CameraKeepOut") as StaticBody3D
+	var galley := scene.get_node("Pelicarn/Galley") as Node3D
+	check(galley_roof != null and (galley_roof.collision_layer != 0) == galley.is_visible_in_tree(), "galley roof box is on only once the galley is built")
+	check(roof != null and (player.spring_arm.collision_mask & roof.collision_layer) != 0 and (player.collision_mask & roof.collision_layer) == 0,
+		"the camera sees the roof box, the player's body doesn't")
 
 	print("3. gliding flies forward and steers")
 	face(0.0) # forward = -z

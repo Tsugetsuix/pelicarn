@@ -53,7 +53,7 @@ const HUT := Vector3(-27.0, 1.5, 12.0)
 const HUT_YAW := 55.0
 ## Spots that must stay walkable and visible: [x, z, radius]. The landing,
 ## Maren's camp, the clues, the spawner spots, the hurt puffin, the gather spot.
-const CLEAR := [[0.0, 40.0, 5.0], [-22.0, 30.0, 3.0], [-25.5, 30.5, 2.5], [14.0, -5.5, 3.0], [10.0, -10.0, 3.0],
+const CLEAR := [[0.0, 40.0, 5.0], [-22.0, 30.0, 3.0], [-25.5, 30.5, 2.5], [7.2, -15.2, 3.0], [10.0, -10.0, 3.0],
 	[14.0, -9.0, 3.0], [25.0, 28.0, 3.0], [-30.0, -15.0, 3.0], [-10.0, 33.0, 3.0], [38.0, -18.0, 3.0]]
 ## Colours (sRGB).
 const TURF := "74ad45"
@@ -65,6 +65,14 @@ const DIRT := "c49a63"
 const POOL_BED := "d9cfa6"
 const STONE := "a8a39a"
 const LICHEN := "c9b24c"
+## Burrow mound look (round 6 "giant lumps of modelling clay"): height of the hummock
+## (was 0.85 m), how lumpy its outline and top are (0..1), and the tones it is
+## speckled with: straw, moss and bare earth (shares of each, 0..1).
+const BURROW_HEIGHT := 0.6
+const BURROW_LUMPY := 0.5
+const BURROW_STRAW := "b4ab6c"
+const BURROW_MOSS := "6c7f45"
+const BURROW_TONES := 0.45
 
 static var _burrow: ArrayMesh
 static var _boulders: Array[ArrayMesh] = []
@@ -567,7 +575,15 @@ static func burrow_mesh() -> ArrayMesh:
 	var segs := 20
 	var rings := 7
 	var w := 0.95
-	var hgt := 0.85
+	var hgt := BURROW_HEIGHT
+	var straw := Color(BURROW_STRAW)
+	var moss := Color(BURROW_MOSS)
+	var lr := RandomNumberGenerator.new()
+	lr.seed = 4242
+	# Lumps: one radius and height wobble per point (the top ring is closed and calm).
+	var lump: Array = []
+	for i in (rings + 1) * segs:
+		lump.append(Vector2(lr.randf_range(-1.0, 1.0), lr.randf_range(-1.0, 1.0)))
 	# Dome as rings of points; the front gets a dirt lip around the hole.
 	var pts: Array = []
 	for r in rings + 1:
@@ -578,9 +594,19 @@ static func burrow_mesh() -> ArrayMesh:
 			var rad := w * cos(t * PI * 0.5)
 			var y := hgt * sin(t * PI * 0.5)
 			var front := maxf(cos(a), 0.0)  # +z side
-			rad *= 1.0 + 0.08 * sin(a * 3.0)
+			var lk: Vector2 = lump[r * segs + k] * BURROW_LUMPY * (1.0 - t * t)
+			rad *= 1.0 + 0.08 * sin(a * 3.0) + 0.12 * sin(a * 5.0 + 1.3) * BURROW_LUMPY + lk.x * 0.07
+			y *= 1.0 + lk.y * 0.15 * (1.0 - front)
 			var p := Vector3(sin(a) * rad, y, cos(a) * rad * (1.0 + 0.12 * front))
-			var c := turf.lerp(turf.lightened(0.12), t)
+			var c := turf.lerp(turf.lightened(0.08), t)
+			# Speckled with straw, moss and a little earth so it reads as turf, not clay.
+			var tone := lr.randf()
+			if tone < BURROW_TONES * 0.45:
+				c = c.lerp(straw, lr.randf_range(0.35, 0.75))
+			elif tone < BURROW_TONES * 0.85:
+				c = c.lerp(moss, lr.randf_range(0.3, 0.7))
+			elif tone < BURROW_TONES:
+				c = c.lerp(dirt, lr.randf_range(0.25, 0.5))
 			c = c.lerp(dirt, smoothstep(0.8, 0.98, front) * (1.0 - smoothstep(0.15, 0.5, t)))
 			row.append([p, c])
 		pts.append(row)
@@ -596,7 +622,7 @@ static func burrow_mesh() -> ArrayMesh:
 	# The hole: a dark arch set into the front face, leaning back.
 	var hc := Vector3(0, 0.0, w * 0.98)
 	var hw := 0.4
-	var hh := 0.5
+	var hh := minf(0.5, BURROW_HEIGHT * 0.65)
 	var arch: Array = []
 	for k in 13:
 		var a := PI * k / 12.0

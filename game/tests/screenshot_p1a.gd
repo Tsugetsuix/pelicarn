@@ -57,7 +57,7 @@ func go():
 	await frames(4)
 	player.drop()
 	await frames(10)
-	player.global_position = enc.get_node("FoodCrate").global_position + Vector3(0, 0.3, 1.6)
+	player.global_position = enc.get_node("FoodCrate").global_position + Vector3(0, 0.3, -1.6)
 	await frames(4)
 	# Pantry crate: the known food first.
 	hud.open_options(enc.get_node("FoodCrate"), "pick")

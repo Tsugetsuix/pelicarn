@@ -157,6 +157,11 @@ func _watch_hands() -> void:
 	var net := get_node_or_null("/root/Net")
 	var me: Node = net.local_player() if net else null
 	var held := Held.of(me)
+	# Round 6 video review: "Pour it into a basin" hung on while holding the
+	# bucket already poured out.
+	var empty_bucket := held != null and str(held.get("kind")) == "bucket" and str(held.get("value")) == ""
+	if empty_bucket:
+		retract(POUR_TIPS)
 	var c: Node = held if held and held.is_in_group("creature") else null
 	if c != _held_creature:
 		_held_creature = c
@@ -168,6 +173,8 @@ func _watch_hands() -> void:
 
 ## Words that mark a "catch it now" tip (retracted once this machine's player holds an animal).
 const CATCH_TIPS: Array = ["Now's your chance"]
+## Words of a "pour the bucket" tip (retracted once the bucket in hand is empty).
+const POUR_TIPS: Array = ["Pour it into"]
 
 
 ## Drops the lines from this speaker that are still waiting (not the one showing).
@@ -256,6 +263,12 @@ func _process(delta: float) -> void:
 	# toast's clock keeps running while a screen is open (else an old one
 	# hung on for 20 s at the helm).
 	var talking := _sub.visible and not _sub.has_meta("fading")
+	# Gemini round 6: an old toast showed inside the HUD's dialogue box. While
+	# a dialogue is up, toasts hide and wait (their clock still runs).
+	var dialogue := _dialogue_up()
+	if dialogue:
+		_toast.visible = false
+		_toast.remove_meta("fading")
 	if _toast.visible:
 		_toast_left -= delta
 		if _toast_left <= 0.0 and not _toast.has_meta("fading"):
@@ -264,7 +277,7 @@ func _process(delta: float) -> void:
 		# Waiting for a line to finish doesn't make a toast stale.
 		for q in _toast_queue:
 			q[1] = int(q[1]) + int(delta * 1000.0)
-	elif not busy and not hide_all:
+	elif not busy and not hide_all and not dialogue:
 		if not _toast_queue.is_empty():
 			var next: Array = _toast_queue.pop_front()
 			while Time.get_ticks_msec() - int(next[1]) > STALE_MSEC and not _toast_queue.is_empty():
@@ -370,6 +383,15 @@ func _new_tween(c: Control) -> Tween:
 	var t := c.create_tween()
 	_tweens[c] = t
 	return t
+
+
+## True while the HUD's dialogue panel (hud.gd) is on screen.
+func _dialogue_up() -> bool:
+	var p := get_parent()
+	if p == null:
+		return false
+	var d: Variant = p.get("_dialogue_panel")
+	return d is Control and (d as Control).visible
 
 
 func _ui_open() -> bool:

@@ -859,6 +859,7 @@ func glide_and_winch():
 	var up := await wait_for(func(): return not player.glider.on_line() and ship.is_aboard(player), 15.0)
 	check(up, "hauled up onto the deck")
 	await seconds(0.5)
+	await climb_ladder()
 	sync.send("winched")
 	# Achievements are earned on our own machine, also for things the host ran.
 	var ach = root.get_node("Achievements")
@@ -868,8 +869,30 @@ func glide_and_winch():
 		ach.is_unlocked("umbrella_weather"), ach.is_unlocked("up_the_rope"), ach.is_unlocked("crewmates"), ach.sets.get("treatments", [])])
 
 
+## Round 6: swim to a boarding ladder and climb aboard (the host checks and
+## starts the climb on our machine).
+func climb_ladder():
+	var ladder = ship.get_node("LadderPort" if index % 2 == 1 else "LadderStarboard")
+	var foot: Node3D = ladder.get_node("Foot")
+	var out: Vector3 = ladder.outward()
+	var spot: Vector3 = foot.global_position + out * 1.2
+	place(player, Vector3(spot.x, -1.0, spot.z), atan2(-out.x, -out.z) + PI)
+	await seconds(0.6)
+	var d: Vector3 = foot.global_position - player.global_position
+	player.get_node("Visual").global_rotation = Vector3(0, atan2(-d.x, -d.z), 0)
+	await seconds(0.2)
+	check(player._focused == foot, "%s: 'E: Climb aboard' from the water (prompt '%s')" % [ladder.name, player._prompt])
+	await press("interact")
+	var started := await wait_for(func(): return player.glider.on_line(), 5.0)
+	check(started, "E at the ladder: the host started our climb")
+	var up := await wait_for(func(): return not player.glider.on_line() and ship.is_aboard(player), 12.0)
+	check(up, "climbed the %s onto the deck" % ladder.name)
+	await seconds(0.3)
+
+
 func face_and_press(target: Node3D):
-	var to: Vector3 = target.global_position + ship.global_basis.z * 1.2
+	# The pantry crate stands outside the pen's front glass (round 6): from the front.
+	var to: Vector3 = target.global_position + ship.global_basis.z * (-1.2 if target.name == "FoodCrate" else 1.2)
 	to.y = target.global_position.y + 0.3
 	place(player, to, 0.0)
 	player.get_node("Visual").look_at(Vector3(target.global_position.x, player.global_position.y, target.global_position.z), Vector3.UP)

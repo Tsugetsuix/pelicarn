@@ -31,9 +31,15 @@ func is_found() -> bool:
 	return Archive.has_note(species_id, need_id) or Archive.knows(species_id, need_id)
 
 
+## Round 6: clues stay hidden and can't be used while Wren walks the first
+## rescue, so E near the hurt animal always means first aid.
+func _opening() -> bool:
+	return is_inside_tree() and not get_tree().get_nodes_in_group("wren_guide").is_empty()
+
+
 func _process(_delta: float) -> void:
 	var active := is_active()
-	marker.visible = active and not is_found()
+	marker.visible = active and not is_found() and not _opening()
 	marker.position.y = 1.0 + sin(Time.get_ticks_msec() / 400.0) * 0.15
 	if has_node("OnlyWhenActive"):
 		$OnlyWhenActive.visible = active
@@ -44,7 +50,7 @@ func get_prompt() -> String:
 
 
 func can_interact(_player: Node3D) -> bool:
-	return is_active() and not is_found()
+	return is_active() and not is_found() and not _opening()
 
 
 func interact(_player: Node3D) -> void:

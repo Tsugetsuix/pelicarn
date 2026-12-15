@@ -30,6 +30,11 @@ const LANDING := Vector3(0, 1.5, 28)
 const CELL := 1.25
 const MAX_GRID := 181
 ## Chimney tops of the houses (local), for smoke; [height above the house's base].
+## Round 6 look fix: only every Nth chimney smokes (a row of identical plumes looked mechanical).
+const CHIMNEY_SMOKE_EVERY := 2
+## Round 6: each house's roof from the eaves to the ridge (metres up, measured
+## from the models) for the camera-only roof box.
+const HOUSE_ROOF := {"house_a": Vector2(4.9, 8.45), "house_b": Vector2(4.9, 8.45), "house_c": Vector2(2.9, 6.25)}
 const CHIMNEY := {"house_a": Vector3(1.4, 8.5, -0.9), "house_b": Vector3(1.4, 8.5, -0.9), "house_c": Vector3(1.4, 6.3, -0.9)}
 
 ## theme -> [top colour, lip/side colour, beach colour, ground kind, path colour]
@@ -354,8 +359,9 @@ func build_theme(theme_name: String, habitats: Array) -> void:
 		if c is Node3D and not c.has_meta("follow"):
 			var n3 := c as Node3D
 			n3.position.y += _height_at(Vector3(n3.position.x, 0, n3.position.z)) - TOP
-	for c in _chimneys:
-		FxKit.attach(amb, "chimney_smoke", c)
+	for i in _chimneys.size():
+		if i % CHIMNEY_SMOKE_EVERY == 0:
+			FxKit.attach(amb, "chimney_smoke", _chimneys[i])
 	if parent:
 		parent.set_meta("areas", get_areas())
 		_settle_parent.call_deferred()
@@ -1581,7 +1587,14 @@ func _house(hp: Vector3, to_street: Vector3) -> bool:
 	var house: String = ["house_a", "house_b", "house_c"][(i + rng.randi() % 2) % 3]
 	var hs := rng.randf_range(0.9, 1.05)
 	var pos := Vector3(hp.x, low - 0.05, hp.z)
-	_place(house, pos, hs, yaw, ["box", Vector3(5.4, 8.0 if house != "house_c" else 5.5, 5.4)])
+	# Round 6: the walls' box now reaches the ridge (it stopped 0.5-0.8 m
+	# short), and the eaves, wider than the walls, get a camera-only box, so the
+	# third-person camera can't sit inside the roof.
+	var roof: Vector2 = HOUSE_ROOF[house]
+	_place(house, pos, hs, yaw, ["box", Vector3(5.4, roof.y, 5.4)])
+	var turn := Basis(Vector3.UP, yaw)
+	CameraKeepOut.add_box(self, Transform3D(turn, pos + turn * (Vector3(0.0, (roof.x + roof.y) * 0.5, -0.25) * hs)),
+		Vector3(6.0, roof.y - roof.x, 6.4) * hs)
 	keep_clear.append([hp, 3.4])
 	_houses.append(hp)
 	if i % 2 == 0:

@@ -174,9 +174,7 @@ func _run() -> void:
 		if ach._card.visible and ach._card_name.text != last_name:
 			last_name = ach._card_name.text
 			shown.append(last_name)
-	check(shown.size() == 1 and ach.held_cards() == 3, "one card in the opening, the rest wait (%s, %d held)" % [shown, ach.held_cards()])
-	var hud_chips_bottom := 18.0 + 56.0
-	check(ach._card.position.y >= hud_chips_bottom, "the card sits below the status chips (y %.0f)" % ach._card.position.y)
+	check(shown.size() == 0 and ach.held_cards() == 4, "no card in the opening, all wait (%s, %d held)" % [shown, ach.held_cards()])
 	fake.queue_free()
 	await process_frame
 	shown.clear()
@@ -189,8 +187,10 @@ func _run() -> void:
 			if first_title == "":
 				first_title = ach._card_title.text
 	# (On a busy machine the crew checks may queue unrelated cards after it.)
-	check(shown.size() >= 1 and str(shown[0]).contains("+2 more") and first_title.begins_with("3 "),
+	check(shown.size() >= 1 and str(shown[0]).contains("+3 more") and first_title.begins_with("4 "),
 		"after she leaves the rest come as one card (%s / %s)" % [shown, first_title])
+	var hud_chips_bottom := 18.0 + 56.0
+	check(ach._card.position.y >= hud_chips_bottom, "the card sits below the status chips (y %.0f)" % ach._card.position.y)
 
 	# --- Round 4 playtest, B8: the morning note and two at once ----------------------
 	ach.reset_all()

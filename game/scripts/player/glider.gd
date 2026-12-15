@@ -51,11 +51,21 @@ var _turn_now: float = 0.0
 var _umbrella: Node3D = null
 var _shown: bool = false
 var _steam_timer: float = 0.0
+## Round 6 (video review): on this machine's own player the brass handle and
+## boiler covered the middle of the screen. They fade to this much see-through
+## (0 solid .. 1 gone) in third person and hide in first person; everyone else
+## still sees the whole umbrella.
+const OWN_SHAFT_FADE := 0.8
+const SHAFT_PARTS: Array[String] = ["Handle", "Boiler"]
+var _shaft_fade := -1.0
 var _open_tween: Tween
 
 # Winch line ride.
 var _line: Node3D = null
 var _line_up: bool = true
+## The current "line" is a boarding ladder (boarding_ladder.gd, round 6): same
+## scripted climb, but no winch signals (sound, "Up the Rope").
+var _on_ladder: bool = false
 var _phase: int = 0  # 0 grab/step on, 1 along the rope, 2 swing onto the deck
 var _phase_t: float = 0.0
 var _s: float = 0.0  # metres down the rope from its top
@@ -222,6 +232,7 @@ func _process(delta: float) -> void:
 			var spin := _umbrella.get_node_or_null("Canopy") as Node3D
 			if spin:
 				spin.rotate_y(delta * 0.8)
+			_fade_own_shaft()
 	# Puppets: lean into the turn from their velocity (looks only).
 	if not player.is_multiplayer_authority():
 		var lean := 0.0
@@ -231,6 +242,27 @@ func _process(delta: float) -> void:
 			lean = clampf(side * 0.05, -max_bank, max_bank)
 		_bank = lerpf(_bank, lean, 1.0 - exp(-5.0 * delta))
 		visual.global_rotation = Vector3(0.0, visual.global_rotation.y, _bank)
+
+
+## This machine's player only: the handle and boiler see-through (third
+## person) or hidden (first person), so they don't fill the screen.
+func _fade_own_shaft() -> void:
+	var own := player.is_multiplayer_authority()
+	var fp: bool = own and player.get("first_person") == true
+	var want := (1.0 if fp else OWN_SHAFT_FADE) if own else 0.0
+	if is_equal_approx(want, _shaft_fade):
+		return
+	_shaft_fade = want
+	for part in SHAFT_PARTS:
+		var n := _umbrella.get_node_or_null(part) as Node3D
+		if n == null:
+			continue
+		n.visible = want < 0.99
+		var geos: Array[Node] = n.find_children("*", "GeometryInstance3D", true, false)
+		if n is GeometryInstance3D:
+			geos.append(n)
+		for g in geos:
+			(g as GeometryInstance3D).transparency = want if want < 0.99 else 0.0
 
 
 func _show_umbrella(on: bool) -> void:
@@ -368,11 +400,13 @@ func start_line(line: Node3D, up: bool) -> void:
 	player.velocity = Vector3.ZERO
 	_line = line
 	_line_up = up
+	_on_ladder = line.get("is_ladder") == true
 	_phase = 0
 	_phase_t = 0.0
 	_from = player.global_position
 	_s = _bottom_s(line) if up else 0.0
-	player.emit_signal("line_ride_started", up)
+	if not _on_ladder:
+		player.emit_signal("line_ride_started", up)
 
 
 func stop_line() -> void:
@@ -380,7 +414,9 @@ func stop_line() -> void:
 		return
 	_line = null
 	player.velocity = Vector3.ZERO
-	player.emit_signal("line_ride_finished", _line_up)
+	if not _on_ladder:
+		player.emit_signal("line_ride_finished", _line_up)
+	_on_ladder = false
 
 
 ## Scripted move along the rope; the rope moves with the ship.

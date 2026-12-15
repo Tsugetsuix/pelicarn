@@ -200,7 +200,8 @@ func run():
 	enc.set_option("nook", "burrow")
 	hud.close_options()
 	var floats = nook.find_children("FloatText*", "Label3D", false, false)
-	check(floats.size() > 0 and floats[0].text.begins_with("Nook:"), "floating text: " + (floats[0].text if floats.size() > 0 else "none"))
+	# Round 6 video review: a setting change only presses the station now.
+	check(floats.is_empty(), "no floating words on a setting change (%d)" % floats.size())
 	await create_timer(2.6).timeout
 	await frames(2)
 	check(nook.find_children("FloatText*", "Label3D", false, false).is_empty(), "floating text fades and goes away")

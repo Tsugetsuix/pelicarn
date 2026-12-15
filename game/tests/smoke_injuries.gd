@@ -475,6 +475,8 @@ func check_save():
 func wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
+var _closeup_other = null
+
 func check_closeup():
 	print("6. on the real animal: close shot, kneel, reactions, calm, bandage, careful carry")
 	var CC = load("res://scripts/care/care_closeup.gd")
@@ -497,6 +499,24 @@ func check_closeup():
 		return
 	var cc = CC.current(self)
 	check(cc != null and cc.camera() != null and cc.camera().current, "first aid: the close shot's camera takes over on this machine")
+	if cc:
+		# Round 6: it opens on its spot (not behind the head) and the player's
+		# body and hat are not between the lens and the animal.
+		var cam_now: Vector3 = cc.camera().global_position
+		var shot_at: Vector3 = (cc._frame() * cc._shot_rel).origin
+		check(cam_now.distance_to(shot_at) < 0.05, "first aid: the first frame is already the close shot (%.2f m off)" % cam_now.distance_to(shot_at))
+		var feet: Vector3 = cc._player_spot
+		var pts := Geometry3D.get_closest_points_between_segments(cam_now, c.global_position + Vector3.UP * 0.2,
+			feet + Vector3.UP * 0.1, feet + Vector3.UP * CC.PLAYER_KNEEL_TOP)
+		check(pts[0].distance_to(pts[1]) > CC.PLAYER_RADIUS * 0.8, "first aid: the player's head is not in the way (%.2f m clear)" % pts[0].distance_to(pts[1]))
+		# Another animal walks into the shot: hidden here while it runs.
+		var other = spawn("puffin", cam_now.lerp(c.global_position, 0.45) + Vector3.DOWN * 0.3)
+		await frames(2)
+		other.brain.settle()
+		other.global_position = cam_now.lerp(c.global_position, 0.45) + Vector3.DOWN * 0.3
+		await wait(0.3)
+		check(not other.body_visual.visible, "first aid: another animal in front of the lens is hidden on this machine")
+		_closeup_other = other
 	check(player.has_meta("care_pose") and player.get_meta("care_pose").pose == "kneel", "first aid: the helper kneels by the animal")
 	await wait(1.0)
 	var after: float = Vector2(player.global_position.x - c.global_position.x, player.global_position.z - c.global_position.z).length()
@@ -527,6 +547,12 @@ func check_closeup():
 	check(c.aided and player.carried == c, "after the calm moment it goes into your basket")
 	await wait(0.9)
 	check(CC.current(self) == null and player.camera.current, "the player's own camera is back")
+	if _closeup_other and is_instance_valid(_closeup_other):
+		check(_closeup_other.body_visual.visible, "the hidden animal shows again after the close shot")
+		_closeup_other.queue_free()
+	# Round 6: the carried puffin turns its face out of the basket.
+	var turn: float = absf(angle_difference(0.0, c.body_visual.rotation.y))
+	check(turn > 1.4 and turn < 2.4, "carry: the puffin shows its face and side, not its back (%.2f rad)" % turn)
 	check(not player.has_meta("care_pose") or Engine.get_process_frames() - int(player.get_meta("care_pose").frame) > 3, "and they stand up")
 	check(str(model.get("_clip")) != "idle_tend", "standing again (%s)" % model.get("_clip"))
 	# Careful carry: held out in a deeper basket.

@@ -591,11 +591,15 @@ func _on_seen(animal: Node3D, sid: String) -> void:
 	if Archive.discover(sid):
 		var sp := SpeciesDB.get_species(sid)
 		var total := SpeciesDB.all_ids().size()
-		Events.notify("New species discovered: %s! (%d of %d in your notebook)" % [sp.get("name", sid), Archive.discovered_count(), total])
-		InteractFX.float_text(animal, "New species!")
+		# Round 6 video review: no stamp or stinger while Wren walks the first
+		# rescue; it still goes in the notebook.
+		var quiet := not get_tree().get_nodes_in_group("wren_guide").is_empty()
+		if not quiet:
+			Events.notify("New species discovered: %s! (%d of %d in your notebook)" % [sp.get("name", sid), Archive.discovered_count(), total])
+			InteractFX.float_text(animal, "New species!")
 		var audio := get_node_or_null("/root/Audio")
 		if audio:
-			if audio.has_method("play_stinger"):
+			if audio.has_method("play_stinger") and not quiet:
 				audio.play_stinger("discovery")
 			audio.play_creature_call(sid, animal.global_position)
 		discovered.emit(sid)
