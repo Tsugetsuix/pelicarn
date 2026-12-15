@@ -202,7 +202,38 @@ func run():
 	await put_ship(Vector3(centre.x, 60, centre.z + 330), 0.0)
 	var msgs_before := msgs.size()
 	await set_throttle(3)
-	await seconds(9.0)
+	# Round 7 (video 3:13-3:17): she eases to a stop in front of the wall
+	# (no sudden jump in speed or heading, a little shudder), says what the
+	# sea needs at the helm, then turns slowly to face out.
+	var max_dv := 0.0
+	var max_dyaw := 0.0
+	var max_roll := 0.0
+	var top_speed := 0.0
+	var saw_need := false
+	var last_v: float = flight.speed
+	var last_yaw: float = ship.global_rotation.y
+	var stopped_at := -1.0
+	for i in 60 * 30:
+		await physics_frame
+		var v: float = flight.speed
+		max_dv = maxf(max_dv, absf(v - last_v))
+		max_dyaw = maxf(max_dyaw, absf(angle_difference(last_yaw, ship.global_rotation.y)))
+		max_roll = maxf(max_roll, absf(ship.global_rotation.z))
+		top_speed = maxf(top_speed, v)
+		last_v = v
+		last_yaw = ship.global_rotation.y
+		if flight.barrier_stopping() and helm._dock.visible and String(helm._dock.text).contains("fog lantern"):
+			saw_need = true
+		if stopped_at < 0.0 and top_speed > 5.0 and absf(v) < 0.3:
+			stopped_at = Vector2(ship.global_position.x - centre.x, ship.global_position.z - centre.z).length()
+		if stopped_at >= 0.0 and not flight.barrier_stopping():
+			break
+	print("   top speed %.1f, largest speed step %.2f m/s per frame, largest turn step %.4f rad, shudder roll %.3f, stopped %.1f m out" % [top_speed, max_dv, max_dyaw, max_roll, stopped_at])
+	check(max_dv < 0.5, "she slows down smoothly, no sudden stop (largest step %.2f m/s per frame)" % max_dv)
+	check(max_dyaw < 0.012, "she turns away slowly, no snap (largest step %.4f rad per frame)" % max_dyaw)
+	check(max_roll > 0.004, "a little shudder as she stops (roll %.3f)" % max_roll)
+	check(stopped_at >= 270.0, "she stops before the wall (%.1f m from the island, wall at 270)" % stopped_at)
+	check(saw_need, "the helm names the upgrade the sea needs while she turns back ('%s')" % helm._dock.text)
 	var dist := Vector2(ship.global_position.x - centre.x, ship.global_position.z - centre.z).length()
 	print("   distance from Bramble Isle ", dist)
 	check(dist >= 265.0, "can't fly into the Mistbank")

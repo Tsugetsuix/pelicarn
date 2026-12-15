@@ -45,6 +45,11 @@ var _top: Label
 var _mid: Label
 var _dock: Label
 var _hint: RichTextLabel
+## Round 7: the dock line is ready to use (big, green, pulsing) or says what
+## docking still needs (amber); the island we last said "close enough" for.
+const DOCK_READY_SIZE := 27
+var _dock_ready: bool = false
+var _dock_told: Node3D = null
 
 @onready var ship: Node3D = get_parent()
 
@@ -355,12 +360,23 @@ func _update_hud() -> void:
 		where = "Anchored at %s. Throttle or climb to cast off." % ship.current_anchor.island_name
 	_mid.text = where
 	var cand: Node3D = flight.dock_candidate()
-	if flight.docking:
-		_dock.text = "Docking at %s..." % flight.docking.island_name
-	elif cand:
-		_dock.text = "%s: Dock at %s" % [HudStyle.key_name("interact"), cand.island_name]
-	else:
-		_dock.text = ""
+	var line := _dock_line(flight, near, cand)
+	_dock.text = line[0]
+	_dock_ready = bool(line[1])
+	_dock.add_theme_color_override("font_color", HudStyle.GREEN if _dock_ready else HudStyle.CORAL)
+	_dock.add_theme_font_size_override("font_size", DOCK_READY_SIZE if _dock_ready else 21)
+	# Round 7: "you can dock now" pulses so it can't be missed, and the hint
+	# line says so once when it first becomes possible near an island (this
+	# machine's HUD only).
+	_dock.modulate.a = (0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)) if cand else 1.0
+	if cand and cand != _dock_told:
+		_dock_told = cand
+		var hud := get_tree().get_first_node_in_group("hud")
+		var obj: Variant = hud.get("objective") if hud else null
+		if obj is Node and (obj as Node).has_method("show_hint"):
+			(obj as Node).call("show_hint", "Close enough to dock at %s: {interact}" % cand.island_name, false, 6.0)
+	elif cand == null and near and Vector2(near.global_position.x - ship.global_position.x, near.global_position.z - ship.global_position.z).length() > FlightScript.DOCK_HINT_RANGE:
+		_dock_told = null
 	_dock.visible = _dock.text != ""
 	var esc := "{pause}" if HudStyle.using_gamepad() else "Esc"
 	var leave_key := ("{interact} / %s leave" % esc) if cand == null else ("%s leave" % esc)
@@ -371,6 +387,44 @@ func _update_hud() -> void:
 	var hint := "[center]" + HudStyle.keyify(steer + "  {jump} climb  {crouch} sink" + map_key + "  " + leave_key) + "[/center]"
 	if _hint.text != hint:
 		_hint.text = hint
+
+
+## The helm's dock line: [text, ready]. Round 7 (video 4:03-4:27, 3:13): near
+## an island it always says what docking needs (closer, lower, slower), and a
+## locked island or a sea's wall names the upgrade that opens it.
+func _dock_line(flight: Node, near: Node3D, cand: Node3D) -> Array:
+	if flight.docking:
+		return ["Docking at %s..." % flight.docking.island_name, true]
+	if cand:
+		return ["%s: Dock at %s (the gangway comes down)" % [HudStyle.key_name("interact"), cand.island_name], true]
+	if not flight.free_flight or ship.traveling:
+		return ["", false]
+	var sea: String = flight.barrier_sea if flight.barrier_stopping() else ""
+	if sea != "":
+		var info: Dictionary = UpgradesDB.SEAS.get(sea, {})
+		var up: Dictionary = UpgradesDB.upgrade(str(info.get("upgrade", "")))
+		return ["%s turns her back: the %s needs the %s (Nell builds it at the workbench)." % [str(info.get("barrier", "The weather")).capitalize(),
+			str(info.get("name", "sea")), str(up.get("name", "right upgrade")).to_lower()], false]
+	if near == null:
+		return ["", false]
+	var to := near.global_position - ship.global_position
+	var flat := Vector2(to.x, to.z).length()
+	var problem: String = flight.dock_problem(near)
+	if problem == "locked":
+		if flat > SkyDB.BARRIER_RADIUS + 190.0:
+			return ["", false]
+		return ["%s is locked. %s Nell builds it at the workbench." % [near.island_name, near.locked_reason()], false]
+	if flat > FlightScript.DOCK_HINT_RANGE:
+		return ["", false]
+	match problem:
+		"far":
+			var bearing := fposmod(rad_to_deg(atan2(to.x, -to.z)), 360.0)
+			return ["To dock at %s: fly to its anchor, %d m %s (dock within %d m)." % [near.island_name, int(flat), compass(bearing), int(FlightScript.DOCK_RANGE)], false]
+		"high":
+			return ["To dock at %s: sink lower (%s), %d m above the anchor." % [near.island_name, HudStyle.key_name("crouch"), int(ship.global_position.y - near.global_position.y)], false]
+		"fast":
+			return ["To dock at %s: slow down to %d m/s or less (throttle to Slow or Stop)." % [near.island_name, int(FlightScript.DOCK_MAX_SPEED)], false]
+	return ["", false]
 
 
 # --- Overboard ----------------------------------------------------------------------

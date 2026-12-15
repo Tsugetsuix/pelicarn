@@ -63,6 +63,17 @@ func run():
 	check(look._feathers.size() > 0, "found the feather surfaces (%d)" % look._feathers.size())
 	check(look._balloon.size() > 0, "found the balloon canvas (%d)" % look._balloon.size())
 
+	# --- Round 7 (video 2:12): only from the front, where the doors are.
+	for side in [["beside it, aft", Vector3(-0.2, 0.4, 1.45)], ["beside it, forward", Vector3(-0.2, 0.4, -1.45)],
+			["behind it (over the rail)", Vector3(0.9, 0.4, 0.0)]]:
+		var spot: Vector3 = locker.global_position + ship.global_basis * side[1]
+		player.global_position = spot
+		await frames(3)
+		check(not locker.in_front(spot) and not locker.can_interact(player), "no locker from %s" % side[0])
+	player.global_position = locker.global_position + ship.global_basis * Vector3(-1.4, 0.4, 0.6)
+	await frames(3)
+	check(locker.can_interact(player), "the locker works from in front, a little to one side")
+
 	# --- The locker opens the picker on this machine.
 	var opened := [false]
 	Lv.locker_opened.connect(func(): opened[0] = true)

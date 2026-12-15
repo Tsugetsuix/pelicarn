@@ -58,14 +58,33 @@ func go():
 		"stowed under the head room floor (%s)" % str(stow_pos))
 	var dl: Node3D = g._doors[0][0]
 	check(dl.transform.basis.is_equal_approx(g._doors[0][1].basis), "doors shut")
+	# Round 7 (video 4:22-4:23): the shut doors say why and keep the camera out.
+	var notice: Node = ship.get_node_or_null("ChestDoors/Notice1")
+	var player: Node3D = scene.get_node("Player")
+	check(notice != null and notice.is_in_group("interactable"), "a notice stands on the inside of the doors")
+	if notice:
+		check(notice.can_interact(player) and notice.get_prompt().contains("shut while flying"), "in flight: '%s'" % notice.get_prompt())
+		var said: Array[String] = []
+		var hear := func(t: String) -> void: said.append(t)
+		root.get_node("Events").message.connect(hear)
+		notice.interact(player)
+		root.get_node("Events").message.disconnect(hear)
+		check(said.size() == 1 and said[0].contains("dock") and said[0].contains("glide"), "E says how to get off: dock at the helm or glide off ('%s')" % (said[0] if said.size() else ""))
+	var cam_slab: CollisionObject3D = ship.get_node_or_null("ChestDoorCameraKeepOut")
+	check(cam_slab != null and cam_slab.collision_layer == CameraKeepOut.LAYER, "a camera-only slab keeps the camera off the shut doors")
 
-	# Dock again.
+	# Dock again. While the doors swing open the camera slab is still on.
 	ship.traveling = false
-	run_for(g.SECONDS + 0.5)
+	run_for(g.SECONDS * 0.25)
+	check(cam_slab == null or cam_slab.collision_layer == CameraKeepOut.LAYER, "the camera slab stays on while the doors swing (%.2f open)" % g.doors_open())
+	run_for(g.SECONDS * 0.75 + 0.5)
 	check(is_equal_approx(g.deployed, 1.0), "open again after docking")
 	check(ramp.transform.is_equal_approx(rest), "gangway back exactly where it was")
 	check(ramp.use_collision and vis.visible, "walkable and visible again")
 	check(not dl.transform.basis.is_equal_approx(g._doors[0][1].basis), "doors open")
+	if notice:
+		check(not notice.can_interact(player), "docked: no door notice")
+	check(cam_slab == null or cam_slab.collision_layer == 0, "docked: the camera slab is off")
 
 	# Free flight counts as not docked too.
 	if ship.flight:

@@ -3,8 +3,8 @@ extends Node3D
 ## aboard"): from a bracket on the deck rail straight down to the sea or the
 ## ground. E at its foot ("E: Climb aboard", from the water or standing) takes
 ## the player up and over the rail onto the deck. Two of them, port and
-## starboard, made by attach() (one line in pelicarn_ship.gd _ready), which
-## also adds the invisible side guards (RailGuards) beside the pens and cabins.
+## starboard, made by attach() (one line in pelicarn_ship.gd _ready). The rail
+## guards that used to live here are now HullGuard's (scripts/ship/hull_guard.gd).
 ## While the ship is not docked the ladders are pulled up (hidden, not usable).
 ##
 ## The climb is the winch line's scripted ride (glider.gd start_line/line_step):
@@ -39,12 +39,6 @@ const MAX_LENGTH := 40.0
 const RUNG_STEP := 0.4
 const HALF_WIDTH := 0.32
 
-## Invisible guards along the rails (ship-local z range) where crates, the pump,
-## the broom rack and cabin bunks are steps a player could hop the rail from
-## (the round 6 video: over the side behind the pens). Height above the deck.
-const GUARD_Z := Vector2(9.5, 42.5)
-const GUARD_H := 2.8
-
 ## +1 starboard, -1 port.
 var side: float = 1.0
 ## Tells glider.gd this is a ladder, not the winch line.
@@ -77,23 +71,6 @@ static func attach(ship: Node3D) -> void:
 		l.position = Vector3(s * X_OUT, TOP_Y, Z)
 		l.rotation.y = 0.0
 		ship.add_child(l)
-	_add_guards(ship)
-
-
-static func _add_guards(ship: Node3D) -> void:
-	if ship.has_node("RailGuards"):
-		return
-	var body := StaticBody3D.new()
-	body.name = "RailGuards"
-	ship.add_child(body)
-	for s in [-1.0, 1.0]:
-		var cs := CollisionShape3D.new()
-		cs.name = "Guard" + ("L" if s < 0.0 else "R")
-		var box := BoxShape3D.new()
-		box.size = Vector3(0.3, GUARD_H, GUARD_Z.y - GUARD_Z.x)
-		cs.shape = box
-		cs.position = Vector3(s * 7.85, 8.0 + GUARD_H * 0.5, (GUARD_Z.x + GUARD_Z.y) * 0.5)
-		body.add_child(cs)
 
 
 func _ready() -> void:

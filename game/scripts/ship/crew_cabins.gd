@@ -1,6 +1,6 @@
 extends Node3D
 ## The crew cabins: four small open-fronted cabins on Pelicarn's deck, two on
-## each side between the rear pen and the workshop/galley (ship z 35.6-41.8).
+## each side between the rear pen and the workshop/galley (ship z 36.5-42.3).
 ## One per player (Keepsakes.assign_cabins), each with light personal touches
 ## and a keepsake shelf. Placeholder look built in code; added by
 ## pelicarn_ship.gd (`CrewCabins.attach(ship)`).
@@ -14,13 +14,17 @@ extends Node3D
 const TouchScript := preload("res://scripts/ship/cabin_touch.gd")
 
 ## Ship-local [position, yaw] of each cabin.
+## Round 7: 0.8 m further aft and 0.2 m narrower, so a 1 m gap opens between
+## the rear pen's back glass (z 35.38) and the first cabins: the walkways
+## beside the pens were dead ends and the back deck (workshop, galley,
+## cabins) couldn't be walked to (tests/smoke_deck_paths.gd).
 const SPOTS := [
-	[Vector3(-6.5, 8.0, 37.1), -PI / 2.0],
-	[Vector3(6.5, 8.0, 37.1), PI / 2.0],
-	[Vector3(-6.5, 8.0, 40.3), -PI / 2.0],
-	[Vector3(6.5, 8.0, 40.3), PI / 2.0],
+	[Vector3(-6.5, 8.0, 37.9), -PI / 2.0],
+	[Vector3(6.5, 8.0, 37.9), PI / 2.0],
+	[Vector3(-6.5, 8.0, 40.9), -PI / 2.0],
+	[Vector3(6.5, 8.0, 40.9), PI / 2.0],
 ]
-const WIDTH := 3.0
+const WIDTH := 2.8
 const DEPTH := 2.6
 const HEIGHT := 2.7
 
