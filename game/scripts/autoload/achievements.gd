@@ -601,7 +601,9 @@ func _tick_card(delta: float) -> void:
 		_quiet_shown = 1 if _now() - _last_card_at < CARD_SECONDS * 2.0 else 0
 	_was_quiet = quiet
 	if quiet:
-		var allowed := 0 if _quiet_shown >= 1 else 1
+		# Round 6 video review: even one card during Wren's walk was noise
+		# ("First Page" over her lines). Every card waits for her goodbye.
+		var allowed := 0
 		while _card_queue.size() > allowed:
 			_held.append(_card_queue.pop_at(allowed))
 	elif not _held.is_empty():

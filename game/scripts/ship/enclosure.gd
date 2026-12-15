@@ -376,15 +376,17 @@ func _show_change(setting: String) -> void:
 	_float_at(SETTING_STATION[setting], "%s: %s" % [SETTING_NAMES[setting], LABELS.get(settings[setting], settings[setting])])
 
 
-func _float_at(station_kind: String, text: String) -> void:
+func _float_at(station_kind: String, _text: String) -> void:
 	var at: Node3D = self
 	for c in get_children():
 		if c.get("kind") == station_kind and c.get("enclosure") == self:
 			at = c
 			break
+	# Round 6 video review: floating words cut off at the screen top and
+	# competed with the toasts; the station's press is the feedback now
+	# (`_text` is kept for callers and tests).
 	if at != self:
 		InteractFX.press(at)
-	InteractFX.float_text(at, text, 3.0 if station_kind == "lamp" else 1.7)
 
 
 # --- Hands-on care (see CLAUDE.md "Hands-on care") ----------------------------
@@ -397,13 +399,11 @@ func put_food(item: CareItem) -> bool:
 	var bowl := _station_node("food")
 	if p and p.fed_today and p.ate_right_food:
 		Events.notify("The %s is full and happy. Save the food for tomorrow." % p.species_short_name())
-		InteractFX.float_text(bowl, "Full!", 1.2)
 		return false
 	var food := item.value
 	item.consume()
 	set_option("food", food, true)
 	InteractFX.press(bowl)
-	InteractFX.float_text(bowl, "In the bowl: " + str(LABELS.get(food, food)), 1.4)
 	if p:
 		if not p.feed(food):
 			Events.notify("The %s already had a nibble today. It sniffs the new food and turns away." % p.species_short_name())

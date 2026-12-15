@@ -276,8 +276,11 @@ func run():
 	encB.use_station("lamp"); encB.use_station("lamp")
 	print("   settings=", encB.settings, " met=", h.needs_met())
 	Clock.skip_to_hour(7.0); await frames(2)
-	encB.use_station("food")
-	Clock.skip_to_hour(7.0); await frames(2)
+	for night in 4:
+		if h.recovery >= 100.0:
+			break
+		encB.use_station("food")
+		Clock.skip_to_hour(7.0); await frames(2)
 	print("   recovery=", h.recovery, " state=", h.state)
 	await goto(h.global_position + Vector3(0, 0.3, 1.4), 0.0)
 	await press("interact")
@@ -431,9 +434,16 @@ func check_shell_cay():
 	for id in ids:
 		var c = creature(id)
 		check(is_equal_approx(c.recovery, healed[id]) and c.enclosure != null and Ar.knows(id, "shelter"), "saved health, pen and archive")
-		c.enclosure.use_station("food")
-	Clock.skip_to_hour(7)
-	await frames(5)
+	for night in 4:
+		var all_ready := true
+		for id in ids:
+			if creature(id).recovery < 100.0:
+				all_ready = false
+				creature(id).enclosure.use_station("food")
+		if all_ready:
+			break
+		Clock.skip_to_hour(7)
+		await frames(5)
 	for id in ids:
 		var c = creature(id)
 		check(c.recovery == 100, "ready")
@@ -537,9 +547,14 @@ func check_expedition(id: String, node_name: String):
 		patient = creature(species)
 		check(patient.enclosure == pen and is_equal_approx(patient.recovery, healed_to), species + " save")
 		check(Ar.unknown_needs(species).is_empty() and Ar.knows(species, "bedtime"), species + " archive")
-		pen.use_station("food")
-		Clock.skip_to_hour(7)
-		await frames(3)
+		# Healing takes about two nights with every need met (round 6), a
+		# bit more for long-care species: feed it until it is ready.
+		for night in 4:
+			if patient.recovery >= 100.0:
+				break
+			pen.use_station("food")
+			Clock.skip_to_hour(7)
+			await frames(3)
 		await goto(patient.global_position + Vector3(0, 0.3, 1.2), 0)
 		await press("interact")
 		await goto(patient.found_position + Vector3(1, 0.3, 0), 0)

@@ -53,7 +53,7 @@ const HUT := Vector3(-27.0, 1.5, 12.0)
 const HUT_YAW := 55.0
 ## Spots that must stay walkable and visible: [x, z, radius]. The landing,
 ## Maren's camp, the clues, the spawner spots, the hurt puffin, the gather spot.
-const CLEAR := [[0.0, 40.0, 5.0], [-22.0, 30.0, 3.0], [-25.5, 30.5, 2.5], [14.0, -5.5, 3.0], [10.0, -10.0, 3.0],
+const CLEAR := [[0.0, 40.0, 5.0], [-22.0, 30.0, 3.0], [-25.5, 30.5, 2.5], [7.2, -15.2, 3.0], [10.0, -10.0, 3.0],
 	[14.0, -9.0, 3.0], [25.0, 28.0, 3.0], [-30.0, -15.0, 3.0], [-10.0, 33.0, 3.0], [38.0, -18.0, 3.0]]
 ## Colours (sRGB).
 const TURF := "74ad45"

@@ -52,7 +52,16 @@ func _register(c: Node3D) -> Array:
 
 func _advice(c: Node3D) -> Array:
 	var id: String = c.species_id
-	var out: Array = ["The %s is at %d%% recovery." % [c.species_short_name(), int(c.recovery)]]
+	# Round 6 video review: "0% recovery" right after the rescue read as
+	# failure (the reviewer quit there). Say what happens next instead.
+	var out: Array = []
+	var rec := int(c.recovery)
+	if rec <= 0:
+		out.append("The %s is resting. Animals mend overnight, so sleep in the hammock and look in on it in the morning." % c.species_short_name())
+	elif rec < 100:
+		out.append("The %s is on the mend: about %d%% there." % [c.species_short_name(), rec])
+	else:
+		out.append("The %s is healed and ready to go home." % c.species_short_name())
 	if not c.fed_today:
 		out.append("Don't forget to feed it today.")
 	var met: Array = c.needs_met()

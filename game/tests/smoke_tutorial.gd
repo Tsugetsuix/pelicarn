@@ -304,6 +304,11 @@ func run():
 
 	print("7. hand-off")
 	await wait(0.5)
+	# Round 6: fed but no water yet, so she stays and asks for the water.
+	if enc.settings.get("basin", "") != "sea":
+		check(guide() != null and guide().beat == g.Beat.PEN and guide()._said.has("water"), "fed, no water: Wren stays and asks for seawater")
+		enc.set_option("basin", "sea")
+		await wait(0.5)
 	check(guide() != null and guide().beat == g.Beat.HANDOFF, "after dinner Wren says goodbye")
 	var said_before := chatter
 	var gone := false

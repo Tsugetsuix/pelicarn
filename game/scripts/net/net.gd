@@ -332,7 +332,10 @@ func _on_world_ready(world: Node) -> void:
 	# Hosting and joining live in the menus (title screen "Play together" and
 	# the pause menu); the old F8 panel is only added in debug builds.
 	var hud := world.get_node_or_null("HUD")
-	if OS.is_debug_build() and hud and not hud.has_node("CoopPanel"):
+	# Round 6 video review: it showed in the editor run; now it needs
+	# `-- --coop-panel` (or a --script test run).
+	var want_panel := "--coop-panel" in OS.get_cmdline_user_args() or "--script" in OS.get_cmdline_args()
+	if OS.is_debug_build() and want_panel and hud and not hud.has_node("CoopPanel"):
 		var panel: Node = load("res://scripts/net/coop_panel.gd").new()
 		panel.name = "CoopPanel"
 		hud.add_child(panel)

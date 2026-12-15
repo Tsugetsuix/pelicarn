@@ -13,13 +13,17 @@ const CLEAN_RECOVERY := 4.0
 ## A mid-recovery check at the treatment table is due from this recovery on.
 const MID_TREATMENT_AT := 30.0
 const BASE_RECOVERY := 15.0
-## Nights to heal with every need met (two for species with long care).
-const NIGHTS_TO_HEAL := 1.0
-const NIGHTS_LONG_CARE := 2.0
+## Nights to heal with every need met (more for species with long care).
+## Gemini round 6: was 1, so the mid-recovery check-up never came up.
+const NIGHTS_TO_HEAL := 2.0
+const NIGHTS_LONG_CARE := 3.0
 const WRONG_FOOD_RECOVERY := 5.0
 const RECOVERY_PER_NEED := 12.0
 ## Days in a row without food before the creature passes away.
 const DAYS_WITHOUT_FOOD_LIMIT := 2
+## ...while the crew has never released an animal (the first rescue), one
+## more day of grace (Gemini round 6; guess).
+const FIRST_RESCUE_FOOD_LIMIT := 3
 ## How close to where it was found the creature must be to release it:
 ## anywhere on its home island will do.
 ## Releasing works within this distance of where it was found, or anywhere on
@@ -252,7 +256,20 @@ func get_prompt() -> String:
 		if needs_first_aid():
 			return field_aid.prompt()
 		return "E: Scoop up the " + species_short_name()
+	_refresh_display_name()
 	return super.get_prompt()
+
+
+## Gemini round 6: a healed animal no longer reads "injured X".
+func _refresh_display_name() -> void:
+	if wild_healthy:
+		display_name = species_short_name()
+	elif state == State.READY:
+		display_name = "healed " + species_short_name()
+	elif state == State.IN_CARE or recovery > 0.0:
+		display_name = species_short_name()
+	else:
+		display_name = "injured " + species_short_name()
 
 
 func interact(player: Node3D) -> void:
@@ -658,6 +675,7 @@ func on_dropped(world: Node, spot: Vector3, facing_y: float) -> void:
 func get_carry_prompt(player: Node3D) -> String:
 	if _can_release(player):
 		return "E: Release the " + species_short_name()
+	_refresh_display_name()
 	return "E: Put down " + display_name
 
 
@@ -904,15 +922,28 @@ func _on_day_started(_day: int) -> void:
 			Events.notify("The %s is up and about again. It looks ready to go home!" % species_short_name())
 	elif state == State.IN_CARE:
 		days_unfed += 1
-		if days_unfed >= DAYS_WITHOUT_FOOD_LIMIT:
+		var limit := starve_limit()
+		if days_unfed >= limit:
 			_pass_away()
 			return
-		Events.notify("The %s went hungry yesterday." % species_short_name())
+		if days_unfed == limit - 1:
+			# Gemini round 6: a clear warning before the last day.
+			Events.notify("The %s went hungry again and is very weak. Feed it today, or it won't last the night." % species_short_name())
+		else:
+			Events.notify("The %s went hungry yesterday." % species_short_name())
 	fed_today = false
 	ate_right_food = false
 	fed_at = -1.0
 	treat_today = false
 	company = 0.0
+
+
+## Days without food it can survive: more grace before the crew's first release.
+func starve_limit() -> int:
+	for id in Archive.data:
+		if int(Archive.data[id].get("rescues", 0)) > 0:
+			return DAYS_WITHOUT_FOOD_LIMIT
+	return FIRST_RESCUE_FOOD_LIMIT
 
 
 func _pass_away() -> void:

@@ -241,10 +241,32 @@ func _think(dt: float) -> void:
 		Beat.PEN:
 			if not bool(patient.get("registered")):
 				_register()
+			if bool(patient.get("fed_today")) and not _water_done():
+				if not _said.has("water"):
+					_beat_time = 0.0
+				_say_once("water")
+				# Never keep her forever: she trusts you with it after a while.
+				if _beat_time > OpeningDB.WATER_WAIT_MAX:
+					_set_beat(Beat.HANDOFF)
 		Beat.HANDOFF:
 			if (_path.is_empty() and _path_key == "desk") or _beat_time > OpeningDB.HANDOFF_MAX:
 				_finish()
 	_check_stuck(dt)
+
+
+## True when the patient's basin holds what it needs (or it needs none).
+func _water_done() -> bool:
+	if patient == null:
+		return true
+	var pen: Node = patient.get("enclosure")
+	if pen == null:
+		return false
+	var id := str(patient.get("species_id"))
+	for need_id in SpeciesDB.need_ids(id):
+		var n: Dictionary = SpeciesDB.need(id, need_id)
+		if str(n.get("setting", "")) == "basin":
+			return bool(pen.call("meets", "basin", n.get("value")))
+	return true
 
 
 ## The furthest beat the game state says we have reached.
@@ -254,7 +276,10 @@ func _implied_beat() -> int:
 	if int(patient.get("state")) == 2:  # ready to go home
 		return Beat.HANDOFF
 	if patient.get("enclosure") != null or int(patient.get("state")) != 0:
-		if bool(patient.get("fed_today")) or float(patient.get("recovery")) > 0.0:
+		# Round 6 video review: she left while the pen still had no water.
+		# Now she stays until it is fed and its basin is right.
+		if float(patient.get("recovery")) > 0.0 \
+				or (bool(patient.get("fed_today")) and _water_done()):
 			return Beat.HANDOFF
 		return Beat.PEN
 	if bool(patient.get("registered")) and (int(patient.get("treatments")) > 0 or bool(patient.get("in_treatment"))):
@@ -448,6 +473,14 @@ func _move(delta: float) -> void:
 			look = follower.global_position if follower else look
 		elif crouch and patient:
 			look = patient.global_position
+		# Round 6 video review: she stood right in the camera. Standing, she
+		# keeps a step back from the nearest player (islands only).
+		if listener and not crouch and not _on_ship_part(global_position):
+			var away := global_position - listener.global_position
+			away.y = 0.0
+			if away.length() < OpeningDB.PERSONAL_DIST and away.length() > 0.01:
+				_steer_step(global_position + away.normalized() * 0.8, OpeningDB.WALK_SPEED * 0.5, delta)
+				move_speed = 0.0
 		if look != Vector3.INF:
 			_face_towards(look, delta)
 		_stuck_t = 0.0

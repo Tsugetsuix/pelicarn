@@ -42,3 +42,18 @@ Recording notes for Romke (not game fixes): record fullscreen from an exported b
 26. **People and feel**: animation weight, hands on the animal during first aid, conversation framing. v1 push 5.
 27. **Show the flying ship earlier** in the opening (a short arrival flight before Puffin Isle, or the title screen camera).
 28. **Shorter wait on the loading picture** and a softer jump from picture to game.
+
+## Second review (5:02 fullscreen run) and Gemini's care-cycle report: what was built
+
+Built on 2026-12-15 together with tiers 1-2 above:
+
+- Back deck reachable again: pen C moved 1 m aft so both walkways round it open (aft corner props plus the PR 39 glass walls had closed them); `tests/smoke_deck_paths.gd` walks the whole deck.
+- Quiet opening: no achievement cards at all while Wren walks the first rescue (they come as one card after her goodbye), no "New species" stamp or stinger, clues hidden and unusable.
+- The shelter clue moved ~11 m from the hurt puffin, to the burrow mounds up the hill (Gemini: it stole E from first aid).
+- No floating "+N% healing" or "Basin: seawater" words; the stations only press, and the table says "patched up, will mend faster tonight".
+- The archivist never says "0% recovery": "resting, mends overnight, sleep and look in on it in the morning".
+- Wren stays until the pen has food and the right water ("Now water: fill a bucket at the pump..."), then says it mends while it sleeps; she keeps 2.2 m from you when standing.
+- Stale tips: "Pour it into a basin" goes once your bucket is empty; first-aid lines no longer say "can be lifted" after it's in the basket; "worn out, now's your chance" only when someone can see it.
+- Gemini: a healed animal reads "healed puffin", not "injured puffin"; toasts never draw inside the dialogue box; healing takes two nights with every need met (so the check-up happens); a hungry patient gets a clear "very weak, feed it today" warning, and before the crew's first release it survives one more hungry day.
+- F8 co-op test panel only with `-- --coop-panel`.
+- Not done yet: stronger look for the hurt puffin, the dark diagram card behind table mini-games, glider shot gold pole (ship part), standing on a covered roof pulls the camera in.

@@ -727,7 +727,9 @@ func _flee_step(delta: float) -> void:
 		_set_state(S.TIRED)
 		_timer = float(p.tired_time)
 		alert = 0.0
-		Events.notify("The %s is worn out and sits down, panting. Now's your chance!" % str(creature.call("species_short_name")))
+		# Round 6 video review: only when someone can see it sit down.
+		if _someone_sees_me():
+			Events.notify("The %s is worn out and sits down, panting. Now's your chance!" % str(creature.call("species_short_name")))
 		return
 	if alert < FLEE_END and _dash_t <= 0.0:
 		_set_state(S.IDLE)
@@ -1516,3 +1518,26 @@ func _puppet_step(delta: float) -> void:
 	var k := 1.0 - exp(-12.0 * delta)
 	creature.global_position = creature.global_position.lerp(_net_pos, k)
 	creature.global_rotation = Vector3(0.0, lerp_angle(creature.global_rotation.y, _net_yaw, k), 0.0)
+
+
+## Within TIRED_NOTE_RANGE of a player who faces it (within TIRED_NOTE_CONE).
+const TIRED_NOTE_RANGE := 30.0
+const TIRED_NOTE_CONE := 70.0
+
+
+func _someone_sees_me() -> bool:
+	if creature == null or not creature.is_inside_tree():
+		return false
+	for pl in creature.get_tree().get_nodes_in_group("player"):
+		var player := pl as Node3D
+		if player == null:
+			continue
+		var to := creature.global_position - player.global_position
+		to.y = 0.0
+		if to.length() > TIRED_NOTE_RANGE:
+			continue
+		if to.length() < 3.0 or not player.has_method("look_dir"):
+			return true
+		if rad_to_deg((player.call("look_dir") as Vector3).angle_to(to.normalized())) <= TIRED_NOTE_CONE:
+			return true
+	return false

@@ -538,7 +538,7 @@ hat_color = Color(0.95, 0.78, 0.1, 1)
 [node name="Clues" type="Node3D" parent="." unique_id=203974744]
 
 [node name="ShelterClue" parent="Clues" unique_id=1489334223 instance=ExtResource("7_clue")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 2.82, -5.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 2.82, -15.2)
 need_id = "shelter"
 
 [node name="BathClue" parent="Clues" unique_id=1890733440 instance=ExtResource("7_clue")]

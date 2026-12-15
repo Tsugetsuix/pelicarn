@@ -214,8 +214,8 @@ func finish_for(peer: int, score: float) -> void:
 	c.call("apply_treatment", score)
 	var bonus := int(round(float(c.get("treat_bonus")) * 100.0))
 	var verdict := "Perfect work!" if score >= 0.85 else ("Nicely done." if score >= 0.5 else "A bit wobbly, but it's done.")
-	Events.notify("%s The %s heals %d%% faster now." % [verdict, c.call("species_short_name"), bonus])
-	InteractFX.float_text(self, "+%d%% healing" % bonus, 1.4)
+	# Round 6 video review: no floating numbers; one plain line instead.
+	Events.notify("%s The %s is patched up and will mend faster tonight." % [verdict, c.call("species_short_name")] if bonus > 0 else "%s The %s is patched up." % [verdict, c.call("species_short_name")])
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_creature_call"):
 		audio.play_creature_call(str(c.get("species_id")), c.global_position)
