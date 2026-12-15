@@ -172,6 +172,11 @@ static func return_fresh(item: CareItem) -> void:
 		progress.add_pantry(item.value, 1)
 
 
+## Shorter food names for the picker when "(3 fresh)" follows them.
+const FRESH_SHORT := {"shellfish": "mussels and crabs", "sea_greens": "seaweed", "worms_grubs": "grubs and snails",
+	"night_nectar": "night nectar", "whole_fish": "whole fish", "cloud_moss": "cloud moss", "insects": "insects and worms"}
+
+
 ## The food labels with the fresh portions waiting in the pantry
 ## ("berries (3 fresh)"), so the picker shows what was gathered.
 static func fresh_labels(labels: Dictionary) -> Dictionary:
@@ -182,7 +187,8 @@ static func fresh_labels(labels: Dictionary) -> Dictionary:
 	for food in progress.pantry:
 		var n: int = progress.pantry_count(food)
 		if n > 0:
-			out[food] = "%s (%d fresh)" % [labels.get(food, str(food).replace("_", " ")), n]
+			var short_name: String = FRESH_SHORT.get(food, labels.get(food, str(food).replace("_", " ")))
+			out[food] = "%s (%d fresh)" % [short_name, n]
 	return out
 
 
