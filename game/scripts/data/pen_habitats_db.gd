@@ -70,7 +70,7 @@ const PATCHES := {
 	"snow": {"base": "e8eef2", "edge": "c9d3da", "bits": "lump", "colors": ["f5f8fa", "dfe7ee", "ffffff"], "density": 6.0, "size": Vector2(0.18, 0.4)},
 	"cobbles": {"base": "6f685e", "edge": "5e574e", "bits": "sett", "colors": ["9e978c", "847c70", "a9a397", "6f685e"], "density": 14.0, "size": Vector2(0.22, 0.3)},
 	"cloud": {"base": "d9d4e6", "edge": "b9b3cc", "bits": "lump", "colors": ["eeeaf6", "cfc7e3", "f6f0ff"], "density": 7.0, "size": Vector2(0.16, 0.34)},
-	"straw": {"base": "c9a85a", "edge": "a98a48", "bits": "straw", "colors": ["e0c271", "c7a24e", "efd89a"], "density": 34.0, "size": Vector2(0.22, 0.4)},
+	"straw": {"base": "a8863e", "edge": "8f7034", "bits": "straw", "colors": ["c49a40", "a88638", "d2ad58", "947430"], "density": 34.0, "size": Vector2(0.22, 0.4)},
 	# Nook beds and basin surrounds.
 	"earth": {"base": "5e4128", "edge": "6f5a3a", "bits": "crumb", "colors": ["7a5634", "4a3220", "8a6440"], "density": 22.0, "size": Vector2(0.04, 0.1)},
 	"leaves": {"base": "6a4426", "edge": "5e3e22", "bits": "leaf", "colors": ["c4732e", "d9a541", "9a4f24", "b98a3e", "c4462a"], "density": 60.0, "size": Vector2(0.14, 0.24)},
@@ -85,7 +85,7 @@ const PATCHES := {
 }
 
 ## The most bits one patch gets (one MultiMesh, cheap either way).
-const MAX_BITS := 450
+const MAX_BITS := 700
 
 ## The habitat's ground patch: centre (pen-local x, z), half sizes, and how
 ## ragged its rim is. It covers the back two thirds of the floor; the doorway
