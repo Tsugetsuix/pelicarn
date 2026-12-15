@@ -36,6 +36,19 @@ func look(target: Vector3, from_dir: Vector3, dist: float, pitch: float = -18.0)
 	player.get_node("CameraPivot").global_rotation = Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0)
 	player.get_node("Visual").global_rotation = Vector3(0, deg_to_rad(yaw + 180.0), 0)
 
+## A camera of its own (the player's would stand in the way): `dist` from the
+## target towards `from_dir`, `height` up, looking at it.
+var cam: Camera3D
+func frame(target: Vector3, from_dir: Vector3, dist: float, height: float):
+	if cam == null:
+		cam = Camera3D.new()
+		cam.fov = 55.0
+		scene.add_child(cam)
+	var d := Vector3(from_dir.x, 0, from_dir.z).normalized()
+	cam.global_position = target + d * dist + Vector3.UP * height
+	cam.look_at(target + Vector3.UP * 0.4)
+	cam.current = true
+
 func centre_of(island_id: String) -> Vector3:
 	for a in get_nodes_in_group("anchor"):
 		if a.island_id == island_id:
@@ -48,13 +61,15 @@ func spot(island_id: String, kind: String):
 			return s
 	return null
 
-func ripe_and_picked(island_id: String, kind: String, name: String, from := Vector3(1, 0, 1), dist := 3.2):
+func ripe_and_picked(island_id: String, kind: String, name: String, from := Vector3(1, 0, 1), dist := 3.6):
 	var s = spot(island_id, kind)
 	if s == null:
 		print("no ", kind, " on ", island_id)
 		return
 	prog.gathered[s.spot_id] = 0.0
-	look(s.global_position, from, dist, -22.0)
+	# Stand the player beside it (so the island is built around), out of shot.
+	look(s.global_position, -from, 3.0, -22.0)
+	frame(s.global_position, from, dist, dist * 0.55)
 	await frames(40)
 	await shot(name + "_ripe")
 	prog.gathered[s.spot_id] = 99999.0
@@ -84,6 +99,7 @@ func go():
 		prog.gathered[f.spot_id] = 0.0
 		var back: Vector3 = (f.global_position - f.water_point) * Vector3(1, 0, 1)
 		look(f.global_position, back.normalized().rotated(Vector3.UP, 0.6), 4.5, -15.0)
+		frame(f.global_position.lerp(f.water_point, 0.4), back.normalized().rotated(Vector3.UP, 1.0), 6.0, 2.6)
 		await frames(40)
 		await shot("fishing_spot")
 		player.global_position = f.global_position + back.normalized() * 1.0 + Vector3.UP * 0.5
@@ -108,7 +124,8 @@ func go():
 	if m:
 		prog.gathered[m.spot_id] = 0.0
 		clock.time_of_day = 22.5
-		look(m.global_position, Vector3(1, 0, 1), 3.0, -25.0)
+		look(m.global_position, Vector3(-1, 0, -1), 3.0, -25.0)
+		frame(m.global_position, Vector3(1, 0, 1), 2.6, 1.4)
 		await frames(60)
 		await shot("moonflower_night")
 		clock.time_of_day = 12.0
@@ -131,6 +148,8 @@ func go():
 			break
 	if crate:
 		look(crate.global_position, Vector3(0, 0, 1), 2.5)
+		cam.current = false
+		player.get_node("CameraPivot/SpringArm3D/Camera3D").current = true if player.has_node("CameraPivot/SpringArm3D/Camera3D") else false
 		await frames(20)
 		var hud = scene.get_node("HUD")
 		hud.open_options(crate, "pick", true)

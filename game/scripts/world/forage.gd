@@ -34,6 +34,8 @@ const ANCHOR_OFFSET := Vector3(0, 0, 80)
 const SHIP_CLEAR := 45.0
 const SPACING := 7.0
 const OTHER_CLEAR := 3.5
+## Free air needed over a spot (huts, walls, trees and cliff faces keep out).
+const CLEAR_RADIUS := 1.1
 ## Hand-built islands: land spots are looked for this far from the centre.
 const LAND_RING := Vector2(6.0, 55.0)
 
@@ -471,11 +473,33 @@ func _clear(p: Vector3, placed: Array, anchor: Vector3) -> bool:
 	for q in placed:
 		if (q as Vector3).distance_to(p) < SPACING:
 			return false
+	if _crowded(p):
+		return false
 	for n in get_tree().get_nodes_in_group("interactable"):
 		if n is Node3D and not (n is ForageSpot) and (n as Node3D).is_inside_tree() \
 				and (n as Node3D).global_position.distance_to(p) < OTHER_CLEAR:
 			return false
 	return true
+
+
+## Something solid stands where the spot would go (a hut, a wall, a tree, a
+## cliff face): a ball of free air is needed above the ground.
+func _crowded(p: Vector3) -> bool:
+	var world := _world() as Node3D
+	if world == null:
+		return false
+	var ball := SphereShape3D.new()
+	ball.radius = CLEAR_RADIUS
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.transform = Transform3D(Basis(), p + Vector3.UP * (CLEAR_RADIUS + 0.45))
+	q.collide_with_areas = false
+	for hit in world.get_world_3d().direct_space_state.intersect_shape(q, 4):
+		var col: Object = hit.get("collider")
+		if col is Node and ((col as Node).is_in_group("player") or (col as Node).is_in_group("wildlife") or (col as Node).is_in_group("creature")):
+			continue
+		return true
+	return false
 
 
 func _island_node(island_id: String) -> Node:

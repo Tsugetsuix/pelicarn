@@ -19,6 +19,10 @@ extends Node3D
 var water_point: Vector3 = Vector3.ZERO
 ## Medicine herbs: which herb (ForageDB.MEDICINES), from the kind.
 
+## Bigger than life, so a ripe spot reads from a distance (looks only).
+const LOOK_SCALE := {"bush": 1.35, "herb": 1.6, "greens": 1.5, "moonflower": 1.5, "hazel": 1.2, "log": 1.15,
+	"lichen": 1.2, "pool": 1.2, "seaweed": 1.2}
+
 var _ripe_node: Node3D
 var _bare_node: Node3D
 var _ripples: Node3D
@@ -202,7 +206,7 @@ func _build() -> void:
 			_ball(base, Vector3(0, 0.85, 0), 0.5, leaf.lightened(0.08))
 			for i in 18:
 				var p := _on_shell(r, Vector3(0, 0.7, 0), Vector3(0.75, 0.55, 0.75))
-				_ball(_ripe_node, p, 0.065, Color(0.82, 0.12, 0.3))
+				_ball(_ripe_node, p, 0.08, Color(0.86, 0.1, 0.28))
 		"greens":
 			for i in 7:
 				var a := TAU * i / 7.0
@@ -351,8 +355,10 @@ func _build() -> void:
 			var fish := _ball(_jump, Vector3.ZERO, 0.1, Color(0.75, 0.8, 0.85))
 			fish.scale = Vector3(2.2, 0.8, 0.7)
 			_jump.visible = false
+	var grow: float = LOOK_SCALE.get(String(info().get("look", "")), 1.0)
 	for n in [base, _ripe_node, _bare_node]:
 		n.add_to_group("no_toon")
+		n.scale = Vector3.ONE * grow
 
 
 ## A point on an ellipsoid shell around `c` (upper half), for berries etc.
