@@ -62,7 +62,7 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
 	col.add_child(HudStyle.ink_label("Make the ship yours", 30, true))
-	_count_label = HudStyle.ink_label("", 15, false, HudStyle.INK_MUTED)
+	_count_label = HudStyle.ink_label("", 17, false, HudStyle.INK_MUTED)
 	_count_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_count_label)
 	var scroll := ScrollContainer.new()
@@ -75,7 +75,7 @@ func _build() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_list)
-	_foot = HudStyle.ink_label("", 14, false, HudStyle.INK_MUTED)
+	_foot = HudStyle.ink_label("", 16, false, HudStyle.INK_MUTED)
 	col.add_child(_foot)
 	panel.visible = false
 
@@ -147,7 +147,7 @@ func _fill() -> void:
 	_count_label.text = ("Every animal you set free unlocks more. The crew has set %d free so far." % freed) \
 		if freed != 1 else "Every animal you set free unlocks more. The crew has set 1 free so far."
 	for part in LiveryDB.PART_KEYS:
-		var title := HudStyle.ink_label(str(LiveryDB.PARTS[part][0]).to_upper(), 15, true, HudStyle.BRASS_INK)
+		var title := HudStyle.ink_label(str(LiveryDB.PARTS[part][0]).to_upper(), 17, true, HudStyle.BRASS_INK)
 		_list.add_child(title)
 		var grid := GridContainer.new()
 		grid.columns = 4
@@ -175,7 +175,7 @@ func _swatch_button(part: String, i: int, opt: Array, lv: Node) -> Button:
 	b.expand_icon = false
 	b.clip_text = true
 	b.add_theme_font_override("font", HudStyle.body_font())
-	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_font_size_override("font_size", 15)  # round 6: labels one size up (was 13)
 	var unlocked: bool = lv.is_unlocked(part, i)
 	b.disabled = not unlocked
 	if unlocked:

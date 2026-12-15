@@ -18,8 +18,13 @@ uniform float wave_scale = 1.0;           // <1 = longer waves
 uniform float wave_speed = 0.6;
 uniform float sparkle_strength = 1.4;
 uniform float streak_strength : hint_range(0.0, 1.0) = 0.12;
-uniform float whitecap_strength : hint_range(0.0, 1.0) = 0.75;   // white crests on the waves
-uniform float shore_lines : hint_range(0.0, 1.0) = 1.0;          // foam lines rolling to the shore
+uniform float whitecap_strength : hint_range(0.0, 1.0) = 0.3;    // white crests on the waves (round 6: was 0.75, "broad white streaks")
+uniform float whitecap_near : hint_range(0.0, 80.0) = 30.0;      // metres: crests fade out closer than this (at swimming height they stretched into huge white bands)
+uniform float whitecap_low_cam : hint_range(0.0, 20.0) = 6.0;    // camera height (m above the sea) below which crests fade further
+uniform float shore_lines : hint_range(0.0, 1.0) = 0.6;          // foam lines rolling to the shore (round 6: was 1.0)
+uniform float body_clear : hint_range(0.0, 1.0) = 0.85;           // how clear the water stays over a swimmer, hull or rock face just under the surface
+uniform float body_depth : hint_range(0.1, 6.0) = 2.0;           // metres: fully clear down to half this, back to the normal sea by this depth (keep under the sea floor depth near islands, ~2.6 m)
+uniform float body_alpha : hint_range(0.0, 1.0) = 0.2;           // opacity of the water over such things (the shallows over sand are shallow_alpha)
 uniform float glitter_strength : hint_range(0.0, 4.0) = 1.6;     // twinkling sun glints
 uniform float tint_strength : hint_range(0.0, 1.0) = 0.35;       // slow teal/blue colour patches
 uniform vec3 tint_color : source_color = vec3(0.10, 0.52, 0.60);
@@ -166,6 +171,10 @@ void fragment() {
 		float dash2 = smoothstep(0.62, 0.66, n2);
 		float cap = max(min(c1, 1.0) * dash1, c2 * dash2 * 0.8);
 		cap *= 1.0 - smoothstep(90.0, 220.0, view_dist);
+		// Never right in front of the camera, and less of it from swimming height.
+		float cam_h = INV_VIEW_MATRIX[3].y - world_pos.y;
+		cap *= smoothstep(whitecap_near * 0.4, whitecap_near, view_dist);
+		cap *= mix(0.35, 1.0, smoothstep(1.0, whitecap_low_cam, cam_h));
 		cap *= smoothstep(0.2, 0.7, dt);
 		foam = max(foam, cap * whitecap_strength);
 	}
@@ -182,11 +191,17 @@ void fragment() {
 		glitter = dot_ * tw * step(0.8, gr) * (1.0 - smoothstep(40.0, 90.0, view_dist)) * (1.0 - foam);
 	}
 
+	// Steep things just under the surface (a swimmer's body, the hull, a rock face):
+	// clear water with a little deep-blue tint, so a swimmer keeps their colours
+	// instead of turning into a pale turquoise ghost.
+	float body = (1.0 - flatness) * (1.0 - smoothstep(body_depth * 0.5, body_depth, depth)) * body_clear;
+	col = mix(col, mix(deep_color, shallow_color, 0.35), body);
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
 	ROUGHNESS = 0.4;
 	SPECULAR = 0.25;
 	ALPHA = mix(shallow_alpha, 1.0, smoothstep(0.0, 0.5, dt));
+	ALPHA = mix(ALPHA, body_alpha, body);
 	ALPHA = max(ALPHA, foam);
 	// Air: the far sea settles into the same haze as the islands.
 	haze_keep = 1.0;

@@ -30,6 +30,8 @@ const LANDING := Vector3(0, 1.5, 28)
 const CELL := 1.25
 const MAX_GRID := 181
 ## Chimney tops of the houses (local), for smoke; [height above the house's base].
+## Round 6 look fix: only every Nth chimney smokes (a row of identical plumes looked mechanical).
+const CHIMNEY_SMOKE_EVERY := 2
 const CHIMNEY := {"house_a": Vector3(1.4, 8.5, -0.9), "house_b": Vector3(1.4, 8.5, -0.9), "house_c": Vector3(1.4, 6.3, -0.9)}
 
 ## theme -> [top colour, lip/side colour, beach colour, ground kind, path colour]
@@ -354,8 +356,9 @@ func build_theme(theme_name: String, habitats: Array) -> void:
 		if c is Node3D and not c.has_meta("follow"):
 			var n3 := c as Node3D
 			n3.position.y += _height_at(Vector3(n3.position.x, 0, n3.position.z)) - TOP
-	for c in _chimneys:
-		FxKit.attach(amb, "chimney_smoke", c)
+	for i in _chimneys.size():
+		if i % CHIMNEY_SMOKE_EVERY == 0:
+			FxKit.attach(amb, "chimney_smoke", _chimneys[i])
 	if parent:
 		parent.set_meta("areas", get_areas())
 		_settle_parent.call_deferred()

@@ -17,9 +17,10 @@ global uniform vec4 pelicarn_push_2;
 global uniform vec4 pelicarn_push_3;
 
 uniform vec3 dry_tip : source_color = vec3(0.86, 0.78, 0.48);
-uniform float root_dark : hint_range(0.0, 1.0) = 0.68;
+uniform float root_dark : hint_range(0.0, 1.0) = 0.84;  // root shade (round 6: was 0.68, the dark roots made the carpet noisy)
 uniform float tip_light : hint_range(0.5, 2.0) = 1.06;
-uniform float calm : hint_range(0.0, 1.0) = 0.42;  // takes the edge off very saturated ground colours (round 5: was 0.3, the meadow looked fluorescent)
+uniform float calm : hint_range(0.0, 1.0) = 0.5;  // takes the edge off very saturated ground colours (round 5: 0.3 -> 0.42, round 6: 0.5, still "fluorescent")
+uniform float blade_contrast : hint_range(0.0, 0.3) = 0.06;  // light/dark difference across one blade (round 6: was 0.12, read as sharp edges)
 uniform float sway = 0.09;          // metres at the tip
 uniform float gust_strength = 0.8;
 uniform vec2 wind_dir = vec2(0.93, 0.37);
@@ -74,12 +75,12 @@ void fragment() {
 	vec3 root_c = base * mix(root_dark, 0.75, inst.a);
 	vec3 c = mix(root_c, tip, smoothstep(0.0, 1.0, hgt));
 	// A soft highlight down one side of the blade.
-	c *= 0.94 + 0.12 * side_u;
+	c *= 1.0 - blade_contrast * 0.5 + blade_contrast * side_u;
 	ALBEDO = c;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.25;
 	BACKLIGHT = c * 0.5;
 	// Contact shade towards the roots.
-	AO = mix(0.6, 1.0, hgt);
+	AO = mix(0.75, 1.0, hgt);
 	AO_LIGHT_AFFECT = 0.15;
 }
