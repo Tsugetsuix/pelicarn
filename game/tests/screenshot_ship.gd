@@ -4,7 +4,8 @@ extends SceneTree
 #   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --resolution 1600x900 --script res://tests/screenshot_ship.gd
 # Saves /tmp/shots/ship_*.png. Cameras are given in ship space (Godot units).
 # Extra args after --: view names to take only those; "stowed" shows the ship as
-# in flight (gangway in, doors shut), saved as ship_<view>_stowed.png.
+# in flight (gangway in, doors shut), saved as ship_<view>_stowed.png; "night"
+# sets the clock to 21:30 (lit lanterns, string bulbs), saved as <view>_night.png.
 var scene; var ship
 
 const VIEWS := {
@@ -56,6 +57,10 @@ func go():
 				ship.traveling = true
 				g.deployed = 0.0
 				g._apply()
+		elif a == "night":
+			suffix += "_night"
+			root.get_node("GameClock").skip_to_hour(21.5)
+			await frames(40)
 		else:
 			only.append(a)
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")

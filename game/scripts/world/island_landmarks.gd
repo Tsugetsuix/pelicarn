@@ -214,8 +214,17 @@ func _blooms(area: String, cols: Array, n: int, per: int, spread := 1.6, size :=
 	_scatter_blooms(pts, cols, per, spread, size, lift)
 
 
-func _scatter_blooms(pts: Array, cols: Array, per: int, spread: float, size: float, lift: float) -> void:
+## Second pass: blooms are bigger (eye-level flowers read as blobs otherwise).
+const BLOOM_SIZE := 1.25
+const BLOOM_DENSITY := 2.0
+
+
+func _scatter_blooms(pts: Array, cols: Array, per: int, spread: float, size: float, lift: float, absolute := false) -> void:
 	var xf: Array = [[], [], [], []]
+	if per > 1:
+		per = int(ceil(per * BLOOM_DENSITY))
+		size *= BLOOM_SIZE
+		spread *= 0.85
 	for c: Vector3 in pts:
 		var ci := _rng.randi() % cols.size()
 		for k in per:
@@ -223,7 +232,7 @@ func _scatter_blooms(pts: Array, cols: Array, per: int, spread: float, size: flo
 			var p: Vector3 = c + Vector3(sin(a), 0, cos(a)) * spread * sqrt(_rng.randf())
 			if _terrain.is_water(p) or _path_d(p) < 0.6:
 				continue
-			p.y = _terrain.ground_y(p) + lift
+			p.y = (p.y if absolute else _terrain.ground_y(p)) + lift
 			var s := size * _rng.randf_range(0.7, 1.4)
 			xf[ci % 4].append(Transform3D(Basis.from_scale(Vector3(s, s * 0.8, s)), p))
 	for i in mini(cols.size(), 4):
@@ -251,22 +260,167 @@ func _scatter_blooms(pts: Array, cols: Array, per: int, spread: float, size: flo
 ## Blooms along the landing path and beside the landing (clutter near where
 ## everyone walks): a few clumps either side of the first stretch of path.
 func _path_blooms(cols: Array, n: int) -> void:
+	n = int(n * 1.6)
 	var paths: Variant = _terrain.get("paths")
 	if not (paths is Array) or paths.is_empty():
 		return
 	var pts: Array = []
-	for k in n * 4:
+	for k in n * 6:
 		var line: PackedVector3Array = paths[_rng.randi() % paths.size()]
 		if line.size() < 3:
 			continue
 		var q: Vector3 = line[_rng.randi() % line.size()]
 		var a := _rng.randf() * TAU
 		var p := q + Vector3(sin(a), 0, cos(a)) * _rng.randf_range(2.0, 4.0)
-		if _ok(p, 0.0, 0.6, false) and Vector2(p.x, p.z - 28).length() < 40.0:
+		if _ok(p, 0.0, 0.6, false) and Vector2(p.x, p.z - 28).length() < 55.0:
 			pts.append(p)
 		if pts.size() >= n:
 			break
-	_scatter_blooms(pts, cols, 7, 1.2, 0.28, 0.2)
+	_scatter_blooms(pts, cols, 8, 1.3, 0.3, 0.2)
+	_landing_blooms(cols)
+
+
+## Wide drifts of bloom on the meadow round the landing, where everyone stands
+## (the landing's own disc stays bare).
+func _landing_blooms(cols: Array) -> void:
+	var pts: Array = []
+	for k in 120:
+		var a := _rng.randf() * TAU
+		var p := LANDING + Vector3(sin(a), 0, cos(a)) * _rng.randf_range(LANDING_CLEAR + 1.0, LANDING_CLEAR + 12.0)
+		p.y = _terrain.ground_y(p)
+		if _ok(p, 0.0, 0.6, false):
+			pts.append(p)
+		if pts.size() >= 12:
+			break
+	_scatter_blooms(pts, cols, 9, 1.6, 0.3, 0.2)
+
+
+
+## A flat strip that hugs the ground (path, trail): painted, no collision.
+func _strip(pts: Array, width: float, col: Color, nm: String, lift := 0.1) -> void:
+	# Subdivide so it follows the ground.
+	var dense: Array = []
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var n := maxi(1, int(ceil(a.distance_to(b) / 1.5)))
+		for k in n:
+			dense.append(a.lerp(b, float(k) / n))
+	dense.append(pts[pts.size() - 1])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var left: Array = []
+	var right: Array = []
+	for i in dense.size():
+		var t: Vector3 = (dense[mini(i + 1, dense.size() - 1)] - dense[maxi(i - 1, 0)])
+		t.y = 0.0
+		t = t.normalized()
+		var nrm := Vector3(-t.z, 0, t.x)
+		var w := width * 0.5 * (1.0 + 0.12 * sin(i * 1.7))
+		var c: Vector3 = dense[i]
+		var l := c + nrm * w
+		var r := c - nrm * w
+		l.y = _terrain.ground_y(l) + lift
+		r.y = _terrain.ground_y(r) + lift
+		left.append(l)
+		right.append(r)
+	for i in dense.size() - 1:
+		for tri in [[left[i], right[i], right[i + 1]], [left[i], right[i + 1], left[i + 1]]]:
+			var a: Vector3 = tri[0]
+			var b: Vector3 = tri[1]
+			var c: Vector3 = tri[2]
+			if (b - a).cross(c - a).y > 0.0:
+				var tmp := b
+				b = c
+				c = tmp
+			for v in [a, b, c]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	mi.mesh = st.commit()
+	mi.material_override = _mat(col, "ground")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(mi)
+
+
+## Grey boulders with orange lichen crusts on top (two MultiMeshes in all):
+## points are island-local ground points, `s` is the scale range.
+func _lichen_rocks(pts: Array, smin: float, smax: float, grey := Color("8d939a"), lichen := Color("f08a22")) -> void:
+	var rocks: Array = []
+	var blobs: Array = []
+	var info: Array = _terrain.call("_mesh_of", "rock_large_a", grey)
+	var mesh: Mesh = info[0]
+	if mesh == null:
+		return
+	var aabb := mesh.get_aabb()
+	for p: Vector3 in pts:
+		var sc := _rng.randf_range(smin, smax)
+		var yaw := _rng.randf() * TAU
+		var pos := Vector3(p.x, _terrain.ground_y(p) - 0.3 * sc, p.z)
+		var xf := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(sc, sc * _rng.randf_range(0.9, 1.3), sc)), pos) * (info[1] as Transform3D)
+		rocks.append(xf)
+		for j in 38:
+			var az := _rng.randf() * TAU
+			var el := _rng.randf_range(0.2, 1.35)
+			var dir := Vector3(sin(az) * cos(el), sin(el), cos(az) * cos(el))
+			var q := xf * (aabb.get_center() + dir * aabb.size * 0.5 * 0.8)
+			var up := (xf.basis * dir).normalized()
+			var bx := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+			var bz := bx.cross(up)
+			var z := _rng.randf_range(0.3, 0.75) * sc
+			blobs.append(Transform3D(Basis(bx * z, up * z * 0.3, bz * z * 1.15), q))
+	_multi(mesh, _mat(grey, "matte"), rocks, "LichenBoulders", true)
+	var blob := SphereMesh.new()
+	blob.radius = 0.5
+	blob.height = 1.0
+	blob.radial_segments = 8
+	blob.rings = 4
+	_multi(blob, _mat(lichen, "matte"), blobs, "LichenCrust", true)
+
+
+func _multi(mesh: Mesh, mat: Material, xforms: Array, nm: String, shadow := false) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nm
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	if not shadow:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(mmi)
+
+
+## Points on dry land near the coast (island-local, ground height filled in).
+func _coast_points(n: int, dmin := -7.0, dmax := -2.5, clear := 2.5) -> Array:
+	var out: Array = []
+	for k in n * 40:
+		var a := _rng.randf() * TAU
+		var p := Vector3(sin(a), 0, cos(a)) * _rng.randf_range(25.0, 115.0)
+		if _terrain.is_water(p):
+			continue
+		var d: float = _terrain.call("_land_d", p)
+		if d < dmin or d > dmax:
+			continue
+		p.y = _terrain.ground_y(p)
+		if p.y < 0.2 or not _ok(p, clear, 0.7, false):
+			continue
+		var near := false
+		for q: Vector3 in out:
+			if q.distance_to(p) < 6.0:
+				near = true
+				break
+		if not near:
+			out.append(p)
+			if out.size() >= n:
+				break
+	return out
 
 
 # --- Gullrock: lighthouse knoll, cottage, seal rocks ---------------------------
@@ -277,16 +431,45 @@ func _gullrock() -> void:
 		var c: Vector3 = ar.center
 		var out := Vector3(c.x, 0, c.z).normalized()
 		var side := Vector3(out.z, 0, -out.x)
-		# Rocky knoll under the lighthouse and a little keeper's cottage.
-		var cot := _g(c + side * 7.5 - out * 2.0)
-		var h := _prop("house_c", cot, 0.8, atan2(-side.x, -side.z), true)
+		# The path: from the nearest bit of the island's own paths (or the landing) up to the lighthouse door.
+		var from := LANDING
+		var best := 1e9
+		var paths: Variant = _terrain.get("paths")
+		if paths is Array:
+			for line: PackedVector3Array in paths:
+				for q in line:
+					var d := Vector2(q.x - c.x, q.z - c.z).length()
+					if d < best and d > 8.0:
+						best = d
+						from = q
+		var dirp := (Vector3(from.x, 0, from.z) - Vector3(c.x, 0, c.z)).normalized()
+		var door := Vector3(c.x, 0, c.z) + dirp * 2.9
+		var perp := Vector3(dirp.z, 0, -dirp.x)
+		var route: Array = []
+		var span := Vector3(from.x - door.x, 0, from.z - door.z).length()
+		for k in 9:
+			var t := float(k) / 8.0
+			var q := door.lerp(Vector3(from.x, 0, from.z), t) + perp * sin(t * 7.0) * 2.2 * minf(t * 3.0, 1.0)
+			route.append(Vector3(q.x, 0, q.z))
+		_strip(route, 2.6, Color("e3cf9e"), "LighthousePath", 0.12)
+		# The keeper's cottage right beside the lighthouse, door towards the path.
+		var cot := _g(c + side * 7.0 + dirp * 1.5)
+		var h := _prop("house_c", cot, 1.2, atan2(dirp.x, dirp.z), true)
 		if h:
 			h.name = "KeeperCottage"
-		for k in 5:
-			var a := TAU * k / 5.0 + 0.4
-			var rp := _g(c + Vector3(sin(a), 0, cos(a)) * _rng.randf_range(4.2, 6.0))
-			_prop(["rock_medium_a", "rock_medium_b", "rock_large_b"][k % 3], rp, _rng.randf_range(0.9, 1.4), _rng.randf() * TAU)
+		_avoid.append([cot, 5.0])
+		# Rocky knoll round the lighthouse: lichen boulders.
+		var knoll: Array = []
+		for k in 9:
+			var a := TAU * k / 9.0 + 0.3
+			var q := c + Vector3(sin(a), 0, cos(a)) * _rng.randf_range(5.5, 11.0)
+			if absf(Vector2(q.x - door.x, q.z - door.z).length()) > 3.5 and _ok(q, 1.5, 0.9, false) \
+					and Vector2(q.x - cot.x, q.z - cot.z).length() > 5.0:
+				knoll.append(_g(q))
+		_lichen_rocks(knoll, 1.4, 2.4)
 		_blooms("Lighthouse Point", [Color("e9c46a"), Color("f2f0e6"), Color("d98ab0")], 5, 6, 2.0)
+	# Boulders along the whole coast, like the orange-crusted skerries.
+	_lichen_rocks(_coast_points(18), 1.0, 1.9)
 	# Seal rocks: flat low slabs in the cove.
 	if _areas.has("Seal Cove"):
 		var cv: Vector3 = _areas["Seal Cove"].center
@@ -311,8 +494,9 @@ func _saltmere() -> void:
 		var t := Node3D.new()
 		t.name = "ClockTower"
 		t.position = p
+		t.scale = Vector3.ONE * 1.35  # reads from the approach
 		_root.add_child(t)
-		var stone := Color("d9c3a0")
+		var stone := Color("e8d3ae")
 		var red := Color("b8553a")
 		_box(t, Vector3(4.2, 9.0, 4.2), stone, Vector3(0, 4.5, 0))
 		_box(t, Vector3(4.6, 0.5, 4.6), Color("a68c6c"), Vector3(0, 9.2, 0))
@@ -327,7 +511,8 @@ func _saltmere() -> void:
 				hand.rotation.y = PI / 2
 		_cyl(t, 0.08, 0.08, 2.0, Color("c99a3c"), Vector3(0, 16.6, 0), "brass", 6)
 		_solid_box(t, Vector3(4.2, 9.0, 4.2), Vector3.ZERO)
-		_avoid.append([p, 8.0])
+		_avoid.append([p, 10.0])
+	_tint_town()
 	# Bollards and bunting posts along the quay.
 	if _areas.has("The Quay"):
 		var line := PackedVector3Array()
@@ -341,9 +526,72 @@ func _saltmere() -> void:
 				continue
 			bp.y = maxf(_terrain.ground_y(bp), 0.4)
 			_cyl(_root, 0.22, 0.28, 0.7, Color("3d3a3a"), bp + Vector3(0, 0.35, 0), "matte", 8)
+		_quay_stock(line)
 	_blooms("Market Square", [Color("d94f4f"), Color("f0c24b"), Color("f2f0e6"), Color("d27fb0")], 8, 7, 2.2, 0.3, 0.22)
 	_blooms("Old Town", [Color("d94f4f"), Color("f0c24b"), Color("d27fb0")], 8, 6, 2.0, 0.3, 0.22)
 	_path_blooms([Color("d94f4f"), Color("f0c24b"), Color("f2f0e6")], 8)
+
+
+## Pastel walls and terracotta roofs: the houses are batched props (HouseA/B/C
+## MultiMeshes in the terrain), so rebuild each batch as a few colour groups
+## and hide the grey-white original. Looks only; their colliders are untouched.
+const WALL_SURFACES := {"HouseA": [0, 9], "HouseB": [0, 2], "HouseC": [0, 2]}
+const ROOF_SURFACES := {"HouseA": [3], "HouseB": [3], "HouseC": [3]}
+const PASTELS := ["f4b7a0", "f7d98f", "a8d8c5", "9fc8ec", "eba9bb", "f3e6a0", "c9b6e4"]
+const TERRACOTTAS := ["c9573a", "d4703f", "b94a32", "cf6244"]
+
+
+func _tint_town() -> void:
+	var groups := {}
+	for n in _terrain.get_children():
+		if not (n is MultiMeshInstance3D or n is MeshInstance3D):
+			continue
+		var base := String(n.name)
+		if not WALL_SURFACES.has(base):
+			continue
+		var mesh: Mesh = (n as MultiMeshInstance3D).multimesh.mesh if n is MultiMeshInstance3D else (n as MeshInstance3D).mesh
+		var xfs: Array = []
+		if n is MultiMeshInstance3D:
+			var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh
+			for i in mm.instance_count:
+				xfs.append(mm.get_instance_transform(i))
+		else:
+			xfs.append((n as MeshInstance3D).transform)
+		var buckets: Array = []
+		for i in PASTELS.size():
+			buckets.append([])
+		for xf: Transform3D in xfs:
+			var h := absi(hash("%s%d" % [_id, int(roundf(xf.origin.x * 2.0)) * 977 + int(roundf(xf.origin.z * 2.0))]))
+			buckets[h % PASTELS.size()].append(xf)
+		for i in PASTELS.size():
+			if buckets[i].is_empty():
+				continue
+			var m: Mesh = mesh.duplicate()
+			for sidx in m.get_surface_count():
+				if sidx in WALL_SURFACES[base]:
+					m.surface_set_material(sidx, _mat(Color(PASTELS[i]), "matte"))
+				elif sidx in ROOF_SURFACES[base]:
+					m.surface_set_material(sidx, _mat(Color(TERRACOTTAS[i % TERRACOTTAS.size()]), "matte"))
+			_multi(m, null, buckets[i], "Tinted%s_%d" % [base, i], true)
+		(n as Node3D).visible = false
+
+
+## Crates, barrels, nets and pots stacked along the quay.
+func _quay_stock(line: PackedVector3Array) -> void:
+	var names := ["crate", "barrel_group", "fishing_net", "lobster_pot", "crate", "barrel_group"]
+	var k := 2
+	var i := 0
+	while k < line.size():
+		var q := line[k]
+		var out := Vector3(q.x, 0, q.z).normalized()
+		var p := q + out * 1.1
+		p.y = maxf(_terrain.ground_y(p), 0.4)
+		if p.distance_to(LANDING) > 13.0 and _terrain.call("_land_d", p) < -0.5 and _ok(p, 0.0, 0.8, false):
+			_prop(names[i % names.size()], p, _rng.randf_range(0.95, 1.2), atan2(out.x, out.z) + _rng.randf_range(-0.4, 0.4))
+			if names[i % names.size()] == "crate":
+				_prop("crate", p + Vector3(0, 0.95, 0), 0.9, _rng.randf() * TAU)
+			i += 1
+		k += 3
 
 
 func _pyramid(r: float, h: float) -> Mesh:
@@ -359,7 +607,7 @@ func _pyramid(r: float, h: float) -> Mesh:
 # --- Hollowwood: a hollow giant oak you walk through ---------------------------
 
 func _hollowwood() -> void:
-	var p: Variant = _site("Old Oak Wood", 9.0, 0.35, 0.7)
+	var p: Variant = _site("Old Oak Wood", 11.0, 0.35, 0.7)
 	if p != null:
 		var t := Node3D.new()
 		t.name = "HollowOak"
@@ -367,10 +615,10 @@ func _hollowwood() -> void:
 		_root.add_child(t)
 		var yaw := _rng.randf() * TAU
 		t.rotation.y = yaw
-		_prop("tree_oak_big", Vector3.ZERO, 2.6, 0.0, false, t)
+		_prop("tree_oak_big", Vector3.ZERO, 3.4, 0.0, false, t)
 		# Trunk collision as two bulks left and right of a walk-through gap (x).
-		_solid_cyl(t, 0.9 * 2.6 * 0.5, 10.0, Vector3(-1.5, 0, 0))
-		_solid_cyl(t, 0.9 * 2.6 * 0.5, 10.0, Vector3(1.5, 0, 0))
+		_solid_cyl(t, 0.9 * 3.4 * 0.5, 10.0, Vector3(-1.96, 0, 0))
+		_solid_cyl(t, 0.9 * 3.4 * 0.5, 10.0, Vector3(1.96, 0, 0))
 		# Root arch: a half torus of bark you can walk under, plus mossy roots.
 		var tor := TorusMesh.new()
 		tor.inner_radius = 1.7
@@ -385,7 +633,7 @@ func _hollowwood() -> void:
 		# Owl perch: a short branch stub on a post (no animals).
 		_cyl(t, 0.12, 0.16, 2.2, Color("6d5338"), Vector3(3.6, 1.1, 1.0), "wood", 6)
 		_cyl(t, 0.07, 0.07, 1.0, Color("6d5338"), Vector3(3.9, 2.0, 1.0), "wood", 6).rotation.z = PI / 2
-		_avoid.append([p, 7.0])
+		_avoid.append([p, 9.0])
 		_scatter_ring(p, ["fern", "mushroom_cluster", "mushroom_red", "fern"], 14, 4.0, 8.0)
 	_blooms("Sunny Glade", [Color("f4f1e8"), Color("e8d44d"), Color("b78ad0")], 7, 7, 2.0)
 	_blooms("Fern Hollow", [Color("f4f1e8"), Color("b78ad0")], 5, 6, 2.0)
@@ -410,6 +658,7 @@ func _reedmarsh() -> void:
 		var hut := Node3D.new()
 		hut.name = "StiltHut"
 		hut.position = p
+		hut.scale = Vector3.ONE * 1.4  # big enough to read from the approach
 		_root.add_child(hut)
 		var toward := Vector3(-p.x, 0, -p.z).normalized()
 		hut.rotation.y = atan2(toward.x, toward.z)
@@ -427,7 +676,9 @@ func _reedmarsh() -> void:
 		for k in 3:
 			_prop("jetty_section", Vector3(0, 1.7, 4.4 + k * 3.6), 1.0, 0.0, false, hut)
 		_solid_box(hut, Vector3(4.2, 3.2, 3.8), Vector3(0, 0.3, 0))
-		_avoid.append([p, 8.0])
+		_cyl(hut, 0.06, 0.06, 3.5, Color("6d4a30"), Vector3(1.4, 7.0, -1.0), "wood", 5)
+		_box(hut, Vector3(1.4, 0.8, 0.05), Color("e2553d"), Vector3(2.1, 8.3, -1.0))
+		_avoid.append([p, 10.0])
 		_prop("willow", _g(p + Vector3(-toward.z, 0, toward.x) * 8.0), 1.7, 0.0, true)
 	_blooms("Dry Meadow", [Color("f4f1e8"), Color("e8d44d"), Color("c66a9a")], 6, 6)
 	_path_blooms([Color("f4f1e8"), Color("e8d44d")], 5)
@@ -447,27 +698,15 @@ func _reedmarsh() -> void:
 # --- Coral Isles: flowered rock arch, hibiscus --------------------------------
 
 func _coral() -> void:
-	var p: Variant = _site("Lookout Rocks", 10.0, 0.6, 1.0)
+	var p: Variant = _site("Lookout Rocks", 14.0, 0.6, 1.0)
 	if p == null:
-		p = _site("Palm Grove", 10.0, 0.5, 0.8)
+		p = _site("Palm Grove", 14.0, 0.5, 0.8)
 	if p != null:
-		var out := Vector3(p.x, 0, p.z).normalized()
-		var yaw := atan2(out.z, -out.x)  # arch opening faces along the shore
-		var arch := _prop("rock_arch", p + Vector3(0, -0.3, 0), 1.5, yaw, true)
-		if arch:
-			arch.name = "FlowerArch"
-		# Flower caps: blobs of pink, red and yellow along the arch top and shoulders.
-		var cols := [Color("e8567a"), Color("f4b942"), Color("f28fb1"), Color("fff0d0")]
-		var pts: Array = []
-		var along := Vector3(cos(yaw), 0, -sin(yaw))
-		for k in 14:
-			var f := _rng.randf_range(-6.0, 6.0)
-			var h := 7.8 + _rng.randf_range(-0.2, 0.6) if absf(f) < 4.5 else 3.5
-			pts.append(p + along * f + Vector3(0, h - _terrain.ground_y(p) - 0.2, 0))
-		for q: Vector3 in pts:
-			q.y += _terrain.ground_y(p)
-			_scatter_blooms([q], cols, 4, 0.9, 0.34, 0.0)
-		_avoid.append([p, 10.0])
+		# Seen through from the landing and the approach (the plane is across the line of sight).
+		var to_land := Vector3(LANDING.x - p.x, 0, LANDING.z - p.z).normalized()
+		var yaw := atan2(to_land.x, to_land.z)
+		_flower_arch(p, yaw)
+		_avoid.append([p, 12.0])
 	# Hibiscus bushes by the beach: red blooms on bush props.
 	if _areas.has("Turtle Beach"):
 		var ar: Dictionary = _areas["Turtle Beach"]
@@ -479,6 +718,59 @@ func _coral() -> void:
 				_scatter_blooms([_g(q) + Vector3(0, 0.5, 0)], [Color("e8344f"), Color("f4a23b")], 5, 0.6, 0.15, 0.15)
 	_blooms("Palm Grove", [Color("e8344f"), Color("f4b942"), Color("f28fb1")], 8, 6, 2.0)
 	_path_blooms([Color("e8344f"), Color("f4b942"), Color("f28fb1")], 7)
+
+
+## A big natural rock arch (code-built: the prop is a small block), pale coral
+## stone with moss and a crown of flowers, tall enough to read from the ship.
+const ARCH_R := 10.0       # radius of the arch's middle line
+const ARCH_THICK := 3.9
+const ARCH_DEPTH := 5.2
+const ARCH_LEG := 2.4
+
+
+func _flower_arch(p: Vector3, yaw: float) -> void:
+	var t := Node3D.new()
+	t.name = "FlowerArch"
+	t.position = Vector3(p.x, p.y - 0.5, p.z)
+	t.rotation.y = yaw
+	_root.add_child(t)
+	var tones := [Color("f2a672"), Color("e8955f"), Color("f7bd8a"), Color("e08a5a")]
+	var n := 18
+	var seg := PI * ARCH_R / n * 1.2
+	for k in n + 1:
+		var ph := PI * k / n
+		var pos := Vector3(ARCH_R * cos(ph), ARCH_LEG + ARCH_R * sin(ph) * 1.05, 0)
+		var th := ARCH_THICK * (1.0 + 0.12 * sin(k * 2.3))
+		var b := _box(t, Vector3(th, seg, ARCH_DEPTH * (1.0 + 0.08 * sin(k * 1.7 + 1.0))), tones[k % tones.size()], pos)
+		b.rotation.z = ph
+	for sx in [-1.0, 1.0]:  # legs down to the sand
+		var leg := _box(t, Vector3(ARCH_THICK * 1.15, ARCH_LEG + 2.0, ARCH_DEPTH * 1.1), tones[1 if sx < 0 else 2], Vector3(sx * ARCH_R, (ARCH_LEG - 2.0) * 0.5, 0))
+		leg.rotation.y = 0.05 * sx
+		_solid_box(t, Vector3(ARCH_THICK * 1.15, ARCH_LEG + 3.0, ARCH_DEPTH * 1.1), Vector3(sx * ARCH_R, -2.5, 0))
+	# Moss on the crown and flowers over the shoulders.
+	var green := Color("5fae4a")
+	for k in range(2, n - 1, 1):
+		var ph := PI * k / n
+		var top := Vector3(ARCH_R * cos(ph), ARCH_LEG + ARCH_R * sin(ph) * 1.05, 0) + Vector3(cos(ph), sin(ph), 0) * ARCH_THICK * 0.5
+		var sm := SphereMesh.new()
+		sm.radius = 1.5
+		sm.height = 1.5
+		sm.radial_segments = 8
+		sm.rings = 4
+		_mesh(t, sm, green, top)
+	var along := Vector3(cos(yaw), 0, -sin(yaw))
+	var cols := [Color("f0476b"), Color("ffc233"), Color("ff8fb8"), Color("fff0d0")]
+	var pts: Array = []
+	for k in range(1, n):
+		var ph := PI * k / n
+		var top := Vector3(ARCH_R * cos(ph), ARCH_LEG + ARCH_R * sin(ph) * 1.05, 0) + Vector3(cos(ph), sin(ph), 0) * (ARCH_THICK * 0.5 + 0.9)
+		pts.append(t.position + along * top.x + Vector3(0, top.y, 0))
+	_scatter_blooms(pts, cols, 9, 1.2, 0.55, 0.0, true)
+	# Rocks and a bright bloom bed at the feet.
+	for sx in [-1.0, 1.0]:
+		var foot: Vector3 = t.position + along * sx * (ARCH_R + 3.5)
+		_prop("rock_medium_b", _g(foot), 1.5, _rng.randf() * TAU)
+		_scatter_blooms([_g(foot + along * sx * 2.0)], cols, 10, 2.2, 0.4, 0.2)
 
 
 # --- Dune Spur: market tents, red butte ---------------------------------------
@@ -496,7 +788,8 @@ func _dunes() -> void:
 		for k in 3:
 			var a := TAU * k / 3.0 + 0.6
 			var tp := Vector3(sin(a), 0, cos(a)) * 5.5
-			var tent := _prop("tent", _g(p + tp) - p, 1.4, a + PI, true, m)
+			var tent := _prop("tent", _g(p + tp) - p, 1.8, a + PI, true, m)
+			_flag(m, _g(p + tp) - p + Vector3(0, 0, 0), cols[(k + 1) % 3])
 			# Striped awning: alternating cloth bands over a pole frame beside the tent.
 			var ap := Vector3(sin(a + 0.9), 0, cos(a + 0.9)) * 6.5
 			_awning(m, _g(p + ap) - p, a, cols[k], Color("f4ecd8"))
@@ -504,14 +797,21 @@ func _dunes() -> void:
 		_prop("crate", _g(p + Vector3(-2.0, 0, -3.0)) - p, 1.0, 0.8, false, m)
 		_avoid.append([p, 9.0])
 	# A big red butte on the plateau, a landmark from the sea.
-	var b: Variant = _site("Red Mesas", 7.0, 0.8, 0.8)
+	var b: Variant = _site("Red Mesas", 10.0, 0.8, 0.8)
 	if b != null:
-		var bt := _prop("mesa_large", b, 1.9, _rng.randf() * TAU, true)
+		var bt := _prop("mesa_large", b, 2.7, _rng.randf() * TAU, true)
 		if bt:
 			bt.name = "Butte"
 		_avoid.append([b, 9.0])
 	_scatter_ring(p if p != null else Vector3.ZERO, ["dry_shrub", "cactus_pads", "flowers_b"], 8, 9.0, 16.0)
 	_path_blooms([Color("e8a02f"), Color("d94f6a"), Color("f2f0e6")], 5)
+
+
+## A tall pole with a bright pennant, to mark the market from far off.
+func _flag(parent: Node, at: Vector3, col: Color) -> void:
+	_cyl(parent, 0.08, 0.1, 9.0, Color("6d4a30"), at + Vector3(0, 4.5, 0), "wood", 5)
+	var f := _box(parent, Vector3(2.4, 1.3, 0.06), col, at + Vector3(1.2, 8.3, 0))
+	f.rotation.y = 0.2
 
 
 func _awning(parent: Node, at: Vector3, yaw: float, a: Color, b: Color) -> void:
@@ -530,13 +830,14 @@ func _awning(parent: Node, at: Vector3, yaw: float, a: Color, b: Color) -> void:
 # --- Eagle Crags: eagle-head spire, alpine flowers -----------------------------
 
 func _crags() -> void:
-	var p: Variant = _site("Eagle Cliffs", 8.0, 1.0, 0.8)
+	var p: Variant = _site("Eagle Cliffs", 11.0, 1.0, 0.8)
 	if p == null:
 		p = _site("Alpine Meadow", 8.0, 0.8, 0.8)
 	if p != null:
 		var s := Node3D.new()
 		s.name = "EagleSpire"
 		s.position = p
+		s.scale = Vector3.ONE * 1.35  # towers over the ridge from the ship
 		_root.add_child(s)
 		var out := Vector3(p.x, 0, p.z).normalized()
 		s.rotation.y = atan2(out.x, out.z)
@@ -550,11 +851,89 @@ func _crags() -> void:
 		beak.scale = Vector3(1.0, 1.0, 1.3)
 		_box(s, Vector3(0.5, 1.1, 0.5), Color("33291f"), Vector3(1.7, 19.6, 1.3), "matte")
 		_solid_cyl(s, 3.6, 18.0, Vector3.ZERO)
-		_avoid.append([p, 9.0])
-		_prop("rock_snowy_a", _g(p + Vector3(5, 0, 4)), 1.1, 0.0)
+		_avoid.append([p, 12.0])
+		_prop("rock_snowy_a", _g(p + Vector3(7, 0, 5)), 1.4, 0.0)
+		_zigzag(p)
 	_blooms("Alpine Meadow", [Color("f4f1e8"), Color("b9a1e0"), Color("f2c24b"), Color("e8789a")], 12, 8, 2.2, 0.28)
 	_path_blooms([Color("f4f1e8"), Color("b9a1e0"), Color("f2c24b")], 8)
 	_blooms("Pine Woods", [Color("f4f1e8"), Color("b9a1e0")], 4, 6)
+
+
+## A switchback trail up the slope to the spire: painted strips, edge stones,
+## a few posts with rope. No collision, the ground is untouched.
+func _zigzag(spire: Vector3) -> void:
+	var d := Vector3(LANDING.x - spire.x, 0, LANDING.z - spire.z).normalized()
+	var perp := Vector3(d.z, 0, -d.x)
+	var base := spire
+	var dist := 14.0
+	for k in range(60, 14, -2):
+		var q := spire + d * float(k)
+		if not _terrain.is_water(q) and _terrain.ground_y(q) > 0.6 and float(_terrain.call("_land_d", q)) < -3.0 \
+				and Vector2(q.x - LANDING.x, q.z - LANDING.z).length() > 20.0:
+			base = q
+			dist = float(k)
+			break
+	if dist < 24.0:
+		return
+	var legs := 7
+	var pts: Array = []
+	for i in legs + 1:
+		var t := float(i) / legs
+		var c := base.lerp(spire + d * 5.0, t)
+		var lat := 0.0 if (i == 0 or i == legs) else (13.0 if i % 2 == 1 else -13.0) * (1.0 - 0.35 * t)
+		var q := c + perp * lat
+		q.y = _terrain.ground_y(q)
+		pts.append(q)
+	_strip(pts, 2.4, Color("dccaa0"), "SpireTrail", 0.15)
+	# Edge stones and posts along the trail.
+	var stones: Array = []
+	var posts: Array = []
+	var ropes: Array = []
+	var prev := Vector3.ZERO
+	var have_prev := false
+	var walked := 0.0
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var steps := int(a.distance_to(b) / 2.4)
+		var tg := (b - a).normalized()
+		var nrm := Vector3(-tg.z, 0, tg.x)
+		for k in steps:
+			var q := a.lerp(b, float(k) / steps)
+			for sgn in [-1.0, 1.0]:
+				var sp: Vector3 = q + nrm * sgn * (1.5 + _rng.randf() * 0.4)
+				sp.y = _terrain.ground_y(sp) + 0.1
+				var z := _rng.randf_range(0.28, 0.5)
+				stones.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(z, z * 0.7, z)), sp))
+			walked += 2.4
+			if walked > 7.0:
+				walked = 0.0
+				var pp: Vector3 = q + nrm * 1.9
+				pp.y = _terrain.ground_y(pp)
+				posts.append(Transform3D(Basis(), pp + Vector3(0, 0.6, 0)))
+				if have_prev and prev.distance_to(pp) < 9.0:
+					var mid := (prev + pp) * 0.5 + Vector3(0, 1.0, 0)
+					var dir := (pp - prev)
+					var bas := Basis.looking_at(dir.normalized(), Vector3.UP) * Basis.from_scale(Vector3(1, 1, dir.length()))
+					ropes.append(Transform3D(bas, mid))
+				prev = pp
+				have_prev = true
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	_multi(sm, _mat(Color("8c95a2"), "matte"), stones, "TrailStones")
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.08
+	pm.bottom_radius = 0.1
+	pm.height = 1.6
+	pm.radial_segments = 5
+	pm.rings = 1
+	_multi(pm, _mat(Color("6d4a30"), "wood"), posts, "TrailPosts")
+	var rm := BoxMesh.new()
+	rm.size = Vector3(0.06, 0.06, 1.0)
+	_multi(rm, _mat(Color("c9b27c"), "matte"), ropes, "TrailRope")
 
 
 # --- Cloudreach: waterfall, rope bridge to an islet, blossom trees -------------
@@ -564,10 +943,10 @@ func _cloudreach() -> void:
 	# Pink blossom trees on the meadows.
 	for area in ["Cloud Meadow", "Bell Garden"]:
 		for k in 3:
-			var p: Variant = _site(area, 4.0, 0.4, 1.0)
+			var p: Variant = _site(area, 6.0, 0.4, 1.0)
 			if p != null:
-				_blossom_tree(p, _rng.randf_range(0.9, 1.3), blossom)
-				_avoid.append([p, 3.0])
+				_blossom_tree(p, _rng.randf_range(1.5, 2.1), blossom)
+				_avoid.append([p, 5.0])
 	# Waterfall off the windy edge.
 	if _areas.has("Windy Edge"):
 		var c: Vector3 = _areas["Windy Edge"].center
@@ -592,15 +971,15 @@ func _cloudreach() -> void:
 			wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			var sheet := MeshInstance3D.new()
 			var bm := BoxMesh.new()
-			bm.size = Vector3(3.0, 36.0, 0.5)
+			bm.size = Vector3(6.5, 36.0, 0.6)
 			sheet.mesh = bm
 			sheet.material_override = wm
 			sheet.position = Vector3(0, -17.5, 0.6)
 			sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			w.add_child(sheet)
 			for k in 2:  # rock lips either side
-				_prop("rock_medium_b", Vector3(-2.4 + k * 4.8, -0.3, 0.2), 0.9, k * 1.7, false, w)
-			_cyl(w, 2.6, 2.6, 0.08, Color("f6fbff"), Vector3(0, -33.0, 2.2), "matte", 14)
+				_prop("rock_medium_b", Vector3(-4.2 + k * 8.4, -0.3, 0.2), 1.3, k * 1.7, false, w)
+			_cyl(w, 5.0, 5.0, 0.08, Color("f6fbff"), Vector3(0, -33.0, 2.2), "matte", 14)
 	# Rope bridge from the island's far side to a small blossom islet.
 	var from: Variant = _site("Sky Pool", 6.0, 0.4, 1.0)
 	if from == null:

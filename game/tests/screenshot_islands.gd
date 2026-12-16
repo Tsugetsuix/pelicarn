@@ -55,7 +55,24 @@ func go() -> void:
 			"aerial": [c + Vector3(85, 75, 150), c + Vector3(0, 0, -10)],
 			"eye": [c + Vector3(0, 3.6, 45), c + Vector3(0, 3.0, 0)],
 		}
+		# "land": a close look at the island's landmark from the landing side (pass 2).
+		var lm: Node3D = null
+		var lmk: Node = island.get_node_or_null("Landmarks")
+		if lmk:
+			for nm in ["FlowerArch", "ClockTower", "HollowOak", "StiltHut", "Market", "Butte", "EagleSpire", "Waterfall", "KeeperCottage"]:
+				if lmk.get_node_or_null(nm):
+					lm = lmk.get_node(nm)
+					break
+		if lm:
+			var lp := lm.global_position
+			var to_land := (c + Vector3(0, 0, 28) - lp)
+			to_land.y = 0.0
+			to_land = to_land.normalized()
+			views["land"] = [lp + to_land * 34.0 + Vector3(0, 8, 0), lp + Vector3(0, 6, 0)]
+		var only := OS.get_environment("SHOT_VIEWS")  # e.g. "land,aerial"
 		for v in views:
+			if only != "" and not (v in only.split(",")):
+				continue
 			cam.global_position = views[v][0]
 			cam.look_at(views[v][1], Vector3.UP if v != "top" else Vector3.FORWARD)
 			await frames(30 if v == "top" else 12)
