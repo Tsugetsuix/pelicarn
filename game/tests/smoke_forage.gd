@@ -142,9 +142,10 @@ func run():
 		print("   bare prompt: ", herb.get_prompt())
 		check(herb.can_interact(player) and herb.get_prompt().begins_with("Picked: grows back"), "a picked spot still shows a prompt: " + herb.get_prompt())
 		var before_msgs := msgs.size()
+		var herbs_before: int = Prog.medicine_count("comfrey")
 		herb.interact(player)
 		await process_frame
-		check(msgs.size() > before_msgs and String(msgs[-1]).begins_with("Picked: grows back") and Prog.medicine_count("comfrey") == 1, "E on a bare patch only says when it grows back")
+		check(msgs.size() > before_msgs and String(msgs[-1]).begins_with("Picked: grows back") and Prog.medicine_count("comfrey") == herbs_before, "E on a bare patch only says when it grows back")
 		var real_ready: float = Prog.gathered[herb.spot_id]
 		Prog.gathered[herb.spot_id] = Prog.clock_hours() + 30.0
 		check(herb.get_prompt().contains("tomorrow") or herb.get_prompt().contains("in 2 days"), "30 hours: " + herb.get_prompt())
