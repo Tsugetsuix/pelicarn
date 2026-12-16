@@ -16,6 +16,9 @@ func get_lines(player: Node3D) -> Array:
 	if not rounds.is_empty():
 		return rounds
 
+	var chat: Array = preload("res://scripts/npc/voyage_lines.gd").chat(get_tree().get_first_node_in_group("deck_jobs"), "wren")
+	if not chat.is_empty():
+		return chat
 	return ["Nothing to look up right now.",
 		HudStyle.keys_plain("If you want to read the archive yourself, press {open_archive}.")]
 

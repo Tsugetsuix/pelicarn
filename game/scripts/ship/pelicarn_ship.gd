@@ -63,6 +63,9 @@ func _ready() -> void:
 	CrewCabins.attach(self)  # one small cabin per player, with keepsakes (Keepsakes autoload)
 	CareShip.build(self)  # hands-on care: pump, broom rack, nook store, treatment tables
 	_build_flight()
+	var daily: Node = load("res://scripts/ship/deck_jobs.gd").new()
+	daily.name = "DeckJobs"
+	add_child(daily)
 	ShipLook.attach(self)  # the crew's paint, balloon pattern, figurehead and deck lights (Livery autoload)
 	PaintLocker.attach(self)  # E opens the "make the ship yours" picker
 	ShipParts.attach(self)  # sea upgrades as real parts (boiler, plating, storm rig, lantern beam) + Nell's scaffolding

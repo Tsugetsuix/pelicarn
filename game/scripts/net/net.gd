@@ -826,6 +826,10 @@ func request_interact(target: Node3D) -> void:
 	var at := Vector3.ZERO
 	if target:
 		path = str(_world.get_path_to(target))
+		# A generated creature name differs between machines. Its pen handle
+		# must also resolve while the deck moves past the old world point.
+		if target.name == "PenGrab" and target.get_parent().has_meta("net_id"):
+			path = "pen_grab/" + str(target.get_parent().get_meta("net_id"))
 		at = target.global_position
 	_request_interact.rpc_id(1, path, at)
 
@@ -864,6 +868,12 @@ func run_for_peer(peer_id: int, what: Callable) -> void:
 
 ## By path, or (for nodes with generated names) the nearest interactable there.
 func _find_target(path: String, at: Vector3) -> Node3D:
+	if path.begins_with("pen_grab/"):
+		for c: Node in get_tree().get_nodes_in_group("creature"):
+			if path == "pen_grab/" + str(c.get_meta("net_id", -1)):
+				var grab := c.get_node_or_null("PenGrab") as Node3D
+				return grab if grab and grab.is_in_group("interactable") else null
+		return null
 	var n := _world.get_node_or_null(NodePath(path)) as Node3D
 	if n and n.is_in_group("interactable"):
 		return n

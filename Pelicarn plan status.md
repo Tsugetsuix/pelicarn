@@ -2,9 +2,11 @@
 
 Working notes that continue "Pelicarn game plan.md". That file stays the main pitch; this one tracks what is decided, what is open, and the answers Romke gives as we go.
 
-Last updated: 2026-12-14
+Last updated: 2026-12-16
 
 ## Decided so far
+
+- **Something to do every day (2026-12-16).** From day two the crew can spend a few moments shovelling coal, working the bellows in flight, patching steam leaks or coaxing a patient home. These rotate with the old errands and loose fittings. Crew gossip follows the voyage, recovering animals take short walks, gulls lead pilots towards unvisited islands in open seas and Nell's workshop shows a drawing of every upgrade. Timings and rewards still need playtesting. See “Something to do every day” in `CLAUDE.md`.
 
 - **Premise.** A flying wildlife care centre aboard a huge pelican-shaped airship. The player is the crew member who goes ashore, rescues injured creatures, studies their habitat, cares for them aboard, and releases them.
 - **Core loop.** Rescue, register with the archive, investigate the habitat, care aboard, release.

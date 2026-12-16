@@ -750,7 +750,7 @@ func _fill_workshop() -> void:
 		child.queue_free()
 	_workshop_purse.text = "%d supplies    ·    reputation %d" % [Progress.supplies, Progress.reputation]
 	var vp := get_viewport().get_visible_rect().size
-	var columns := 3 if vp.x >= 1400 else 2
+	var columns := clampi(int((vp.x - 350) / 285), 2, 5)
 	var section := ""
 	var grid: GridContainer = null
 	# Round 4 (B2): when any card waits on reputation, say how it is earned.
@@ -773,10 +773,11 @@ func _fill_workshop() -> void:
 			grid.add_theme_constant_override("h_separation", 10)
 			grid.add_theme_constant_override("v_separation", 10)
 			_workshop_list.add_child(grid)
-		grid.add_child(_upgrade_card(u, (vp.x - 380) / columns - 16))
+		grid.add_child(_upgrade_card(u, (vp.x - 350) / columns - 10))
 
 
 func _upgrade_card(u: Dictionary, width: float) -> Control:
+	const Picture := preload("res://scripts/ui/workshop_picture.gd")
 	var why := Progress.why_not(u.id)
 	var built := why == "Built"
 	var ready := why == ""
@@ -791,46 +792,55 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 	sb.content_margin_top = 10
 	sb.content_margin_bottom = 10
 	card.add_theme_stylebox_override("panel", sb)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.tooltip_text = u.text
 	card.custom_minimum_size = Vector2(maxf(width, 260), 0)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
 	card.add_child(col)
-	var title := HudStyle.ink_label(str(u.name), 19, true, HudStyle.INK if not built else HudStyle.VERDIGRIS)
-	col.add_child(title)
-	var d := HudStyle.ink_label(str(u.text), 15, false, HudStyle.INK_MUTED)
+	var picture := Picture.new()
+	picture.part = u.id
+	picture.name = "Picture_" + str(u.id)
+	col.add_child(picture)
+	var d := HudStyle.ink_label(Picture.USE[u.id], 16, false, HudStyle.INK_MUTED)
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(maxf(width, 260) - 30, 0)
 	d.max_lines_visible = 2
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(d)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	col.add_child(row)
 	var ordered := Progress.is_ordered(str(u.id))
 	var overnight := UpgradesDB.is_overnight(str(u.id))
-	var cost_line := "%d supplies" % int(u.supplies) + ("  ·  ready next morning" if overnight else "")
-	if why.begins_with("Needs reputation"):
-		why += " (you have %d)" % Progress.reputation
-	var status := HudStyle.ink_label("Built" if built else (cost_line if ready else why), 15, true,
+	var cost_line := "%d supplies" % int(u.supplies)
+	if ready and overnight:
+		cost_line += "  ·  overnight"
+	elif not ready and not why.begins_with("Needs %d supplies" % int(u.supplies)):
+		cost_line += "  ·  " + why.replace("Needs reputation", "Reputation")
+	var status := HudStyle.ink_label(why if built or ordered else cost_line, 16, true,
 		HudStyle.VERDIGRIS if built or ordered else (HudStyle.BRASS_INK if ready else HudStyle.SIGNAL))
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.custom_minimum_size = Vector2(120, 0)
-	row.add_child(status)
-	if not built and not ordered:
+	if not ready:
+		var title := HudStyle.paper_button(str(u.name), 17)
+		title.disabled = true
+		title.add_theme_color_override("font_disabled_color", HudStyle.INK)
+		title.tooltip_text = u.text
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(title)
+	else:
 		var verb := "Order" if overnight else "Build"
-		var b := HudStyle.paper_button(verb, 15)
-		b.disabled = not ready
-		b.size_flags_vertical = Control.SIZE_SHRINK_END
-		if ready:
-			var id: String = u.id
-			b.text = "%s %s" % [verb, u.name]
-			b.pressed.connect(func() -> void:
-				_play_ui("purchase")
-				Progress.order_upgrade(id))
-			b.set_meta("upgrade", id)
-			b.tooltip_text = ("Order %s (%d supplies): Nell builds it overnight" if overnight else "Build %s (%d supplies)") % [u.name, u.supplies]
-		row.add_child(b)
+		var id: String = u.id
+		var b := HudStyle.paper_button("%s %s" % [verb, u.name], 17)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.pressed.connect(func() -> void:
+			_play_ui("purchase")
+			Progress.order_upgrade(id))
+		b.set_meta("upgrade", id)
+		b.tooltip_text = u.text
+		col.add_child(b)
+	col.add_child(status)
 	return card
 
 

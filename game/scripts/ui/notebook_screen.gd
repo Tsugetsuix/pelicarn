@@ -200,6 +200,9 @@ func _ids_of(sea_id: String) -> Array:
 
 func _fill_today() -> void:
 	_goal.text = Goals.current(get_tree())
+	var flock := get_tree().get_first_node_in_group("guide_flock")
+	if flock and flock.note() != "":
+		_goal.text += "\n" + flock.note()
 	var next := UpgradesDB.next_rank(Progress.reputation)
 	_stats.text = "Day %d    ·    %d supplies    ·    %s, reputation %d%s    ·    %d of %d species    ·    %d helped home" % [
 		GameClock.day, Progress.supplies, UpgradesDB.rank_for(Progress.reputation), Progress.reputation,

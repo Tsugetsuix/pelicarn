@@ -310,6 +310,7 @@ func run_host():
 	await host_upgrade_check()
 	await host_livery_check()
 	await host_content_check()
+	await host_every_day()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
 	var social = root.get_node("Social")
@@ -480,6 +481,7 @@ func run_client():
 	await client_upgrade_check()
 	await client_livery_check()
 	await client_content_check()
+	await client_every_day()
 	await seconds(1.0)
 	sync.send("done")
 	# Stay until the host has checked everyone's name and chat.
@@ -1536,6 +1538,112 @@ func _forage_spot(kind: String) -> Node3D:
 		if str(s.spot_id).begins_with("puffin_isle_") and s.kind == kind:
 			return s
 	return null
+
+
+func host_every_day() -> void:
+	var jobs: Node = ship.get_node("DeckJobs")
+	var prog := root.get_node("Progress")
+	var gulls := get_first_node_in_group("guide_flock")
+	var rest := root.get_node("Restoration")
+	clock.paused = true
+	clock.day += 1
+	clock.time_of_day = 10.65
+	jobs.roll(clock.day)
+	jobs.offers.assign(["coal", "catch"])
+	var c: Node3D = puffin()
+	c.enclosure = ship.get_node("EnclosureA")
+	c.global_position = deck(Vector3(0, 8, 29))
+	c.state = 1
+	c.recovery = 70
+	c.fed_today = true
+	c.ate_right_food = true
+	c.fed_at = (clock.day - 1) * 24 + 8
+	var lines: Array = load("res://scripts/npc/voyage_lines.gd").chat(jobs, "nell")
+	var before: int = prog.supplies
+	jobs._process(0.01)
+	check(jobs.escaped() == c and not lines.is_empty(), "host chose a safe escape and Nell's line")
+	net.push_now()
+	sync.send("daily", [before, lines[0]])
+	check(await wait_for(func() -> bool: return jobs.rounds.has("catch"), 15), "client can reach the wandering patient by its network id")
+	sync.send("began_catch")
+	var started := await wait_for(func() -> bool: return jobs.rounds.has("coal"), 15)
+	check(started and jobs.ui == null, "client owns the shovel without opening the host's controls")
+	if started:
+		check(await wait_for(func() -> bool: return jobs.rounds.get("coal", {}).get("loaded", false), 6), "client scoop reaches the host")
+		jobs.rounds.coal.t = 11.9
+		await seconds(0.4)
+	check("coal" in jobs.done and prog.supplies == before + 2, "one clumsy chore reward on host")
+	await wait_for(func() -> bool: return sync.count("saw_coal") == clients, 15)
+	jobs.offers.assign(["coal"])
+	jobs.escape_pen = ""
+	rest.visited = ["puffin_isle", "gullrock"]
+	var dest: Node3D = ship.find_anchor("saltmere")
+	var home: Node3D = ship.find_anchor("puffin_isle")
+	ship.global_position = home.global_position + Vector3.UP * 65
+	ship.look_at(Vector3(dest.global_position.x, ship.global_position.y, dest.global_position.z))
+	ship.flight.set_physics_process(false)
+	ship.flight.free_flight = true
+	ship.flight.pilot_peer = 1
+	ship.flight.speed = 16
+	gulls.set_process(false)
+	gulls.reset()
+	gulls.advance(8)
+	check(gulls.target == "saltmere", "host selected an open course")
+	net.push_now()
+	sync.send("daily_gulls", gulls.point)
+	await wait_for(func() -> bool: return sync.count("saw_gulls") == clients, 15)
+	for i in 65:
+		ship.global_position += gulls.course * 1.6
+		gulls.advance(0.1)
+	check(prog.supplies == before + 4 and gulls.note().contains("Saltmere"), "host awards the trail once")
+	net.push_now()
+	sync.send("trail_paid")
+
+
+func client_every_day() -> void:
+	if not await wait_for(func() -> bool: return sync.count("daily") > 0, 45):
+		check(false, "host started the daily checks")
+		return
+	var jobs: Node = ship.get_node("DeckJobs")
+	var prog := root.get_node("Progress")
+	var data: Array = sync.received("daily")[0][1]
+	var gulls := get_first_node_in_group("guide_flock")
+	check(await wait_for(func() -> bool: return jobs.escape_pen == "EnclosureA" and "coal" in jobs.offers, 5), "daily offers and escape pen arrived")
+	check(data[1] in jobs.talk.get("nell", {}).get("said", []), "Nell remembers the host's line")
+	if index == 1:
+		# Close Nell's glove hand-in dialogue from the previous check.
+		for i in 6:
+			if not scene.get_node("HUD")._dialogue_panel.visible:
+				break
+			await press("interact")
+		var c: Node3D = puffin()
+		var outside := await wait_for(func() -> bool: return c.care_mood._grab != null and c.care_mood._grab.has_meta("catch_job"), 9)
+		check(outside, "client sees the moving patient at the catch spot")
+		if outside:
+			place(player, deck(Vector3(0, 8.15, 21.75)))
+			await seconds(0.55)
+			net.request_interact(c.care_mood._grab)
+			await wait_for(func() -> bool: return sync.count("began_catch") > 0, 12)
+			jobs.move_hand("catch", 5)
+			await wait_for(func() -> bool: return not jobs.rounds.has("catch") and jobs.ui == null, 3)
+		var bin: Node3D = jobs.get_node("coal")
+		place(player, bin.to_global(Vector3(0, 0.15, 0.88)))
+		await seconds(0.6)
+		net.request_interact(bin)
+		check(await wait_for(func() -> bool: return is_instance_valid(jobs.ui), 5), "the shovel opens here")
+		jobs.move_hand("coal", 2)
+	else:
+		check(await wait_for(func() -> bool: return jobs.rounds.has("coal"), 28) and jobs.ui == null, "friend sees a busy station without controls")
+	check(await wait_for(func() -> bool: return "coal" in jobs.done and prog.supplies == data[0] + 2, 15), "client sees exactly one chore payment")
+	sync.send("saw_coal")
+	await wait_for(func() -> bool: return sync.count("daily_gulls") > 0, 20)
+	check(await wait_for(func() -> bool: return gulls.target == "saltmere" and gulls.flock != null, 5), "same visible gull trail")
+	if sync.count("daily_gulls"):
+		check(gulls.point.distance_to(sync.received("daily_gulls")[0][1]) < 0.1, "same gull position")
+	check("EnclosureA" in jobs.walking and puffin().enclosure == ship.get_node("EnclosureA") and jobs.escape_pen == "", "host's walk and pen stay together")
+	sync.send("saw_gulls")
+	await wait_for(func() -> bool: return sync.count("trail_paid") > 0, 20)
+	check(await wait_for(func() -> bool: return prog.supplies == data[0] + 4 and gulls.note().contains("Saltmere"), 5), "client sees the trail reward and notebook lead")
 
 
 func host_forage_check():

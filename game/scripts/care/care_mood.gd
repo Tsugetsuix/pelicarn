@@ -196,6 +196,8 @@ func _process(delta: float) -> void:
 
 
 func _set_active(on: bool) -> void:
+	if not on and creature.has_meta("on_deck_walk"):
+		preload("res://scripts/care/deck_walk.gd").clear(self)
 	_active = on
 	var vis := creature.get("body_visual") as Node3D
 	if on:
@@ -387,6 +389,9 @@ func _behave(delta: float) -> void:
 		return
 	var pen := creature.get("enclosure") as Node3D
 	# Pen life: where it wants to be, and walking there (offsets only).
+	var deck := get_tree().get_first_node_in_group("deck_jobs")
+	if deck and deck.walk_patient(self, pen, delta):
+		return
 	activity = _pick_activity(pen)
 	var goal := _activity_spot(pen, activity)
 	var step := goal - _off
@@ -719,7 +724,7 @@ func _update_grab() -> void:
 		_grab.set("creature", creature)
 		creature.add_child(_grab)
 	_grab.position = Vector3(_off.x, 0.0, _off.z)
-	var away := _active and _off.length() > 0.9
+	var away := _active and (_off.length() > 0.9 or creature.has_meta("on_deck_walk"))
 	if away and not _grab.is_in_group("interactable"):
 		_grab.add_to_group("interactable")
 	elif not away and _grab.is_in_group("interactable"):

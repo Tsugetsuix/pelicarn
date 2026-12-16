@@ -56,6 +56,9 @@ var _cross_check: float = 0.0
 
 func _ready() -> void:
 	add_to_group("sky")
+	var gulls: Node3D = load("res://scripts/world/guide_flock.gd").new()
+	gulls.name = "GuideFlock"
+	add_child(gulls)
 	_rng.randomize()
 	_barriers = _child("Barriers")
 	_streams = _child("Streams")

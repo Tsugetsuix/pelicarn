@@ -184,6 +184,8 @@ func missing_tool() -> String:
 
 
 func can_interact(player: Node3D) -> bool:
+	if has_meta("on_deck_walk"):
+		return false  # only PenGrab, at the visible animal
 	if in_aid:
 		return field_aid != null and field_aid.can_help(player)
 	return not in_treatment and super.can_interact(player)

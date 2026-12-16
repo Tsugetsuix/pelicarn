@@ -350,13 +350,19 @@ func can_carry(size: String) -> bool:
 	return tool == "" or is_built(tool)
 
 
+## The first evening keeps the old jobs. From day two the host picks.
+func job_offered(crew_id: String) -> bool:
+	var deck := get_tree().get_first_node_in_group("deck_jobs")
+	return not Tutorial.guide_leading() and (GameClock.day == 1 or (deck != null and deck.open(crew_id)))
+
+
 ## A crewmate with a job to offer or hand in, for the goal line.
 func crew_with_open_job() -> String:
 	for crew_id in UpgradesDB.JOBS:
 		if not crew_has_joined(crew_id):
 			continue
 		var s: String = job(crew_id).state
-		if s == "none" or s == "ready" or (s == "active" and crew_id == "nell" and job_points_left("nell") <= 0):
+		if (s == "none" and job_offered(crew_id)) or s == "ready" or (s == "active" and crew_id == "nell" and job_points_left("nell") <= 0):
 			return crew_id
 	return ""
 
