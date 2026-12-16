@@ -237,7 +237,12 @@ func _process(delta: float) -> void:
 		sm.set_shader_parameter("cloud_light", cloud_lit * m_sky)
 		sm.set_shader_parameter("cloud_shade", cloud_dark * m_sky)
 		# Thinner clouds at night so the stars show; a bit more texture at dusk; more when overcast.
-		sm.set_shader_parameter("cloud_coverage", lerpf(0.46, 0.32, night) + dusk * 0.04 + w_cover * 0.4 + cn * night * 0.45)
+		var pattern: Vector4 = _air.sky if _air else Vector4(0.46,0.55,0.4,0.5)
+		sm.set_shader_parameter("cloud_scale",pattern.y)
+		sm.set_shader_parameter("wisps_amount",pattern.z)
+		sm.set_shader_parameter("cumulus_amount",pattern.w)
+		sm.set_shader_parameter("cloud_offset",Vector2(1.0, 0.4) * (GameClock.day * 24.0 + GameClock.time_of_day) * 0.12)
+		sm.set_shader_parameter("cloud_coverage", lerpf(pattern.x, 0.32, night) + dusk * 0.04 + w_cover * 0.4 + cn * night * 0.45)
 		if _air:
 			_air.apply({"cloud_light": cloud_lit * m_sky, "cloud_shade": cloud_dark * m_sky,
 				"glow": Color(1.0, 0.88, 0.66).lerp(glow_twi, dusk), "sun_dir": sun_dir if night < 0.5 else moon_dir})

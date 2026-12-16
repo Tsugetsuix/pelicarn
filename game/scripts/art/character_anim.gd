@@ -41,9 +41,10 @@ const CrewLook := preload("res://scripts/art/crew_look.gd")
 const BONE_ALIAS := {"Head": "head", "neck_01": "neck", "spine_03": "chest", "spine_01": "spine", "pelvis": "hips",
 	"foot_l": "foot_L", "foot_r": "foot_R", "hand_l": "hand_L", "hand_r": "hand_R"}
 ## Ground speed (m/s) at playback speed 1 for each gait clip (stride per cycle / cycle time).
-## Quaternius UAL clips (2026-12-14): walk measured from the root-motion file (1.22 m/s); jog and sprint
-## from their cycle length with an ordinary stride (guesses, tune by eye).
-const GAIT_SPEED := {"walk": 1.22, "carry_walk": 1.22, "run": 3.0, "sprint": 5.5}
+## From the planted ankle's travel in the in-place clips (see screenshot_people_feel).
+const GAIT_SPEED := {"walk": 1.03, "carry_walk": 1.03, "run": 5.65, "sprint": 6.25}
+var motion: RefCounted
+var _rising := false
 ## Speeds where the gaits change over.
 const RUN_FROM := 3.2
 const SPRINT_FROM := 7.2
@@ -112,15 +113,14 @@ const KNEEL_TO := 0.74
 ## the hands rest either side of it (metres apart, and above where it lies).
 const TEND_LEAN := 1.0
 const TEND_HANDS := Vector2(0.15, 0.18)
-## Careful carry: where the hands hold a basket, in the carried thing's own
-## frame (metres from its origin: sideways, up, forward).
-const BASKET_GRIP := Vector3(0.2, 0.07, -0.02)
 
 
 func _ready() -> void:
 	_rest_scale = scale
 	_care_rest_yaw = rotation.y
 	_body = _find_body()
+	if _body is CharacterBody3D:
+		motion = preload("res://scripts/art/person_motion.gd").new(self, _body)
 	# Deferred: switching materials inside _ready upset co-op sync timing in tests.
 	CrewLook.use_vertex_colors.call_deferred(self)
 	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -296,8 +296,12 @@ func _process(delta: float) -> void:
 	_anim.advance(delta * _speed)
 	_hold_care_clip()
 	_face_care(delta)
+	if motion:
+		motion.use_time += delta  # A distant actor's gesture must still expire on the host.
 	if _skel and not far:
 		_procedural(delta)
+		if motion:
+			motion.pose(delta)
 		_carry_hands()
 		_tend_hands()
 	_footsteps()
@@ -347,6 +351,15 @@ func _choose(delta: float) -> Array:
 
 	_lean_and_squash(delta, speed, on_floor)
 
+	# Finish the authored stand-up, yielding instantly to movement. Timing guesses.
+	if _clip == "idle_tend" and _care == "" and speed < 0.3 and on_floor and not swimming:
+		if not _rising:
+			_rising = true
+			_oneshot = ""
+			_anim.seek(maxf(_anim.current_animation_position, _anim.current_animation_length * 0.79), true)
+		if _anim.current_animation_position > 2.0 and _anim.current_animation_position < _anim.current_animation_length - 0.08:
+			return ["idle_tend", 1.85]
+	_rising = false
 	if _care != "" and on_floor and not swimming and not carrying:
 		_oneshot = ""
 		return ["idle_tend" if _care == "kneel" else "carry_idle", 1.0]
@@ -369,7 +382,7 @@ func _choose(delta: float) -> Array:
 		return ["swim_idle", 1.0]
 	if _air_time > 0.12:
 		return ["jump_up" if v.y > 0.5 else "fall", 1.0]
-	if carrying:
+	if carrying and speed <= RUN_FROM:
 		if speed > 0.3:
 			return ["carry_walk", _gait_rate("carry_walk", speed)]
 		return ["carry_idle", 1.0]
@@ -387,7 +400,7 @@ func _choose(delta: float) -> Array:
 func _gait_rate(clip: String, speed: float) -> float:
 	# Match the feet to the ground, but keep fast speeds from looking frantic.
 	var r := speed / float(GAIT_SPEED[clip])
-	return clampf(pow(r, 0.85), 0.5, 3.0)
+	return clampf(r, 0.25, 3.2)
 
 
 ## Idle, with a fidget now and then.
@@ -427,7 +440,7 @@ func _is_swimming() -> bool:
 func _play(clip: String, speed_scale: float) -> void:
 	if not _anim.has_animation(clip):
 		clip = "idle"
-	_speed = lerpf(_speed, speed_scale, 0.25) if clip == _clip else speed_scale
+	_speed = speed_scale
 	if clip == _clip:
 		return
 	var gaits := ["walk", "run", "sprint", "carry_walk"]
@@ -435,7 +448,7 @@ func _play(clip: String, speed_scale: float) -> void:
 	if clip in ["land", "jump_up"]:
 		blend = 0.08
 	elif _clip in gaits and clip in gaits:
-		blend = 0.25
+		blend = 0.11  # guess, keep the planted foot through acceleration
 	elif clip.begins_with("swim") or _clip.begins_with("swim"):
 		blend = 0.35
 	elif clip.begins_with("idle") and _clip.begins_with("idle"):
@@ -506,13 +519,14 @@ func _carry_hands() -> void:
 	var item = _body.get("carried")
 	if item == null or not is_instance_valid(item) or not (item as Node).is_in_group("creature"):
 		return
-	var basket := (item as Node).get_node_or_null("Basket") as Node3D
-	if basket == null or not basket.visible:
+	var feel := (item as Node).get_node_or_null("CarryFeel")
+	if not feel or feel.grip == Vector3.ZERO:
 		return
+	var grip: Vector3 = feel.grip
 	var frame: Transform3D = (item as Node3D).global_transform.orthonormalized()
 	var inv := _skel.global_transform.affine_inverse()
-	_reach("upperarm_l", "lowerarm_l", "hand_l", inv * (frame * Vector3(-BASKET_GRIP.x, BASKET_GRIP.y, BASKET_GRIP.z)))
-	_reach("upperarm_r", "lowerarm_r", "hand_r", inv * (frame * Vector3(BASKET_GRIP.x, BASKET_GRIP.y, BASKET_GRIP.z)))
+	_reach("upperarm_l", "lowerarm_l", "hand_l", inv * (frame * Vector3(-grip.x, grip.y, grip.z)))
+	_reach("upperarm_r", "lowerarm_r", "hand_r", inv * (frame * grip))
 
 
 ## Tending at the table: lean over the patient, hands either side of it.
@@ -555,6 +569,14 @@ func _reach(upper: String, lower: String, hand: String, target: Vector3) -> void
 	var dir := to.normalized()
 	# Where the elbow points: away from the shoulder-hand line, as the clip had it.
 	var pole := (e - s) - dir * (e - s).dot(dir)
+	if hand.begins_with("foot"):
+		# The rig faces +Z. Bend each knee forward and a little out.
+		var front := Vector3(0.32 if hand == "foot_l" else -0.32,0,1)
+		pole = front - dir * front.dot(dir)
+	elif _was_carrying:
+		# Keep elbows down and out even on the running clip's backswing.
+		var down := Vector3(0.5 if hand == "hand_l" else -0.5,-1,-0.65)
+		pole = down - dir * down.dot(dir)
 	if pole.length() < 0.001:
 		pole = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
 	pole = pole.normalized()
@@ -721,7 +743,7 @@ func _footsteps() -> void:
 	if b == null or not _on_floor(b):
 		return
 	var ph := _anim.current_animation_position / _anim.current_animation_length
-	for contact in [0.25, 0.75]:
+	for contact in [0.04, 0.54]:
 		var crossed := false
 		if ph >= _phase_prev:
 			crossed = _phase_prev < contact and ph >= contact

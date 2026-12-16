@@ -50,8 +50,8 @@ func run():
 	var beach_y := 1.5
 
 	print("1. walk into the sea")
-	# East beach: the west and north now rise into Puffin Isle's cliffs.
-	await place(Vector3(38, 1.7, 0))
+	# PuffinShore: z=0 is now steep rock. Cross the sandy southeast shelf.
+	await place(Vector3(30, 1.7, 25))
 	check(player.is_on_floor() and not player.is_swimming, "starts on the beach, dry")
 	face(-PI / 2) # forward = +x, out to sea
 	Input.action_press("move_forward")
@@ -89,7 +89,7 @@ func run():
 			Input.action_press("jump") # tap jump every half second while swimming
 		elif t % 30 == 2:
 			Input.action_release("jump")
-	await physics(30)
+	await physics(60) # Walk the sloping wet sand to the flat beach top.
 	release_all()
 	print("   now at ", player.global_position, " after ", t, " frames")
 	check(not player.is_swimming, "climbed out of the water")

@@ -6,6 +6,8 @@ Last updated: 2026-12-16
 
 ## Decided so far
 
+- **People and feel (2026-12-16).** Steps and reaching now follow the load and action. Wren comes over for arriving patients and can see healed ones off. Hand flight and autopilot share the launch and docking effects. The sky changes with day, sea and weather. The notebook has a local, read-only photo album. See “People and feel” in `CLAUDE.md` and the review video in `_codex/shots/people_feel.mp4`.
+
 - **Something to do every day (2026-12-16).** From day two the crew can spend a few moments shovelling coal, working the bellows in flight, patching steam leaks or coaxing a patient home. These rotate with the old errands and loose fittings. Crew gossip follows the voyage, recovering animals take short walks, gulls lead pilots towards unvisited islands in open seas and Nell's workshop shows a drawing of every upgrade. Timings and rewards still need playtesting. See “Something to do every day” in `CLAUDE.md`.
 
 - **Premise.** A flying wildlife care centre aboard a huge pelican-shaped airship. The player is the crew member who goes ashore, rescues injured creatures, studies their habitat, cares for them aboard, and releases them.

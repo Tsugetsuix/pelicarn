@@ -61,6 +61,7 @@ var _yaw: float = 0.0
 var _roll: float = 0.0
 var _pitch: float = 0.0
 var _dock_t: float = 0.0
+var _cast_off := 2.0
 var _dock_from: Transform3D
 var _stun: float = 0.0
 ## Turning away from a locked sea's wall: seconds left and the heading out.
@@ -292,6 +293,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _take_off() -> void:
+	_cast_off = 0.0
 	free_flight = true
 	var from: Node3D = ship.current_anchor
 	ship.current_anchor = null
@@ -352,6 +354,11 @@ func _fly(delta: float) -> void:
 		vspeed = minf(vspeed, 0.0)
 
 	pos = _keep_off_ground(pos, delta)
+	# Ramp up lift (including automatic ground clearance) over the first
+	# second and a half only. Once clear, normal throttle and lift apply.
+	if _cast_off < 1.65:
+		_cast_off += delta
+		pos = ship.global_position.lerp(pos,smoothstep(0.45,1.65,_cast_off))
 	pos = _bump_ahead(pos, vel)
 	pos = _barriers(pos)
 

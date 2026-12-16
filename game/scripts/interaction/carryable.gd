@@ -90,6 +90,8 @@ func refuse_drop() -> void:
 ## exactly where the host has it: under `parent`, at pos (local to the parent
 ## when is_local, else global) facing yaw.
 func net_place(parent: Node, pos: Vector3, yaw: float, is_local: bool) -> void:
+	var lowering := carrier != null and is_in_group("creature") and is_inside_tree()
+	var from := global_position if lowering else Vector3.ZERO
 	if carrier != null:
 		carrier = null
 		var feel := get_node_or_null("CarryFeel")
@@ -105,6 +107,9 @@ func net_place(parent: Node, pos: Vector3, yaw: float, is_local: bool) -> void:
 	if global_position.distance_to(p) > 0.01:
 		global_position = p
 		global_rotation = Vector3(0.0, yaw if not is_local else yaw + (parent as Node3D).global_rotation.y, 0.0)
+	# Ease only the visual children of nearby drops, never a sync correction.
+	if lowering and from.distance_to(p) < 3.0:  # guess, within an ordinary drop
+		InteractFX.ease_visual_from(self, from, PUT_DOWN_TIME, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
 
 
 func to_global_from(parent: Node, pos: Vector3) -> Vector3:

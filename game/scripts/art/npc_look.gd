@@ -324,6 +324,12 @@ func _choose(delta: float) -> Array:
 	if _talking:
 		_face(p, delta)
 		return [_talk_clip, 1.0]
+	if _npc and _npc.has_meta("visit"):
+		var visit: Dictionary = _npc.get_meta("visit")
+		rotation.y = lerp_angle(rotation.y, visit.yaw - _npc.rotation.y, 1.0-exp(-9*delta))
+		if visit.walk:
+			return ["walk",1.6]
+		return ["talk3" if visit.talk else "idle",1.0]
 	_relax_facing(delta)
 
 	# Wave hello when the player walks up.
@@ -354,6 +360,11 @@ func _choose(delta: float) -> Array:
 
 func _procedural(delta: float) -> void:
 	super._procedural(delta)
+	var brace: float = get_meta("brace",0.0)
+	if brace > 0.001 and not _talking and not _npc.has_meta("visit"):
+		_turn_bone("spine",0,brace)
+		_turn_bone("upperarm_l",0,-brace*1.4)
+		_turn_bone("upperarm_r",0,-brace*1.4)
 	if _skel == null:
 		return
 	if _elder:
@@ -370,9 +381,17 @@ func _procedural(delta: float) -> void:
 
 func _find_look_target() -> Node3D:
 	var p := _nearest_player(LOOK_RANGE + 1.5)
-	if p:
-		return p
-	return null
+	if _npc and not _talking and _npc.is_in_group("interactable"):
+		if p and is_instance_valid(p.get("carried")) and p.carried.is_in_group("creature"):
+			return p.carried
+		if _npc.get_parent().is_in_group("ship") or _npc.get_parent().get_parent() and _npc.get_parent().get_parent().is_in_group("ship"):
+			var closest := LOOK_RANGE
+			for c: Node3D in get_tree().get_nodes_in_group("creature"):
+				var animal := c.get_node_or_null("Animal") as Node3D
+				if animal and animal.is_visible_in_tree() and animal.global_position.distance_to(global_position) < closest:
+					closest = animal.global_position.distance_to(global_position)
+					p = animal
+	return p
 
 
 func _face(p: Node3D, delta: float) -> void:

@@ -20,12 +20,18 @@ var _sea := ""
 var _selected := ""
 var _icons := {}
 var _foot: Label
+var _spread := HBoxContainer.new()
+var _photos := preload("res://scripts/ui/photo_page.gd").new()
+var _album_button := HudStyle.paper_button("Photos",17)
 
 
 func _ready() -> void:
 	add_theme_stylebox_override("panel", HudStyle.page_style(22))
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var spread := HBoxContainer.new()
+	add_child(_photos)
+	_photos.hide()
+	_photos.closed.connect(_show_notes)
+	var spread := _spread
 	spread.add_theme_constant_override("separation", 0)
 	add_child(spread)
 
@@ -40,6 +46,8 @@ func _ready() -> void:
 	left.add_child(head)
 	head.add_child(HudIcon.make("notebook", 30))
 	head.add_child(HudStyle.ink_label("Field notebook", 28, true))
+	_album_button.pressed.connect(_show_photos)
+	head.add_child(_album_button)
 	_today = VBoxContainer.new()
 	_today.add_theme_constant_override("separation", 2)
 	left.add_child(_today)
@@ -90,8 +98,17 @@ func _rule() -> Control:
 	return r
 
 
-## Fills the pages from the game's state and shows the notebook.
+func _show_photos() -> void:
+	_spread.hide()
+	_photos.open()
+
+func _show_notes() -> void:
+	_spread.show()
+	_album_button.grab_focus()
+
 func open() -> void:
+	_photos.hide()
+	_spread.show()
 	_fill_today()
 	# Round 5 video review: open on the animal you're caring for.
 	var patient_id := current_patient_species()
@@ -107,7 +124,7 @@ func open() -> void:
 		_selected = found[0] if not found.is_empty() else ""
 	_fill_page()
 	_foot.text = HudStyle.keys_plain("{open_archive} or {back} to close" + (
-		"    {tab_prev} / {tab_next} other seas    {look} scroll" if HudStyle.using_gamepad() else ""))
+		"    {tab_prev} / {tab_next} seas & photos    {look} scroll" if HudStyle.using_gamepad() else ""))
 	HudStyle.open_anim(self)
 	_pad_focus(_selected)
 
@@ -117,6 +134,10 @@ func open() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if _photos.visible and (event.is_action_pressed("ui_release_mouse") or event.is_action_pressed("ui_cancel")):
+		_photos.step_back()
+		get_viewport().set_input_as_handled()
+		return
 	var dir := 0
 	if InputMap.has_action("tab_prev") and event.is_action_pressed("tab_prev"):
 		dir = -1
@@ -125,16 +146,23 @@ func _input(event: InputEvent) -> void:
 	if dir == 0:
 		return
 	var seas: Array = IslandsDB.SEA_ORDER
-	_sea = seas[wrapi(seas.find(_sea) + dir, 0, seas.size())]
+	get_viewport().set_input_as_handled()
+	if _photos.visible:
+		_photos.turn(dir)
+		return
+	var at := seas.find(_sea) + dir
+	if at < 0 or at == seas.size():
+		_show_photos()
+		return
+	_sea = seas[at]
 	_fill_tabs()
 	_fill_grid()
 	var found: Array = _ids_of(_sea).filter(func(id): return Archive.is_discovered(id))
 	_pad_focus(found[0] if not found.is_empty() else "")
-	get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
-	if not visible or not InputMap.has_action("look_up"):
+	if not visible or _photos.visible or not InputMap.has_action("look_up"):
 		return
 	var v := Input.get_axis("look_up", "look_down")
 	if absf(v) > 0.2:
@@ -149,7 +177,7 @@ func _pad_focus(id: String) -> void:
 	if not HudStyle.using_gamepad():
 		return
 	await get_tree().process_frame
-	if not visible:
+	if not visible or _photos.visible:
 		return
 	var pick: Control = null
 	for c in _grid.get_children():

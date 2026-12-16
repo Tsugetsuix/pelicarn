@@ -66,6 +66,12 @@ func _ready() -> void:
 	var daily: Node = load("res://scripts/ship/deck_jobs.gd").new()
 	daily.name = "DeckJobs"
 	add_child(daily)
+	var visit: Node = load("res://scripts/ship/patient_visit.gd").new()
+	visit.name = "PatientVisit"
+	add_child(visit)
+	var launch: Node = load("res://scripts/ship/launch_feel.gd").new()
+	launch.name = "LaunchFeel"
+	add_child(launch)
 	ShipLook.attach(self)  # the crew's paint, balloon pattern, figurehead and deck lights (Livery autoload)
 	PaintLocker.attach(self)  # E opens the "make the ship yours" picker
 	ShipParts.attach(self)  # sea upgrades as real parts (boiler, plating, storm rig, lantern beam) + Nell's scaffolding
@@ -382,7 +388,12 @@ func travel_to(anchor: Node3D) -> void:
 	# heading while coming down so the beak meets the landing as before.
 	var course := course_rotation(up, over, quaternion)
 	var dock_rot := anchor.global_basis.get_rotation_quaternion()
-	tween.tween_property(self, "global_position", up, 5.0)
+	if was_free:
+		tween.tween_property(self, "global_position", up, 5.0)
+	else:
+		# Same five seconds. Let the bow ramp fold before taking the weight.
+		tween.tween_method(func(t: float) -> void:
+			global_position = start.lerp(up,smoothstep(0.17,0.96,t)),0.0,1.0,5.0).set_trans(Tween.TRANS_LINEAR)
 	tween.parallel().tween_property(self, "quaternion", course, TURN_SECONDS).set_delay(0.0 if was_free else TURN_DELAY)
 	tween.tween_property(self, "global_position", over, flight_time)
 	tween.tween_property(self, "global_position", target, 5.0)

@@ -506,6 +506,28 @@ func _register_default_sections() -> void:
 	# Flying by hand: who is at the helm, throttle, free flight; and the sky's salvage.
 	register_section("flight", _get_flight, _set_flight)
 	register_section("salvage", _get_salvage, _set_salvage)
+	register_section("reaches", _reaches, _show_reaches)
+
+
+# Short-lived prop gestures following validated interactions, relative to the actor.
+func _reaches() -> Dictionary:
+	var poses := {}
+	for p: Node in get_tree().get_nodes_in_group("player"):
+		var m := p.get_node_or_null("Visual/Model")
+		if m and m.get("motion") and m.motion.use_time < m.motion.DURATION:
+			poses[p.get_multiplayer_authority()] = [m.motion.serial,m.motion.gesture,m.motion.aim]
+	return poses
+
+
+func _show_reaches(poses: Variant) -> void:
+	for peer: int in poses:
+		var p := player_for_peer(peer)
+		if p:
+			var m: Node = p.get_node("Visual/Model")
+			var data: Array = poses[peer]
+			if m.get_meta("last_reach", -1) != data[0]:
+				m.set_meta("last_reach", data[0])
+				m.motion.begin(data[1],data[2])
 
 
 ## Host: sends changed sections (or all, when force) to everyone or one peer.
@@ -519,6 +541,10 @@ func _send_sections(force: bool, peer_id: int = 0) -> void:
 			out[key] = value
 			if peer_id == 0:
 				_sent[key] = value
+	# A joiner missed the voyage signal. Include the phase only in the full
+	# welcome snapshot, never on the regular changed-state channel.
+	if force and peer_id != 0 and out.has("ship"):
+		out.ship = _get_ship_state(true)
 	if out.is_empty():
 		return
 	if peer_id == 0:
@@ -554,11 +580,15 @@ func _set_enclosures(v: Variant) -> void:
 			e.refresh()
 
 
-func _get_ship_state() -> Dictionary:
+func _get_ship_state(joining := false) -> Dictionary:
 	var ship := _ship()
 	if ship == null:
 		return {}
-	return {"anchor": ship.current_anchor.island_id if ship.current_anchor else "", "traveling": ship.traveling}
+	var state := {"anchor": ship.current_anchor.island_id if ship.current_anchor else "", "traveling": ship.traveling}
+	if joining and (ship.traveling or ship.is_flying_free()):
+		var fx := ship.get_node("LaunchFeel")
+		state.launch_elapsed = fx.elapsed if fx.airborne else 0.0
+	return state
 
 
 func _set_ship_state(v: Variant) -> void:
@@ -568,6 +598,11 @@ func _set_ship_state(v: Variant) -> void:
 		return
 	if str(d.anchor) != "":
 		ship.current_anchor = ship.find_anchor(str(d.anchor))
+	if d.has("launch_elapsed"):
+		ship.traveling = d.traveling
+		var fx := ship.get_node("LaunchFeel")
+		fx.airborne = true
+		fx.elapsed = d.launch_elapsed
 
 
 func _flight() -> Node:

@@ -19,6 +19,7 @@ uniform float soft_depth = 6.0;     // metres of soft fade where the puff meets 
 uniform float flatten : hint_range(0.0, 1.0) = 0.0;  // mist banks: squashed, softer
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear, repeat_disable;
 
+varying float density;
 varying float seed;
 varying float shade_bias;
 varying float puff_size;
@@ -37,6 +38,7 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
+	density = INSTANCE_CUSTOM.z;
 	seed = INSTANCE_CUSTOM.x;
 	shade_bias = INSTANCE_CUSTOM.y;
 	vec4 centre = MODEL_MATRIX[3];
@@ -95,6 +97,13 @@ void fragment() {
 	// Fade out as the camera flies into the puff (the haze veil takes over).
 	float cd = -VERTEX.z;
 	a *= smoothstep(puff_size * 0.15, puff_size * 0.7, cd);
+	if (density > 0.0) {
+		// Leave space to steer and keep approaching terrain legible.
+		a *= density * smoothstep(13.0, 62.0, cd);
+		if (raw > 0.00001 && -vp.z < 450.0) {
+			a *= 0.32;
+		}
+	}
 
 	vec4 hz = look_haze(cam, wp);
 	col = mix(col, hz.rgb, hz.a);

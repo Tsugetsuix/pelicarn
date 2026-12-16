@@ -27,7 +27,7 @@ const ANCHOR_OFFSET := Vector3(0, 0, 80)
 const ISLAND_CLEAR := 190.0
 const MAX_ROUTE_BANKS := 34
 const SCENERY_BANKS := 14
-const BANK_PUFFS := 13
+const Shapes := preload("res://scripts/art/sky_shapes.gd")
 const BANK_VIEW := 1500.0
 ## Round 6 look fix: route banks sit beside the autopilot line, not on it, so the ship
 ## sails past them at eye level instead of a white wall crossing the deck. Metres from
@@ -35,7 +35,7 @@ const BANK_VIEW := 1500.0
 const ROUTE_BANK_SIDE := Vector2(95.0, 140.0)
 ## Most a cloud bank whitens the view when the camera is inside one (free flight
 ## straight into a bank still shows it, just not as a solid white screen).
-const VEIL_STRENGTH := 0.7
+const VEIL_STRENGTH := 0.32  # guess, readable even hovering inside a tower
 const MIST_PUFFS := 22
 const MIST_RADIUS := 150.0
 
@@ -61,7 +61,11 @@ var _sort_t := 0.0
 var _last_cam := Vector3.ZERO
 var _cam_vel := Vector3.ZERO
 var _sea_level := 0.0
-var _clouds_built := false
+var bank_day := -1
+var _islands: Array = []
+var sky: Vector4 = Shapes.SKY[0]
+var _sky_goal := sky
+var _inside_time := 0.0
 
 
 static func attach(parent: Node) -> LookAir:
@@ -167,6 +171,10 @@ func apply(look: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_blend_weather(delta)
+	if bank_day >= 0 and bank_day != GameClock.day:
+		_build_banks()
+	sky = sky.lerp(_sky_goal,1.0-exp(-delta/4.0))
+	_cloud_mat.set_shader_parameter("opacity",0.86+weather.cover*0.13)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -184,6 +192,9 @@ func _process(delta: float) -> void:
 	if _sort_t <= 0.0:
 		_sort_t = 0.25
 		_sort_banks(cp)
+		var ship := get_tree().get_first_node_in_group("ship") as Node3D
+		if ship:
+			_sky_goal = Shapes.SKY[Shapes.family(bank_day,Shapes.sea_at(ship.global_position,_islands))]
 	_update_mist(cp)
 	_update_rain(cp)
 	_update_wisps(cp)
@@ -207,25 +218,29 @@ func _island_points() -> Array:
 		if not a is Node3D or a.get("island_id") == null or str(a.get("island_id")) == "":
 			continue
 		var ap := (a as Node3D).global_position
-		out.append({"anchor": ap, "centre": ap - ANCHOR_OFFSET})
+		out.append({"anchor": ap, "centre": ap - ANCHOR_OFFSET,"sea":a.sea_id,"id":a.island_id})
+	out.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.id < b.id)
 	return out
 
 
 func _clear_of_islands(p: Vector3, islands: Array, clear: float) -> bool:
 	for isl in islands:
 		var c: Vector3 = isl.centre
-		if Vector2(p.x - c.x, p.z - c.z).length() < clear:
+		var gap := maxf(clear,SkyDB.BARRIER_RADIUS + 85.0) if SkyDB.BARRIERS.has(isl.sea) else clear
+		if Vector2(p.x - c.x, p.z - c.z).length() < gap:
 			return false
 	return true
 
 
 func _build_banks() -> void:
-	if _clouds_built:
-		return
-	_clouds_built = true
+	for bank: Dictionary in _banks:
+		bank.node.queue_free()
+	_banks.clear()
+	bank_day = GameClock.day
 	var islands := _island_points()
+	_islands = islands
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7351
+	rng.seed = 7351 + bank_day * 179
 	var spots: Array[Vector3] = []
 	# Routes: banks on the straight lines the ship flies between anchors, at cruise height.
 	var pairs := []
@@ -263,7 +278,7 @@ func _build_banks() -> void:
 		if _clear_of_islands(p, islands, ISLAND_CLEAR + 40.0) and _far_from(p, spots, 220.0):
 			spots.append(p)
 	for i in spots.size():
-		_add_bank(spots[i], rng, i >= route_count)
+		_add_bank(spots[i], i >= route_count,islands)
 
 
 ## True when `p` is at least `clear` m (flat) from every autopilot line in `pairs`
@@ -287,40 +302,17 @@ func _far_from(p: Vector3, spots: Array[Vector3], dist: float) -> bool:
 	return true
 
 
-func _add_bank(centre: Vector3, rng: RandomNumberGenerator, scenery: bool) -> void:
-	var big := 1.25 if scenery else 1.0
-	var rx := rng.randf_range(34.0, 52.0) * big
-	var rz := rx * rng.randf_range(0.65, 0.95)
-	var ry := rng.randf_range(9.0, 13.0) * big
-	var pos := PackedVector3Array()
-	var size := PackedVector2Array()
-	var custom := []
-	for i in BANK_PUFFS:
-		var a := rng.randf() * TAU
-		var rr := sqrt(rng.randf())
-		var y := rng.randf_range(-0.35, 1.0)
-		# Taller in the middle, flatter towards the rim.
-		var p := Vector3(sin(a) * rx * rr, y * ry * (1.0 - rr * 0.55), cos(a) * rz * rr)
-		var s := rng.randf_range(20.0, 30.0) * big * (1.15 - rr * 0.35)
-		pos.append(p)
-		size.append(Vector2(s, s * 0.82))
-		custom.append(Color(rng.randf(), clampf(0.45 - y * 0.45, 0.0, 1.0), 0, 0))
-	# A wide flat base so the bank sits on a level bottom.
-	for i in 3:
-		var a := rng.randf() * TAU
-		var p := Vector3(sin(a) * rx * 0.35, -ry * 0.45, cos(a) * rz * 0.35)
-		var s := rx * rng.randf_range(0.9, 1.2)
-		pos.append(p)
-		size.append(Vector2(s, s * 0.42))
-		custom.append(Color(rng.randf(), 0.8, 0, 0))
+func _add_bank(spot: Vector3, scenery: bool, islands: Array) -> void:
+	var bank := Shapes.build(spot,bank_day,Shapes.sea_at(spot,islands),scenery)
+	var centre: Vector3 = bank.centre
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1, 1)
 	mm.mesh = quad
-	mm.instance_count = pos.size()
-	var ext := Vector3(rx + 40.0 * big, ry + 30.0 * big, rz + 40.0 * big)
+	mm.instance_count = bank.pos.size()
+	var ext: Vector3 = bank.radii + Vector3.ONE*44
 	mm.custom_aabb = AABB(-ext, ext * 2.0)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Bank"
@@ -331,8 +323,7 @@ func _add_bank(centre: Vector3, rng: RandomNumberGenerator, scenery: bool) -> vo
 	mmi.visibility_range_end = BANK_VIEW
 	_bank_holder.add_child(mmi)
 	mmi.global_position = centre
-	var bank := {"node": mmi, "centre": centre, "radii": Vector3(rx, ry, rz), "pos": pos, "size": size,
-		"custom": custom}
+	bank.node = mmi
 	_banks.append(bank)
 	_write_bank(bank, Vector3(centre.x, centre.y + 1000.0, centre.z))
 
@@ -370,7 +361,9 @@ func _update_veil(cam: Vector3, delta: float) -> void:
 			continue
 		var q := (cam - c) / Vector3(r.x + 10.0, r.y + 12.0, r.z + 10.0)
 		v = maxf(v, 1.0 - smoothstep(0.45, 1.0, q.length()))
-	veil = lerpf(veil, v * VEIL_STRENGTH, 1.0 - exp(-delta * 3.0))
+	_inside_time = _inside_time + delta if v > 0.1 else 0.0
+	var clear_view := 1.0 - 0.8*smoothstep(0.65,2.4,_inside_time)
+	veil = lerpf(veil, v * VEIL_STRENGTH * clear_view, 1.0 - exp(-delta * 3.0))
 	for m in _haze_mats:
 		m.set_shader_parameter("veil", veil)
 

@@ -18,7 +18,7 @@ uniform float star_veil : hint_range(0.0, 1.0) = 0.0;  // cloudy nights hide sta
 uniform float dusk : hint_range(0.0, 1.0) = 0.0;
 uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.48;
 uniform float cloud_scale = 0.55;
-uniform float cloud_speed = 0.004;
+uniform vec2 cloud_offset = vec2(0.0);
 uniform float horizon_softness = 3.2;
 uniform float cumulus_amount : hint_range(0.0, 1.0) = 0.75;   // big horizon clouds
 uniform float wisps_amount : hint_range(0.0, 1.0) = 0.35;     // high thin clouds
@@ -137,7 +137,7 @@ void sky() {
 	if (up > 0.0) {
 		float fade = smoothstep(0.0, 0.18, up);
 		vec2 uv = dir.xz / (up + 0.18) * cloud_scale;
-		vec2 drift = vec2(TIME * cloud_speed, TIME * cloud_speed * 0.4);
+		vec2 drift = cloud_offset;
 
 		// High thin wisps (cirrus): long stretched strokes, drifting slowly.
 		if (wisps_amount > 0.0) {
@@ -168,7 +168,7 @@ void sky() {
 		float bank = smoothstep(0.42, 0.62, vnoise(vec2(az * 1.6 + 3.0, 0.5)));
 		if (bank > 0.0) {
 			float top_h = 0.04 + 0.16 * bank * fbm3(vec2(az * 5.0, 1.0)) ;
-			float billow = fbm3(vec2(az * 22.0, up * 30.0 - TIME * 0.01));
+			float billow = fbm3(vec2(az * 22.0, up * 30.0 - cloud_offset.y));
 			float edge = top_h + (billow - 0.5) * 0.06;
 			float cu = smoothstep(edge, edge - 0.025, up) * bank * cumulus_amount;
 			// Lit tops, shaded flat bases; sunward side brighter.

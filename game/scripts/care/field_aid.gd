@@ -238,6 +238,8 @@ func _pose_players() -> void:
 		var p: Node3D = net.player_for_peer(peer)
 		if p:
 			set_pose(p, "kneel", creature.global_position)
+			if game() == "lever":
+				p.get_meta("care_pose")["lever"] = true
 
 
 ## Asks `player`'s character to take a pose (kneel / tend) facing `at` for a

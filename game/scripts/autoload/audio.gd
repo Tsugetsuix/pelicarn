@@ -539,7 +539,7 @@ func _is_aboard() -> bool:
 
 
 func _traveling() -> bool:
-	return is_instance_valid(_ship) and bool(_ship.get("traveling"))
+	return is_instance_valid(_ship) and (bool(_ship.get("traveling")) or (_ship.has_method("is_flying_free") and _ship.is_flying_free()))
 
 
 func _is_night() -> bool:
@@ -930,6 +930,7 @@ func _process(delta: float) -> void:
 			if s:
 				_engine.stream = s
 				_engine.play()
+		_engine.pitch_scale = 0.62 + 0.38 * _engine_gain  # guess, rev up with the props
 		_engine.volume_db = _trim("engine_loop") + linear_to_db(_engine_gain)
 		var sp: Variant = _ship_pos()
 		if sp is Vector3:

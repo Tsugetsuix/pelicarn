@@ -123,7 +123,8 @@ func run():
 	check(player.carried == c and c.get_parent() == carry_point, "carried, parented to the hands at once")
 	check(events.any(func(e): return e[0] == "picked_up" and e[1] == c), "picked_up emitted")
 	check(lit_count(c) == 0, "no glow while carried")
-	await frames(20)
+	# The lift follows the pickup bend. Render frame time varies by machine.
+	await create_timer(load("res://scripts/interaction/carry_feel.gd").LIFT_TIME + 0.05).timeout
 	# A small animal's basket is held a little up and out (careful carry, CarryFeel.BASKET_HOLD).
 	var hold: Vector3 = load("res://scripts/interaction/carry_feel.gd").BASKET_HOLD
 	check((c.position - hold).length() < 0.12, "eased into the hands (offset %.3f)" % (c.position - hold).length())

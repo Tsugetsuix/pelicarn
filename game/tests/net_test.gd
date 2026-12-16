@@ -285,6 +285,11 @@ func run_host():
 	ship.travel_to(target)
 	check(ship.traveling and player.riding, "voyage to %s started, host rides" % target.island_name)
 	sync.send("voyage", target.island_id)
+	check(await wait_for(func() -> bool: return ship.get_node("LaunchFeel").airborne, 3), "host sees autopilot launch")
+	await seconds(5.2)
+	var state: Dictionary = net._get_ship_state(true)
+	check(state.get("launch_elapsed",0.0) >= 5 and not net._get_ship_state().has("launch_elapsed"),"only a joining player gets the launch phase")
+	sync.send("join_stage",state)
 	await wait_for(func(): return not ship.traveling, 90.0)
 	check(ship.global_position.distance_to(target.global_position) < 0.1 and start_ship.distance_to(target.global_position) > 10.0, "ship arrived")
 	check(not player.riding and ship.is_aboard(player), "host back on its feet, on the deck")
@@ -310,6 +315,7 @@ func run_host():
 	await host_upgrade_check()
 	await host_livery_check()
 	await host_content_check()
+	await host_visit()
 	await host_every_day()
 	await wait_for(func(): return sync.count("done") == clients, 20.0)
 	# Crew names, chat and emotes (sent by each client before "done").
@@ -417,6 +423,7 @@ func run_client():
 		return
 	await wait_for(func(): return ship.traveling, 10.0)
 	check(ship.traveling and player.riding, "riding along on our machine")
+	check(await wait_for(func() -> bool: return ship.get_node("LaunchFeel").airborne, 3), "client sees autopilot launch")
 	# Walk across the deck while flying (client 1 only; the others stand).
 	var start_local: Vector3 = ship.to_local(player.global_position)
 	var stayed := true
@@ -439,6 +446,17 @@ func run_client():
 		check(walked > 2.0, "walked %.1f m across the deck mid-flight" % walked)
 	var host_rel: Vector3 = ship.to_local(host_player.global_position)
 	check(on_deck(host_player), "host's player rides on our deck too (ship-local %s)" % host_rel)
+	# Exercise the initial snapshot path on a peer that missed the start.
+	if await wait_for(func() -> bool: return sync.count("join_stage") > 0,12):
+		var fx: Node = ship.get_node("LaunchFeel")
+		fx.airborne = false
+		fx.drive = 0.0
+		ship.traveling = false
+		net._set_ship_state(sync.received("join_stage")[0][1])
+		await frames(2)
+		check(ship.traveling and fx.drive == 1 and not fx.lines[0].visible and not fx.burner.playing,"join in cruise without replaying the launch")
+	else:
+		check(false,"no join snapshot")
 	await wait_for(func(): return sync.count("landed") > 0, 90.0)
 	await seconds(0.5)
 	check(not ship.traveling and not player.riding, "voyage over, riding stopped")
@@ -481,6 +499,7 @@ func run_client():
 	await client_upgrade_check()
 	await client_livery_check()
 	await client_content_check()
+	await client_visit()
 	await client_every_day()
 	await seconds(1.0)
 	sync.send("done")
@@ -498,6 +517,7 @@ func host_helm_check():
 	var pilot: int = sync.received("flew")[0][0]
 	check(flight.free_flight and ship.current_anchor == null, "a client at the helm casts the host's ship off")
 	check(ship.global_position.distance_to(before) > 10.0, "the client's controls move the host's ship (%.1f m)" % ship.global_position.distance_to(before))
+	check(ship.get_node("LaunchFeel").airborne, "host sees hand launch")
 	check(flight.pilot_peer == pilot or sync.count("left_helm") > 0, "the client is the pilot on the host")
 	check(ship.get_node("Helm").get_prompt().contains("at the helm"), "others see who is at the helm: " + ship.get_node("Helm").get_prompt())
 	await wait_for(func(): return sync.count("left_helm") > 0, 20.0)
@@ -511,6 +531,7 @@ func host_helm_check():
 		await seconds(0.5)
 		sync.send("crate_ready")
 		var got := await wait_for(func(): return root.get_node("Progress").supplies > supplies_before, 15.0)
+		check(net.player_for_peer(pilot).get_node("Visual/Model").motion.gesture == "crank", "host saw pilot reach for crank")
 		check(got, "a client's winch reels salvage in on the host (+%d supplies)" % (root.get_node("Progress").supplies - supplies_before))
 	# Put her back on her anchor for the rest of the test.
 	var a: Node3D = flight.nearest_anchor(true)
@@ -540,6 +561,7 @@ func client_helm_check():
 		var moved := await wait_for(func(): return ship.global_position.distance_to(start) > 15.0, 12.0)
 		check(moved, "our helm moves the ship (host-simulated, %.1f m)" % ship.global_position.distance_to(start))
 		check(flight.free_flight, "free flight reached us")
+		check(ship.get_node("LaunchFeel").airborne,"client sees hand launch")
 		check(on_deck(player), "we stay at the wheel while flying")
 		# Round 7: near an island the helm says what docking needs.
 		helm._update_hud()
@@ -559,6 +581,7 @@ func client_helm_check():
 		var before: int = prog.supplies
 		await face_and_press(ship.get_node("Winch"))
 		var got := await wait_for(func(): return prog.supplies > before, 10.0)
+		check(player.get_node("Visual/Model").motion.gesture == "crank", "client saw validated crank gesture")
 		check(got, "our winch press reels the crate in (supplies synced: %d -> %d)" % [before, prog.supplies])
 	else:
 		var stayed := true
@@ -745,6 +768,7 @@ func carry_puffin():
 	await press("interact")
 	var down := await wait_for(func(): return player.carried == null and c.carrier == null, 5.0)
 	check(down, "put the puffin down")
+	check(c.get_node("Animal").has_meta("_fx_pos_tween"),"client sees patient ease down from the hands")
 	await seconds(0.4)
 	check(c.get_parent() == ship and ship.is_aboard_point(c.global_position), "put down aboard: puffin is parented to the ship here too")
 	sync.send("put_down")
@@ -1563,7 +1587,10 @@ func host_every_day() -> void:
 	jobs._process(0.01)
 	check(jobs.escaped() == c and not lines.is_empty(), "host chose a safe escape and Nell's line")
 	net.push_now()
-	sync.send("daily", [before, lines[0]])
+	await seconds(0.35)
+	var air := get_first_node_in_group("look_air")
+	check(air.bank_day == clock.day and not air._banks.is_empty(),"host built today's banks")
+	sync.send("daily", [before, lines[0],air.bank_day,air._banks[0].centre,air._banks[0].pos])
 	check(await wait_for(func() -> bool: return jobs.rounds.has("catch"), 15), "client can reach the wandering patient by its network id")
 	sync.send("began_catch")
 	var started := await wait_for(func() -> bool: return jobs.rounds.has("coal"), 15)
@@ -1609,6 +1636,8 @@ func client_every_day() -> void:
 	var data: Array = sync.received("daily")[0][1]
 	var gulls := get_first_node_in_group("guide_flock")
 	check(await wait_for(func() -> bool: return jobs.escape_pen == "EnclosureA" and "coal" in jobs.offers, 5), "daily offers and escape pen arrived")
+	var air := get_first_node_in_group("look_air")
+	check(await wait_for(func() -> bool: return air.bank_day == data[2] and air._banks[0].centre == data[3] and air._banks[0].pos == data[4],5),"client matches host bank and every puff")
 	check(data[1] in jobs.talk.get("nell", {}).get("said", []), "Nell remembers the host's line")
 	if index == 1:
 		# Close Nell's glove hand-in dialogue from the previous check.
@@ -1716,3 +1745,34 @@ func client_forage_check():
 		check(line, "we see client 1 fishing")
 	place(player, back)
 	sync.send("forage_seen")
+
+func host_visit() -> void:
+	var v: Node = ship.get_node("PatientVisit")
+	# The preceding hand-over can itself trigger a puffin greeting.
+	await wait_for(func() -> bool: return not v.active, 12)
+	var bird: Node3D = load("res://scenes/props/injured_eider.tscn").instantiate()
+	scene.add_child(bird)
+	bird.aided = true
+	place(player,deck(Vector3(0,8.15,-14)))
+	bird.global_position = player.global_position
+	player.pick_up(bird)
+	var welcomed := await wait_for(func() -> bool: return v.patient == bird and v.speaking and v.line.contains("eider"), 8)
+	check(welcomed,"host sent the patient's welcome (%s)" % v.line)
+	await seconds(1.7)
+	net.push_now()
+	sync.send("welcome",[v.line,v.wren.position])
+	await wait_for(func() -> bool: return sync.count("greeted") == clients,10)
+	player.net_let_go()
+	bird.queue_free()
+	check(await wait_for(func() -> bool: return not v.active,8),"host greeter returned")
+	net.push_now()
+
+func client_visit() -> void:
+	var v: Node = ship.get_node("PatientVisit")
+	if not await wait_for(func() -> bool: return sync.count("welcome") > 0,30):
+		check(false,"missing welcome")
+		return
+	var data: Array = sync.received("welcome")[0][1]
+	check(await wait_for(func() -> bool: return v.active and v.line == data[0] and v.line.contains("eider") and v.wren.position.distance_to(data[1]) < 0.3,2),"client sees Wren beside patient and host's line")
+	sync.send("greeted")
+	check(await wait_for(func() -> bool: return not v.active and v.wren.position == v.home,8),"client greeter returned")
