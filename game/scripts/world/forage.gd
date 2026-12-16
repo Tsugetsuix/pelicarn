@@ -107,7 +107,9 @@ func can_use(spot: Node3D, player: Node3D) -> bool:
 		var st := fishing_state(id)
 		if not st.is_empty():
 			return int(st[0]) == player.get_multiplayer_authority()
-	return is_ready(id, kind)
+	# An unripe spot can still be looked at: its prompt says when it is ready
+	# and E answers with the same words (round 8 B7).
+	return true
 
 
 func prompt_for(spot: Node3D) -> String:
@@ -121,9 +123,39 @@ func prompt_for(spot: Node3D) -> String:
 			if int(st[0]) != me:
 				return ""
 			return "E: Reel in!" if bool(st[1]) else "Wait for a bite...  (E reels in)"
+		if not is_ready(id, kind):
+			return wait_words(id, kind)
 		return "E: Cast a line  (fish for the pantry)"
+	if not is_ready(id, kind):
+		return wait_words(id, kind)
 	var what := "medicine for Ada's chest" if info.get("cat", "") == "medicine" else "food for the pantry"
 	return "E: %s  (%s)" % [info.get("verb", "Gather"), what]
+
+
+## Why a spot can't be used yet, and when: "Picked: grows back tomorrow",
+## "Not ripe yet (ready this evening)", "Opens at night".
+func wait_words(spot_id: String, kind: String) -> String:
+	var progress := get_node_or_null("/root/Progress")
+	if progress == null:
+		return ""
+	var picked: bool = progress.gathered.has(spot_id)
+	var info := ForageDB.kind(kind)
+	if bool(info.get("night", false)) and progress.can_gather(spot_id):
+		return "Closed by day: opens in the evening"
+	var at: float = progress.ready_at(spot_id)
+	var now: float = progress.clock_hours()
+	var day_diff := int(floor(at / 24.0)) - int(floor(now / 24.0))
+	var hour := fposmod(at, 24.0)
+	var when := ""
+	if day_diff <= 0:
+		when = "later this morning" if hour < 12.0 else ("this afternoon" if hour < 17.0 else ("this evening" if hour < 21.0 else "tonight"))
+	elif day_diff == 1:
+		when = "tomorrow"
+	else:
+		when = "in %d days" % day_diff
+	if picked:
+		return "Picked: grows back %s" % when
+	return "Not ripe yet (ready %s)" % when
 
 
 func _local_peer() -> int:
@@ -142,7 +174,10 @@ func use(spot: Node3D, player: Node3D) -> void:
 	if kind == "fishing":
 		_fish(spot, player)
 		return
-	if not is_ready(id, kind) or player.get("carried") != null:
+	if player.get("carried") != null:
+		return
+	if not is_ready(id, kind):
+		Events.notify(wait_words(id, kind))
 		return
 	var info := ForageDB.kind(kind)
 	var got := _give(info.get("yields", []), str(info.get("cat", "food")))
@@ -194,7 +229,10 @@ func _fish(spot: Node3D, player: Node3D) -> void:
 	var peer := player.get_multiplayer_authority()
 	var f: Dictionary = _fishing.get(id, {})
 	if f.is_empty():
-		if not is_ready(id, "fishing") or player.get("carried") != null:
+		if player.get("carried") != null:
+			return
+		if not is_ready(id, "fishing"):
+			_say(peer, wait_words(id, "fishing"))
 			return
 		_fishing[id] = {"peer": peer, "bite_at": _time + randf_range(ForageDB.BITE_MIN, ForageDB.BITE_MAX), "bite_end": 0.0, "biting": false}
 		_push()

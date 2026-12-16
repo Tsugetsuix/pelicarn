@@ -32,7 +32,7 @@ func _ready() -> void:
 	_over = HudStyle.bare_label("", 17, true, HudStyle.GOLD)
 	_over.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_box.add_child(_over)
-	_title = HudStyle.bare_label("", 54, true)
+	_title = HudStyle.bare_label("", 40, true)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_box.add_child(_title)
 	_under = HudStyle.bare_label("", 18, false, Color(1, 0.95, 0.85, 0.9))
@@ -48,7 +48,7 @@ func _hook_ship() -> void:
 		return
 	ship.voyage_started.connect(func(to: Node3D) -> void:
 		if to != null:
-			title("BOUND FOR", str(to.get("island_name")), "", 2.6))
+			title("BOUND FOR", str(to.get("island_name")), "", 1.6))
 	# A first look: where you are, once the world has settled.
 	await get_tree().create_timer(1.6).timeout
 	if not _first_shown and ship.get("current_anchor") != null and not _ui_open():
@@ -58,7 +58,7 @@ func _hook_ship() -> void:
 func _arrive(anchor: Node) -> void:
 	_first_shown = true
 	var sea: Dictionary = UpgradesDB.SEAS.get(str(anchor.get("sea_id")), {})
-	title(str(sea.get("name", "")).to_upper(), str(anchor.get("island_name")), "", 3.2)
+	title(str(sea.get("name", "")).to_upper(), str(anchor.get("island_name")), "", 2.0)
 
 
 ## Takes over messages that a moment shows better. Returns true if it did.
@@ -86,7 +86,7 @@ func title(over: String, big: String, under := "", seconds := 3.0) -> void:
 	_title_box.reset_size()
 	var vp := get_viewport_rect().size
 	_title_box.size.x = vp.x
-	_title_box.position = Vector2(0, vp.y * 0.2)
+	_title_box.position = Vector2(0, vp.y * 0.14)
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	_title_box.visible = true
@@ -94,10 +94,10 @@ func title(over: String, big: String, under := "", seconds := 3.0) -> void:
 	_title.pivot_offset = Vector2(vp.x * 0.5, 30)
 	_title.scale = Vector2.ONE * 0.96
 	_tween = create_tween()
-	_tween.tween_property(_title_box, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
-	_tween.parallel().tween_property(_title, "scale", Vector2.ONE, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(_title_box, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+	_tween.parallel().tween_property(_title, "scale", Vector2.ONE, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_tween.tween_interval(seconds)
-	_tween.tween_property(_title_box, "modulate:a", 0.0, 0.9).set_trans(Tween.TRANS_SINE)
+	_tween.tween_property(_title_box, "modulate:a", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
 	_tween.tween_callback(func() -> void: _title_box.visible = false)
 
 
@@ -111,7 +111,7 @@ func sleep() -> void:
 	_veil_tween.tween_interval(0.5)
 	_veil_tween.tween_property(_veil, "modulate:a", 0.0, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_veil_tween.tween_callback(func() -> void: _veil.visible = false)
-	title("MORNING", "Day %d" % GameClock.day, "", 1.8)
+	title("MORNING", "Day %d" % GameClock.day, "", 1.2)
 
 
 ## Where the big title is on screen, or an empty rect when none shows.

@@ -116,10 +116,21 @@ func _build_sub() -> void:
 
 # --- Input from the game -------------------------------------------------------------
 
+## Toasts that only repeat what Wren says or what the screen already shows
+## while she walks the first rescue with you (round 8: ~25 lines in 10 minutes).
+const GUIDED_QUIET: Array = ["Wing folded", "settled in the enclosure", "gobbles it up",
+	"now holds", "The nook is now", "The lamp is now", "Ada: \"Some", "Into the basket"]
+
+
+func _guided_quiet(text: String) -> bool:
+	var tut := get_node_or_null("/root/Tutorial")
+	return tut != null and tut.has_method("guide_leading") and tut.guide_leading() and _has_any(text, GUIDED_QUIET)
+
+
 ## Any Events.notify text. Field notes and new species become stamps.
 func push(text: String) -> void:
 	text = text.strip_edges()
-	if text == "":
+	if text == "" or _guided_quiet(text):
 		return
 	var m := _species_match(text)
 	if not m.is_empty():
@@ -147,6 +158,8 @@ func say(speaker: String, line: String) -> void:
 
 
 var _held_creature: Node = null
+## How many toasts, stamps and subtitles were put on screen (tests count them).
+var shown := {"toast": 0, "stamp": 0, "say": 0}
 
 
 ## Round 5 video review: "Now's your chance!" showed while the puffin was
@@ -248,6 +261,7 @@ func _process(delta: float) -> void:
 				var next: Array = _sub_queue.pop_front()
 				while not _sub_queue.is_empty() and Time.get_ticks_msec() - int(next[2]) > 20000:
 					next = _sub_queue.pop_front()
+				shown.say += 1
 				_sub_name.text = str(next[0]).to_upper()
 				_sub_text.text = next[1]
 				_sub_left = OpeningDB.line_seconds(str(next[1])) + OpeningDB.LINE_HOLD
@@ -273,8 +287,8 @@ func _process(delta: float) -> void:
 		_toast_left -= delta
 		if _toast_left <= 0.0 and not _toast.has_meta("fading"):
 			_fade(_toast, false)
-	elif talking and not busy:
-		# Waiting for a line to finish doesn't make a toast stale.
+	elif (talking or _stamp.visible) and not busy:
+		# Waiting for a line (or a stamp) to finish doesn't make a toast stale.
 		for q in _toast_queue:
 			q[1] = int(q[1]) + int(delta * 1000.0)
 	elif not busy and not hide_all and not dialogue:
@@ -298,8 +312,12 @@ func _process(delta: float) -> void:
 			if _stamp_left <= 0.0:
 				_fade(_stamp, false, Vector2(30, 0))
 				_fade(_corner, false)
-		elif not _stamp.visible and not _stamp_queue.is_empty() and not talking:
+		elif not _stamp.visible and not _stamp_queue.is_empty() and not talking \
+				and not _toast.visible and _sub_queue.is_empty():
 			_show_stamp(_stamp_queue.pop_front())
+		# A line of talk starting over a stamp: the stamp leaves at once (B6).
+		if _stamp.visible and talking and _stamp_left > 0.5:
+			_stamp_left = 0.5
 	else:
 		_stamp.visible = false
 		_corner.visible = false
@@ -308,6 +326,7 @@ func _process(delta: float) -> void:
 
 
 func _show_toast(text: String) -> void:
+	shown.toast += 1
 	_toast_text = text
 	_toast_count = 1
 	_toast_label.text = text
@@ -317,6 +336,7 @@ func _show_toast(text: String) -> void:
 
 
 func _show_stamp(m: Dictionary) -> void:
+	shown.stamp += 1
 	_stamp_title.text = m.title
 	_stamp_name.text = m.name
 	_stamp_species = m.name
@@ -403,6 +423,12 @@ func _play(sound: String) -> void:
 	var audio := get_node_or_null("/root/Audio")
 	if audio and audio.has_method("play_ui"):
 		audio.play_ui(sound)
+
+
+## True while a toast, a subtitle or a stamp shows or waits its turn. The
+## objective and hint lines keep quiet meanwhile (round 8: one text line).
+func is_speaking() -> bool:
+	return _toast.visible or _sub.visible or _stamp.visible or not _sub_queue.is_empty()
 
 
 ## For tests: what the feed shows right now.
