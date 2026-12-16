@@ -72,6 +72,11 @@ var ate_right_food: bool = false
 ## heals FRESH_BONUS faster tonight. Saved; reset each morning.
 var fresh_meal: bool = false
 var days_unfed: int = 0
+## Nights in a row it healed only partly with needs still unknown (round 10:
+## a kittiwake sat at 6% a night for five days and nobody said why).
+var slow_nights: int = 0
+## After this many slow nights Wren finds a note on one unknown need (a guess).
+const SLOW_NIGHTS_HINT := 3
 var enclosure: Node3D = null
 var found_position: Vector3
 ## Loose-creature behaviour (wild and on the ground), see creature_brain.gd.
@@ -385,10 +390,12 @@ func _update_beacon() -> void:
 	if want and beacon == null:
 		beacon = Label3D.new()
 		beacon.name = "Beacon"
-		beacon.text = "!"
-		beacon.font_size = 96
-		beacon.outline_size = 18
-		beacon.modulate = Color(1.0, 0.8, 0.2)
+		# Round 10 (B4): a red cross, not "!" (that is a startled animal).
+		beacon.text = "+"
+		beacon.font_size = 120
+		beacon.outline_size = 22
+		beacon.outline_modulate = Color(1, 1, 1)
+		beacon.modulate = Color(0.85, 0.15, 0.15)
 		beacon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		beacon.no_depth_test = true
 		beacon.fixed_size = true
@@ -905,6 +912,19 @@ func needs_met() -> Array:
 	return met
 
 
+## Pen settings (not food) that are still wrong for it; 0 outside a pen.
+## Reads synced state only, so it works on every machine.
+func pen_wrong_count() -> int:
+	if enclosure == null:
+		return 0
+	var wrong := 0
+	for need_id in SpeciesDB.need_ids(species_id):
+		var n := SpeciesDB.need(species_id, need_id)
+		if n.setting != "food" and not enclosure.meets(n.setting, n.value):
+			wrong += 1
+	return wrong
+
+
 ## Recovery points for one night with these needs met (Romke, 2026-12-13:
 ## care must matter). Food alone only holds a patient steady; healing comes
 ## from the other needs. All needs met heals in one night (two for species
@@ -945,6 +965,7 @@ func _on_day_started(_day: int) -> void:
 			recovery = minf(100.0, recovery + gain)
 			if gain <= 0.0:
 				Events.notify("The %s was fed, so it held steady, but it isn't healing. Check its bubble: something in its pen is still wrong." % species_short_name())
+			_check_slow_healing(met)
 		for need_id in met:
 			if Archive.confirm(species_id, need_id):
 				Events.notify("New archive entry: " + SpeciesDB.need(species_id, need_id).archive)
@@ -968,6 +989,32 @@ func _on_day_started(_day: int) -> void:
 	fed_at = -1.0
 	treat_today = false
 	company = 0.0
+
+
+## Round 10 (B1): partly met needs heal far slower (share squared), which a
+## player can't see. Say so, and after SLOW_NIGHTS_HINT such nights Wren writes
+## one unknown need into the notebook so a patient never stalls for good.
+func _check_slow_healing(met: Array) -> void:
+	var wrong := 0
+	for need_id in SpeciesDB.need_ids(species_id):
+		if need_id not in met:
+			wrong += 1
+	if wrong == 0 or recovery >= 100.0:
+		slow_nights = 0
+		return
+	slow_nights += 1
+	var unknown: Array = Archive.unknown_needs(species_id)
+	if unknown.is_empty():
+		Events.notify("The %s healed only a little: %d thing%s in its pen %s still wrong. Your notebook says what it needs." % [species_short_name(), wrong, "" if wrong == 1 else "s", "is" if wrong == 1 else "are"])
+		return
+	if slow_nights >= SLOW_NIGHTS_HINT:
+		slow_nights = 0
+		var need_id: String = unknown[0]
+		Archive.add_note(species_id, need_id)
+		var info: Dictionary = SpeciesDB.need(species_id, need_id)
+		Events.notify("Wren found an old field note on %ss: %s It's in your notebook." % [species_short_name(), str(info.get("archive", ""))])
+		return
+	Events.notify("The %s healed only a little: we don't know everything it needs yet, and it heals far slower until we do. Watch wild ones, or look for signs." % species_short_name())
 
 
 ## Days without food it can survive: more grace before the crew's first release.

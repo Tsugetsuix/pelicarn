@@ -828,7 +828,13 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 		title.add_theme_color_override("font_disabled_color", HudStyle.INK)
 		title.tooltip_text = u.text
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.mouse_filter = Control.MOUSE_FILTER_PASS
 		col.add_child(title)
+		# Round 10 (B3): a click on a card that can't be ordered says why.
+		var reason := ("%s is already built." % str(u.name)) if built else ("%s: %s" % [str(u.name), why])
+		card.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				Events.notify(reason))
 	else:
 		var verb := "Order" if overnight else "Build"
 		var id: String = u.id
@@ -840,6 +846,15 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 		b.set_meta("upgrade", id)
 		b.tooltip_text = u.text
 		col.add_child(b)
+		# Round 10 (B3): a click anywhere on a ready card orders it (the tester
+		# clicked the picture/price and thought it had ordered).
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not b.disabled:
+				b.pressed.emit())
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	picture.mouse_filter = Control.MOUSE_FILTER_PASS
+	col.mouse_filter = Control.MOUSE_FILTER_PASS
 	col.add_child(status)
 	return card
 

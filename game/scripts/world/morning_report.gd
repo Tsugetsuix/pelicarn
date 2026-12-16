@@ -53,6 +53,9 @@ static func lines(tree: SceneTree) -> Array:
 			out.append(["heart", "The %s went hungry yesterday. Feed it first thing." % name])
 		elif c.recovery >= 50.0:
 			out.append(["heart", "The %s is nearly well (%d%%)." % [name, int(c.recovery)]])
+		elif c.has_method("pen_wrong_count") and int(c.pen_wrong_count()) > 0:
+			# Round 10: say when it heals slowly, and why.
+			out.append(["heart", "The %s is healing slowly (%d%%): something in its pen is still wrong." % [name, int(c.recovery)]])
 		else:
 			out.append(["heart", "The %s is recovering (%d%%)." % [name, int(c.recovery)]])
 	if not lookout.is_empty():

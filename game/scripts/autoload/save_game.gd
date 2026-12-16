@@ -286,6 +286,7 @@ func save() -> void:
 			"on_ship": on_ship,
 			"local_position": _vec(local),
 			"days_unfed": c.days_unfed,
+			"slow_nights": c.slow_nights,
 			"found": _vec(c.found_position),
 			"position": _vec(at),
 			"enclosure": enclosures.find(c.enclosure),
@@ -378,6 +379,7 @@ func load_into(world: Node) -> void:
 		c.fed_at = float(cd.get("fed_at", -1.0))
 		c.ate_right_food = cd.get("ate_right_food", true)
 		c.days_unfed = int(cd.days_unfed)
+		c.slow_nights = int(cd.get("slow_nights", 0))
 		c.treatments = int(cd.get("treatments", 0))
 		c.treat_bonus = float(cd.get("treat_bonus", 0.0))
 		# Injury case (saves from before cases get one picked by the creature).
