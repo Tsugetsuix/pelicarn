@@ -283,3 +283,12 @@ Five additions from the plan another AI wrote after three video reviews; built a
 - "No room here" shows only for `NO_ROOM_SHOW_MSEC` after E was pressed with nowhere to put the animal (was a standing prompt that read as the reason a walk stalled). `tests/smoke_carry_walk.gd` walks carrying vs empty-handed over the beach, pen A and the deck at random spots: no carry-only stall was reproduced (stalls seen were real walls/props).
 - Night: `CrewLook.set_night_lift` (called from `LookNightRim` each tick) adds a cool emission to every people material, `NIGHT_LIFT` x `FxKit.night_amount`; looks only.
 - Tide pool (`tide_pool.gd`): wet shingle apron (`Apron`), a shingle `Channel` out of an opening in the rim towards the sea (local -z), seaweed `Weed`, `Barnacles<n>` stones that only show at low water, foam line at the waterline in the pool-floor shader. Shots `screenshot_content.gd` `tide_low/high` and `tide_sea_low/high`. Camera shots: `tests/screenshot_camera_r8.gd -- <dir> [prefix] [night]`.
+
+## Round 9 fixes (2026-12-16, Gemini 4 Hydrogen MCP run; list `playtests/round9_fix_list.md`; numbers are guesses)
+
+- Carrying: an interactable that `accepts` what you hold and is `usable_while_carrying` wins focus (`player.takes_carried(n)`) within `reach + CARRY_TARGET_EXTRA` (1.2 m) in front or `CARRY_TARGET_CLOSE` (2.4 m) any side; `player.reach_for(target)` is used by `Net._in_reach`. The "Put down" prompt hides above `CARRY_PROMPT_MOVING` m/s.
+- `Progress.set_node_active` sets visibility on the top node only (children hidden on purpose stay hidden).
+- Pen name boards: `scripts/ship/pen_sign.gd` (`PenSign.attach(pen)` in `enclosure.gd _ready`), looks only, from synced state.
+- Goals: carried in-care patient with `treatment_due()` points at the table; full pens point at the workbench. Tutorial `when` checks only the carried creature while carrying.
+- Supply piles turn collision off while collected (`gather_spot.gd`). A held CareItem (not junk/seedling) is saved as `carried_item` and handed back on load. A creature's basket hides while it is settled in a pen. Station kind `sleep` (hammock) has `focus_close_range` 2.2. Laundry on deck hides near this machine's camera (`deck_dressing.gd _hide_laundry_near_camera`). Restoration pieces slide off rock props. Treatment footer says "the crew" until the sick bay exists; tangled cases count "bits of line".
+- Test: `tests/smoke_round9.gd`.

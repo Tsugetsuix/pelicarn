@@ -680,6 +680,13 @@ func _when_near_hurt() -> bool:
 
 ## A patient is ready to go home.
 func _when_ready() -> bool:
+	# Round 9 (B5): while this machine's player carries a patient, only that
+	# one counts: no "set it free" hint over a hurt kittiwake because the
+	# puffin in its pen happens to be ready.
+	var p := _player()
+	var held: Variant = p.get("carried") if p else null
+	if held != null and is_instance_valid(held) and (held as Node).is_in_group("creature"):
+		return int(held.get("state")) == 2
 	return _any(func(c): return c.state == 2)
 
 

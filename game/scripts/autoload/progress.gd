@@ -503,8 +503,11 @@ func from_dict(d: Dictionary) -> void:
 
 ## Turns a built-or-not part of the ship on or off: visibility, collisions,
 ## and whether its stations and people can be used.
-static func set_node_active(node: Node, active: bool) -> void:
-	if node is Node3D:
+static func set_node_active(node: Node, active: bool, top: bool = true) -> void:
+	# Only the part itself is shown or hidden; its children follow it. Setting
+	# every child visible again showed things kept hidden on purpose (the pen's
+	# placeholder bowl and old kibble: playtest round 9, B3).
+	if node is Node3D and (top or not (node.get_parent() is Node3D)):
 		node.visible = active
 	if node is CSGShape3D and node.get_meta("had_collision", node.use_collision):
 		node.set_meta("had_collision", true)
@@ -524,4 +527,4 @@ static func set_node_active(node: Node, active: bool) -> void:
 		else:
 			node.remove_from_group("enclosure")
 	for child in node.get_children():
-		set_node_active(child, active)
+		set_node_active(child, active, false)

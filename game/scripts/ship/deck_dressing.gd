@@ -69,6 +69,12 @@ var _halo_mat: StandardMaterial3D = null
 var _halo_xf: Array[Transform3D] = []
 var _lights: Array[OmniLight3D] = []
 var _poll_left := 0.0
+## Round 9 (B14): the washing is batched on its own, and hidden on this
+## machine while the camera is inside a line's cloth (it filled the screen).
+const LAUNDRY_Z: Array[float] = [36.45, 39.4, 42.1]
+const LAUNDRY_NEAR := 0.75
+var _group := ""
+var _laundry: Array[Node3D] = []
 
 
 static func attach(ship: Node3D) -> void:
@@ -108,15 +114,38 @@ func _ready() -> void:
 	_halo_mat.albedo_texture = tex
 	_build_all()
 	_flush()
-	set_process(not _lights.is_empty() or _glass_mat != null)
+	set_process(true)
 	_update_night()
 
 
 func _process(delta: float) -> void:
+	_hide_laundry_near_camera()
 	_poll_left -= delta
 	if _poll_left <= 0.0:
 		_poll_left = POLL
 		_update_night()
+
+
+func _hide_laundry_near_camera() -> void:
+	if _laundry.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var hide := false
+	if cam:
+		var p := to_local(cam.global_position)
+		if absf(p.x) < 5.8 and p.y > DECK_Y + 1.3 and p.y < DECK_Y + 3.3:
+			for z in LAUNDRY_Z:
+				if absf(p.z - z) < LAUNDRY_NEAR:
+					hide = true
+					break
+	if _laundry[0].visible == hide:
+		for mi in _laundry:
+			mi.visible = not hide
+
+
+## True while the washing is hidden from this machine's camera (tests).
+func laundry_hidden() -> bool:
+	return not _laundry.is_empty() and not _laundry[0].visible
 
 
 func _update_night() -> void:
@@ -177,9 +206,9 @@ func _two_sided(pts: Array) -> ArrayMesh:
 
 ## Queues one piece: mesh name, colour, material kind, transform in ship space.
 func _add(mesh: String, color: Color, kind: String, xf: Transform3D) -> void:
-	var key := "%s|%s|%s" % [mesh, color.to_html(), kind]
+	var key := "%s%s|%s|%s" % [_group, mesh, color.to_html(), kind]
 	if not _batches.has(key):
-		_batches[key] = {"mesh": mesh, "color": color, "kind": kind, "xf": []}
+		_batches[key] = {"mesh": mesh, "color": color, "kind": kind, "xf": [], "group": _group}
 	(_batches[key]["xf"] as Array).append(xf)
 
 
@@ -198,6 +227,8 @@ func _flush() -> void:
 		mi.multimesh = mm
 		mi.material_override = ArtKit.material(b["color"], b["kind"])
 		add_child(mi)
+		if str(b.get("group", "")) == "laundry":
+			_laundry.append(mi)
 	_batches.clear()
 	# Lantern glass: one emissive batch of its own.
 	if not _glass_xf.is_empty():
@@ -568,7 +599,9 @@ func _build_all() -> void:
 	_rails()
 	_cabins()
 	_stores()
+	_group = "laundry"
 	_lines()
+	_group = ""
 
 
 ## Flower boxes, bench and floor bits against the side rails (z positions between

@@ -465,6 +465,13 @@ func _update_loose_look(_delta: float) -> void:
 			body_visual.position.y = _rest_y
 			body_visual.rotation = Vector3.ZERO
 			body_visual.scale = Vector3.ONE
+	# Round 9 (B6): settled in its pen it leaves the basket; an empty basket on
+	# the pen floor read as a food bowl. It is back as soon as someone lifts it.
+	if not loose and has_node("Basket"):
+		var in_pen: bool = enclosure != null and carrier == null
+		var want: bool = size() == "small" and not in_pen
+		if $Basket.visible != want:
+			$Basket.visible = want
 	var t := Time.get_ticks_msec() / 1000.0
 	if loose:
 		body_visual.position.y = brain.LOOSE_BODY_Y + brain.hop_y + brain.lift_y

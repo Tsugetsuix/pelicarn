@@ -95,6 +95,7 @@ func _ready() -> void:
 	_build_glass_walls()
 	_build_care_bits()
 	PenDressing.attach(self)  # habitat looks from the patient and settings (round 7)
+	PenSign.attach(self)  # name board by the doorway (round 9)
 	GameClock.hour_changed.connect(_on_hour)
 	_update_visuals()
 

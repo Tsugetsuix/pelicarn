@@ -880,6 +880,8 @@ func _in_reach(player: Node3D, target: Node3D) -> bool:
 	var to := target.global_position - player.global_position
 	to.y = 0.0
 	var reach := float(player.get("reach")) if player.get("reach") != null else 2.2
+	if player.has_method("reach_for"):
+		reach = float(player.call("reach_for", target))
 	if player.has_method("in_vertical_reach") and not player.in_vertical_reach(target.global_position, REACH_SLACK):
 		return false
 	if to.length() > reach + REACH_SLACK:

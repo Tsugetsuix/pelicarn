@@ -248,6 +248,12 @@ func save() -> void:
 		var n := get_node_or_null("/root/" + pair[1])
 		if n and n.has_method("to_dict"):
 			data[pair[0]] = n.to_dict()
+	# Round 9 (B10): a bucket, food or kit in the host's hands comes back on load.
+	var hp := _host_player()
+	var held: Variant = hp.get("carried") if hp else null
+	if held is CareItem and is_instance_valid(held) and not ((held as CareItem).kind in ["junk", "seedling"]):
+		var ci := held as CareItem
+		data["carried_item"] = {"kind": ci.kind, "value": ci.value, "fresh": ci.fresh}
 	# Small world systems keep their own sections (group "saved_section", key
 	# `save_key`, to_dict / from_dict / reset), e.g. Biscuit's glove story.
 	for n in get_tree().get_nodes_in_group("saved_section"):
@@ -340,6 +346,7 @@ func load_into(world: Node) -> void:
 	var player := _host_player()
 	if player:
 		player.global_position = _unvec(data.player) + Vector3.UP * 0.2
+		_restore_carried_item(player, data.get("carried_item", {}))
 	var enclosures := get_tree().get_nodes_in_group("enclosure")
 	for i in mini(enclosures.size(), data.enclosures.size()):
 		var e = enclosures[i]
@@ -401,3 +408,22 @@ func _vec(v: Vector3) -> Array:
 
 func _unvec(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+
+## Round 9 (B10): put the care item the host held when saving back in their
+## hands (only when they hold nothing else).
+func _restore_carried_item(player: Node3D, rec: Variant) -> void:
+	if not (rec is Dictionary) or (rec as Dictionary).is_empty():
+		return
+	var d: Dictionary = rec
+	var cur: Variant = player.get("carried")
+	if cur != null and is_instance_valid(cur):
+		return
+	var item := CareItem.make(str(d.get("kind", "")), str(d.get("value", "")))
+	item.fresh = bool(d.get("fresh", false))
+	var ship := get_tree().get_first_node_in_group("ship") as Node3D
+	var parent: Node = ship if ship and ship.has_method("is_aboard") and ship.is_aboard(player) else player.get_parent()
+	parent.add_child(item)
+	item.display_name = item.describe()
+	item.global_position = player.global_position
+	player.call("pick_up", item)
