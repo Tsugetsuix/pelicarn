@@ -269,7 +269,7 @@ class Builder extends RefCounted:
 		for i in n:
 			var p := c + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * spread
 			if ok(p, 0.3):
-				place(names[rng.randi() % names.size()], p, rng.randf_range(1.2, 1.8))
+				place(names[rng.randi() % names.size()], p, rng.randf_range(1.8, 2.6))
 
 	# --- Bramble Isle ---------------------------------------------------------
 
@@ -336,11 +336,16 @@ class Builder extends RefCounted:
 				place("bush_berry", p, rng.randf_range(1.15, 1.5))
 				claim(p, 1.6)
 		# Wildflowers: clumps along the path and around the rise.
-		for i in 16:
+		for i in 30:
 			var near: Vector3 = route[rng.randi_range(4, route.size() - 4)]
 			var p = free_point(near, 3.4, 6.5, 0.4)
 			if p != null:
-				flower_clump(p, 9, 1.8, ["flowers_a", "flowers_b", "flowers_a"])
+				flower_clump(p, 13, 2.0, ["flowers_a", "flowers_b", "flowers_a"])
+		# Drifts beside the landing, where the path begins.
+		for i in 5:
+			var p = free_point(Vector3(0, 0, 30), 5.0, 12.0, 0.4)
+			if p != null:
+				flower_clump(p, 12, 2.0, ["flowers_a", "flowers_b"])
 		for i in 8:
 			var a := rng.randf() * TAU
 			flower_clump(rise + Vector3(sin(a), 0, cos(a)) * 11.5, 8, 2.0, ["flowers_a", "flowers_b"])
@@ -409,8 +414,10 @@ class Builder extends RefCounted:
 	func _giant_shell(at: Vector3) -> void:
 		var length := 5.2
 		var radius0 := 2.1
-		var profile: Array = [Vector2(0.001, 0.5), Vector2(radius0 * 0.62, 0.5), Vector2(radius0 * 0.82, 0.22),
-				Vector2(radius0 * 0.98, 0.0), Vector2(radius0 * 1.06, 0.3)]
+		# Deep throat (dark), then a flared lip, then the body (pass 2: it read as a flat pink bowl).
+		var profile: Array = [Vector2(0.001, 1.25), Vector2(radius0 * 0.4, 1.2), Vector2(radius0 * 0.68, 0.85),
+				Vector2(radius0 * 0.84, 0.45), Vector2(radius0 * 1.3, -0.12), Vector2(radius0 * 1.22, 0.12),
+				Vector2(radius0 * 1.06, 0.3)]
 		var rings := 22
 		for i in rings + 1:
 			var t := float(i) / rings
@@ -419,8 +426,10 @@ class Builder extends RefCounted:
 			profile.append(Vector2(maxf(r, 0.001), 0.3 + t * length))
 		var colorf := func(th: float, h: float, r: float) -> Color:
 			var t := clampf((h - 0.3) / length, 0.0, 1.0)
-			if h < 0.55 and r < radius0 * 0.9:
-				return Color("d9776a")  # inside the mouth
+			if h < 1.3 and r < radius0 * 0.9:
+				return Color("5a2a2c").lerp(Color("9a4a44"), clampf((1.3 - h) / 1.0, 0.0, 1.0))  # dark inside the mouth
+			if h < 0.3:
+				return Color("fff0d8")  # pale flared lip
 			var band := fposmod(t * 5.0 - th / TAU, 1.0)
 			var c := Color("f4d9b0")
 			if band < 0.32:
@@ -435,10 +444,11 @@ class Builder extends RefCounted:
 			return 1.0 + 0.17 * (1.0 - 0.5 * t) * sin(TAU * (t * 5.0) - th)
 		var mi := add_mesh(lathe(profile, 36, colorf, wob), vc_mat("matte"), Vector3.ZERO, "GiantShell")
 		# Lie on its side: apex away from the landing and slightly up, mouth to the sea-side of the beach.
-		mi.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-60)) * Basis(Vector3.RIGHT, deg_to_rad(-62)),
-				Vector3(at.x, GROUND_Y + radius0 * 1.08, at.z))
+		# Mouth turned to the east (away from the landing and the approach) so the spiral side shows.
+		mi.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(105)) * Basis(Vector3.RIGHT, deg_to_rad(-62)) * Basis.from_scale(Vector3.ONE * 1.3),
+				Vector3(at.x, GROUND_Y + radius0 * 1.4, at.z))
 		solid(mi)
-		claim(at, 4.5)
+		claim(at, 6.0)
 
 	# --- Redrock Basin --------------------------------------------------------
 
@@ -458,7 +468,7 @@ class Builder extends RefCounted:
 		var tr := add_mesh(bm, water, Vector3(12.6, GROUND_Y + 1.7, -29.2), "Trickle", false)
 		tr.rotation = Vector3(deg_to_rad(-6), deg_to_rad(-52), 0)
 		# Burrow holes in red banks.
-		for b in [[Vector3(-27, 0, -20), 5.5, 2.6, 0.2], [Vector3(31, 0, -21), 5.0, 2.3, -0.4], [Vector3(-33, 0, 20), 4.6, 2.2, 0.9]]:
+		for b in [[Vector3(-13, 0, 18), 6.0, 3.0, 0.2], [Vector3(22, 0, 17), 6.0, 3.0, -0.4], [Vector3(-17, 0, -15), 5.5, 2.8, 0.9]]:
 			_bank(b[0], b[1], b[2], b[3])
 		# Cactus gardens near the arch and the banks, round and pad.
 		for c in [Vector3(-17, 0, -26), Vector3(7, 0, -36), Vector3(24, 0, -33), Vector3(-30, 0, -6), Vector3(26, 0, 14)]:
@@ -479,18 +489,21 @@ class Builder extends RefCounted:
 		var hi := 8.2
 		var leg := 3.2
 		var depth := 5.2
-		var arc_n := 22
+		var arc_n := 56
+		var leg_n := 8
 		var outer: Array = []
 		var inner: Array = []
 		for pair in [[wo, ho, outer], [wi, hi, inner]]:
 			var w: float = pair[0]
 			var hh: float = pair[1]
 			var o: Array = pair[2]
-			o.append(Vector2(-w, 0.0))
+			for k in leg_n:
+				o.append(Vector2(-w, leg * k / leg_n))
 			for j in arc_n + 1:
 				var ph := PI - PI * j / arc_n
 				o.append(Vector2(w * cos(ph), leg + (hh - leg) * sin(ph)))
-			o.append(Vector2(w, 0.0))
+			for k in range(1, leg_n + 1):
+				o.append(Vector2(w, leg * (leg_n - k) / leg_n))
 		var noise := FastNoiseLite.new()
 		noise.seed = rng.randi()
 		noise.frequency = 0.16
@@ -498,7 +511,7 @@ class Builder extends RefCounted:
 		var cam_c := Vector3(0, 6.0, 0)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var zs := 5
+		var zs := 8
 		# vertex(point index, z step, loop) with rock noise.
 		var vert := func(loop: Array, i: int, zi: int, inward: bool) -> Vector3:
 			var q: Vector2 = loop[i]
@@ -527,8 +540,9 @@ class Builder extends RefCounted:
 					var mid := (a + c) * 0.5
 					var dir := Vector3(mid.x - cam_c.x, mid.y - cam_c.y, 0.0).normalized() * (-1.0 if inward else 1.0)
 					var sh: float = pair[2]
-					tri_dir(st, a, b, c, dir, col.call(a, sh), col.call(b, sh), col.call(c, sh))
-					tri_dir(st, a, c, d, dir, col.call(a, sh), col.call(c, sh), col.call(d, sh))
+					var cq: Color = col.call(mid, sh)  # one colour per quad: crisp bands
+					tri_dir(st, a, b, c, dir, cq, cq, cq)
+					tri_dir(st, a, c, d, dir, cq, cq, cq)
 		# Front and back faces: strips between the outer and inner loops.
 		for zi in [0, zs]:
 			var dirz := Vector3(0, 0, -1.0 if zi == 0 else 1.0)
@@ -538,8 +552,9 @@ class Builder extends RefCounted:
 				var c: Vector3 = vert.call(inner, i + 1, zi, true)
 				var d: Vector3 = vert.call(inner, i, zi, true)
 				var sh := 0.06
-				tri_dir(st, a, b, c, dirz, col.call(a, sh), col.call(b, sh), col.call(c, sh))
-				tri_dir(st, a, c, d, dirz, col.call(a, sh), col.call(c, sh), col.call(d, sh))
+				var cq: Color = col.call((a + c) * 0.5, sh)
+				tri_dir(st, a, b, c, dirz, cq, cq, cq)
+				tri_dir(st, a, c, d, dirz, cq, cq, cq)
 		st.generate_normals()
 		var mi := add_mesh(st.commit(), vc_mat("matte"), Vector3(at.x, GROUND_Y - 0.1, at.z), "SandstoneArch")
 		mi.rotation.y = deg_to_rad(6)
@@ -552,7 +567,7 @@ class Builder extends RefCounted:
 
 	## A low red bank with burrow holes facing the middle of the island.
 	func _bank(c: Vector3, radius: float, height: float, face: float) -> void:
-		var near: Variant = free_point(c, 0.0, 6.0, radius * 0.35)
+		var near: Variant = free_point(c, 0.0, 2.5, radius * 0.35)  # stay clear of the wildlife zones (Burrow flats, Spring, Red arch)
 		if near == null:
 			return
 		c = near
