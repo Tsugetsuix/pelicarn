@@ -1282,7 +1282,8 @@ func _update_focus() -> void:
 			continue
 		to.y = 0.0
 		var dist := to.length()
-		if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
+		var close_any: float = float(n.call("focus_close_range")) if n.has_method("focus_close_range") else 0.8
+		if dist < best_dist and (dist < close_any or forward.dot(to.normalized()) > 0.2):
 			if GlassCheck.out_of_view(self, n):
 				continue
 			best = n

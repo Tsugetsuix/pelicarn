@@ -236,7 +236,7 @@ static func hint_for(tree: SceneTree, setting: String, pen: Node3D = null) -> St
 		elif Archive.has_note(id, need_id):
 			lines.append("%s - your note: %s" % [who, SpeciesDB.need(id, need_id).clue])
 		else:
-			lines.append("%s - not known yet. Watch how it behaves, or look for clues." % who)
+			lines.append("%s - not known yet: watch one bathe in the wild, or check the notebook." % who if setting == "basin" else "%s - not known yet. Watch how it behaves, or look for clues." % who)
 	if lines.is_empty():
 		return HudStyle.keys_plain("Not sure? Press {open_archive} to read the archive and your field notes.")
 	return "\n".join(lines)
@@ -264,7 +264,8 @@ static func known_values(tree: SceneTree, setting: String, pen: Node3D = null) -
 	for c in patients:
 		var id := str(c.get("species_id"))
 		var need_id := SpeciesDB.need_for_setting(id, setting)
-		if need_id == "" or archive == null or not archive.knows(id, need_id):
+		# A field note counts too (round 8, B8: Wren's water line writes one).
+		if need_id == "" or archive == null or not (archive.knows(id, need_id) or archive.has_note(id, need_id)):
 			continue
 		var v := str(SpeciesDB.need(id, need_id).get("value", ""))
 		if v == "":

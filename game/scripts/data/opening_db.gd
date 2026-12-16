@@ -23,6 +23,8 @@ const LINES := {
 	"aid_hurt_wing": ["Its wing's hurt. Steady it first, then it can ride in your basket."],
 	"aid_tangled": ["It's caught in old fishing line. Free it first."],
 	"aid_hurt_leg": ["Its leg's hurt. Calm it first, then lift it."],
+	## Said instead of "aided" while nobody holds the patient yet (round 8, B2).
+	"pickup": ["Pick it up gently, then we go."],
 	"aided": ["Well done! Let's get it aboard.", "Up the beak ramp. I'll show you the pens."],
 	"register": ["A %s! I'll add it to the archive."],
 	## Said once aboard, at the treatment table (beat TABLE).

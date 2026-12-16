@@ -247,6 +247,18 @@ func run():
 	await wait(0.5)
 	check(g.beat == g.Beat.RETURN, "Wren heads back to the ship")
 	check(Goals.target(self) == g, "marker points at Wren while carrying")
+	# Round 8 (B2): put down again, Wren waits by it and the goal says pick it up.
+	player.drop()
+	await wait(1.0)
+	check(c.carrier == null and c.aided, "put down on the ground, still aided")
+	check(g.beat == g.Beat.RETURN and not g._said.has("registered"), "Wren stays in the return beat")
+	check(Goals.current(self).contains("Pick up"), "goal says to pick it up (%s)" % Goals.current(self))
+	check(Goals.target(self) == c, "marker points at the puffin")
+	await wait(3.0)
+	check(g.global_position.distance_to(c.global_position) < 10.0, "Wren waits by it (%.1f m)" % g.global_position.distance_to(c.global_position))
+	await goto(c.global_position + Vector3(0, 0.3, 1.2), 0.0)
+	await press("interact")
+	check(player.carried == c, "picked up again")
 
 	print("5. back aboard with Wren")
 	var aboard = await follow_wren(func(): return c.registered, 90.0)

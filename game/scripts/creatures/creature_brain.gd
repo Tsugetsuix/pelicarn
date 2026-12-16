@@ -228,6 +228,9 @@ func can_be_caught(_player: Node3D = null) -> bool:
 		return true
 	if held:
 		return false
+	# First aid is done: it waits for the hands that helped it (round 8, B3).
+	if awaiting_pickup():
+		return true
 	if bool(p.get("needs_lure", false)) and not lure_unlocked():
 		return false
 	if bool(p.get("catch_anyway", false)):
@@ -420,10 +423,24 @@ func _physics_process(delta: float) -> void:
 	if held:
 		_held_step(delta)
 		return
+	if awaiting_pickup():
+		# Aided but nobody holds it yet: it stays put and calm, however long.
+		alert = 0.0
+		calm_timer = maxf(calm_timer, 2.0)
+		_held_step(delta)
+		return
 	_think(delta)
 	if state != S.FLEE:
 		stamina = minf(float(p.stamina), stamina + delta * 0.5)
 	_update_looks(delta)
+
+
+## True once first aid is done and nobody has picked the animal up yet: it
+## stays where it is, calm, and can always be caught (round 8, B2/B3).
+func awaiting_pickup() -> bool:
+	return creature != null and bool(creature.get("aided")) and int(creature.get("state")) == 0 \
+			and creature.get("carrier") == null and not bool(creature.get("wild_healthy")) \
+			and not bool(creature.get("registered"))
 
 
 ## Caught fast: stays put, looks up when it hears someone, thrashes when scared.

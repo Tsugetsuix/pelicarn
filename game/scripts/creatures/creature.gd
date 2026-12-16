@@ -245,6 +245,14 @@ func apply_treatment(score: float) -> void:
 	treat_bonus = earned if treatments == 1 else (treat_bonus + earned) * 0.5
 
 
+## Metres inside which E finds this animal whichever way the player faces
+## (the player's focus normally wants it roughly in front; round 8, B3).
+func focus_close_range() -> float:
+	if is_loose() and brain.awaiting_pickup():
+		return 1.9
+	return 0.8
+
+
 func get_prompt() -> String:
 	if is_loose() and brain.held:
 		return "Caught fast in old wreckage: free it first"
@@ -261,6 +269,8 @@ func get_prompt() -> String:
 			return "E: Try to grab the %s" % species_short_name()
 		if needs_first_aid():
 			return field_aid.prompt()
+		if brain.awaiting_pickup():
+			return "E: Pick up the " + species_short_name()
 		return "E: Scoop up the " + species_short_name()
 	_refresh_display_name()
 	return super.get_prompt()

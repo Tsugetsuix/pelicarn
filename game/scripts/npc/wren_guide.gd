@@ -36,6 +36,8 @@ signal beat_changed(beat: int)
 ## Fires on the host when her goodbye walk ends, just before she is removed.
 signal handed_off
 
+const Enclosure := preload("res://scripts/ship/enclosure.gd")
+
 enum Beat { GREET, LEAD, SNEAK, TREAT, AID, RETURN, TABLE, PEN, HANDOFF }
 ## Beats that start because the player just finished something (see _forget_old_lines).
 const DONE_BEATS := [Beat.AID, Beat.RETURN, Beat.PEN, Beat.HANDOFF]
@@ -224,6 +226,8 @@ func _think(dt: float) -> void:
 				_set_beat(Beat.AID)
 		Beat.RETURN:
 			var carrier: Node3D = patient.get("carrier")
+			if carrier != null and _said.has("pickup"):
+				_say_once("aided")
 			var ship := _ship()
 			if carrier and ship and ship.is_aboard(carrier) and not bool(patient.get("registered")):
 				_register()
@@ -244,7 +248,8 @@ func _think(dt: float) -> void:
 			if bool(patient.get("fed_today")) and not _water_done():
 				if not _said.has("water"):
 					_beat_time = 0.0
-				_say_once("water")
+				if not _said.has("water"):
+					_say_water()
 				# Never keep her forever: she trusts you with it after a while.
 				if _beat_time > OpeningDB.WATER_WAIT_MAX:
 					_set_beat(Beat.HANDOFF)
@@ -252,6 +257,33 @@ func _think(dt: float) -> void:
 			if (_path.is_empty() and _path_key == "desk") or _beat_time > OpeningDB.HANDOFF_MAX:
 				_finish()
 	_check_stuck(dt)
+
+
+## Round 8 (B8): the water line names the water this patient needs, and the
+## need goes into the notebook so the pump's picker shows it first.
+func _say_water() -> void:
+	_said["water"] = true
+	var named := _note_water()
+	var lines: Array = OpeningDB.LINES.get("water", [])
+	_queue.append(str(lines[0]))
+	if named != "" and patient and patient.has_method("species_short_name"):
+		_queue.append("A %s wants %s in its basin. It's in the pump's list." % [patient.species_short_name(), named])
+	elif lines.size() > 1:
+		_queue.append(str(lines[1]))
+
+
+## Writes the patient's basin need into the notebook; returns the water's name.
+func _note_water() -> String:
+	var id := str(patient.get("species_id")) if patient else ""
+	var named := ""
+	for need_id in SpeciesDB.need_ids(id):
+		var n: Dictionary = SpeciesDB.need(id, need_id)
+		if str(n.get("setting", "")) == "basin":
+			var archive := get_node_or_null("/root/Archive")
+			if archive and multiplayer.is_server():
+				archive.add_note(id, need_id)
+			named = str(Enclosure.LABELS.get(str(n.get("value", "")), ""))
+	return named
 
 
 ## True when the patient's basin holds what it needs (or it needs none).
@@ -314,13 +346,18 @@ func _set_beat(b: int) -> void:
 			var case_key := "aid_" + str(patient.get("injury")) if patient else ""
 			_say(case_key if OpeningDB.LINES.has(case_key) else "aid")
 		Beat.RETURN:
-			_say("aided")
+			# Round 8 (B2): never "up the beak ramp" while nobody holds it.
+			if patient and patient.get("carrier") == null and not bool(patient.get("registered")):
+				_say("pickup")
+			else:
+				_say("aided")
 		Beat.TABLE:
 			# Not while it is already on the table (never ask for what's done).
 			if patient and int(patient.get("treatments")) == 0 and not bool(patient.get("in_treatment")):
 				_say("table")
 		Beat.PEN:
 			_say("feed")
+			_note_water()
 		Beat.HANDOFF:
 			_say("handoff")
 	beat_changed.emit(b)
@@ -986,7 +1023,15 @@ func goal() -> Array:
 	match beat:
 		Beat.GREET, Beat.LEAD:
 			return [3, "Walk with Wren. She heard something hurt.", self if waiting else null]
+		Beat.SNEAK, Beat.TREAT:
+			# Round 8 (B1): the marker sits on the hurt animal itself.
+			if hurt and hurt.get("carrier") == null and not bool(hurt.get("aided")):
+				var sn: String = hurt.species_short_name() if hurt.has_method("species_short_name") else "animal"
+				return [3, "The hurt %s is right there. Crouch and creep closer." % sn, hurt]
 		Beat.RETURN:
+			if hurt and hurt.get("carrier") == null and bool(hurt.get("aided")) and not bool(hurt.get("registered")):
+				var pn: String = hurt.species_short_name() if hurt.has_method("species_short_name") else "animal"
+				return [2, "Pick up the %s gently, then carry it aboard." % pn, hurt]
 			if hurt and hurt.get("carrier") != null and not bool(hurt.get("registered")):
 				var short_name: String = hurt.species_short_name() if hurt.has_method("species_short_name") else "animal"
 				return [2, "Carry the %s aboard with Wren." % short_name, self]
