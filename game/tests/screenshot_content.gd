@@ -7,7 +7,7 @@ extends SceneTree
 #   godot --path . --resolution 1600x900 --script res://tests/screenshot_content.gd -- <out_dir> [prefix] [names]
 # Saves <out_dir>/<prefix><name>.png.
 
-const SHOTS := ["hide", "hide_behind", "cat_glove", "glove_boot", "glove_basket", "spare_glove", "stand", "handoff", "tide_low", "tide_high"]
+const SHOTS := ["hide", "hide_behind", "cat_glove", "glove_boot", "glove_basket", "spare_glove", "stand", "handoff", "tide_low", "tide_high", "tide_sea_low", "tide_sea_high"]
 
 var out_dir := "/tmp/shots"
 var prefix := "ct_"
@@ -153,7 +153,7 @@ func go() -> void:
 					f.global_position = fp
 					f.get_node("Visual").global_rotation.y = ship.global_rotation.y - PI / 2
 					look(player.global_position + ship.global_basis * Vector3(-0.7, 1.6, 3.4), player.global_position + ship.global_basis * Vector3(-0.7, 0.9, 0))
-			"tide_low", "tide_high":
+			"tide_low", "tide_high", "tide_sea_low", "tide_sea_high":
 				var pool: Node3D = null
 				for n in get_nodes_in_group("tide_pool"):
 					pool = n
@@ -162,7 +162,7 @@ func go() -> void:
 				var T = load("res://scripts/world/tides.gd")
 				# Find an hour of day 3 at low / high water.
 				day = 3
-				var want := 0.0 if name == "tide_low" else 1.0
+				var want := 0.0 if name.ends_with("low") else 1.0
 				var best := 9.0
 				for i in 96:
 					var hh := 7.0 + i * 0.1
@@ -170,7 +170,11 @@ func go() -> void:
 					if d < best:
 						best = d
 						hour = hh
-				look(pool.to_global(Vector3(-pool.RX - 4.0, 4.5, -pool.RZ - 6.0)), pool.to_global(Vector3(0, 0.3, 0)))
+				if name.begins_with("tide_sea"):
+					# From the channel, up the cove into the pool.
+					look(pool.to_global(Vector3(1.5, 2.6, -pool.RZ - 9.0)), pool.to_global(Vector3(0, 0.4, 0)))
+				else:
+					look(pool.to_global(Vector3(-pool.RX - 4.0, 4.5, -pool.RZ - 6.0)), pool.to_global(Vector3(0, 0.3, 0)))
 		await frames(40)
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png(out_dir.path_join(prefix + name + ".png"))

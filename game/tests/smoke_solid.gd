@@ -140,3 +140,30 @@ func pen_glass(scene: Node, player: CharacterBody3D) -> void:
 	var extra: float = player.get("cam_distance_extra")
 	print("   camera distance extra inside the pen: ", extra)
 	check(extra < -1.0, "the camera comes in close inside a pen")
+	# Round 8 (newcomer B4): against the side glass with the camera turned to
+	# it, the camera must not collapse into the player's back (the glass is
+	# ignored by the spring arm while the player is inside).
+	var arm: SpringArm3D = player.get_node("CameraPivot/SpringArm3D")
+	for spot: Vector3 in [Vector3(4.6, 0.3, 0.0), Vector3(0.0, 0.3, 4.4), Vector3(-4.6, 0.3, 2.0)]:
+		player.global_position = pen.to_global(spot)
+		var cam_back: Vector3 = pen.global_basis * Vector3(signf(spot.x) if absf(spot.x) > 4.0 else 0.0, 0.0, signf(spot.z) if absf(spot.x) <= 4.0 else 0.0)
+		player.get_node("CameraPivot").global_rotation = Vector3(deg_to_rad(-12.0), atan2(cam_back.x, cam_back.z), 0.0)
+		for i in 80: await process_frame
+		print("   spring arm at ", spot, ": ", arm.get_hit_length())
+		check(arm.get_hit_length() > 1.7, "camera keeps its distance against the pen glass at %s (%.2f m)" % [spot, arm.get_hit_length()])
+	# Squeezed elsewhere (the hull's side), the camera rises and the model fades.
+	check(player.CAM_MIN > 1.0 and player.CAM_HIDE_BELOW < player.CAM_MIN, "camera squeeze numbers are sane")
+	# The head room's roof can't be stood on (the camera ended up inside the model there).
+	var ship_node: Node3D = get_first_node_in_group("ship")
+	var roof_ok := true
+	for rx in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
+		for rz in [-18.0, -14.0, -10.0]:
+			var from: Vector3 = ship_node.to_global(Vector3(rx, 30.0, rz))
+			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 40.0, 1)
+			var hit := root.get_world_3d().direct_space_state.intersect_ray(q)
+			if hit.is_empty() or (hit.normal as Vector3).y > 0.7:
+				roof_ok = false
+				print("   standable roof at ", rx, ",", rz, " normal ", hit.get("normal"))
+	check(roof_ok, "the head room roof is too steep to stand on")
+	player.global_position = pen.to_global(Vector3(0, 0.3, -3.0))
+	player.get_node("CameraPivot").global_rotation = Vector3.ZERO

@@ -85,8 +85,36 @@ static func base(src: Material) -> Material:
 		d.vertex_color_use_as_albedo = true
 		out = d
 	_made[out.get_instance_id()] = true
+	_apply_lift(out)
 	_mats[key] = out
 	return out
+
+
+## Round 8 (explorer fix 4): at night people read near black. A gentle moonlit
+## lift (a little cool emission on every people material, scaled by `amount`
+## 0..1 = FxKit.night_amount) keeps them readable. Looks only, this machine.
+## NIGHT_LIFT is the emission energy at full night; a guess.
+const NIGHT_LIFT := 0.3
+const NIGHT_LIFT_COLOR := Color(0.4, 0.46, 0.7)
+static var _lift := 0.0
+
+
+static func set_night_lift(amount: float) -> void:
+	amount = clampf(amount, 0.0, 1.0)
+	if is_equal_approx(amount, _lift):
+		return
+	_lift = amount
+	for key in _mats:
+		_apply_lift(_mats[key])
+
+
+static func _apply_lift(mat: Variant) -> void:
+	var m := mat as BaseMaterial3D
+	if m == null:
+		return
+	m.emission_enabled = _lift > 0.01
+	m.emission = NIGHT_LIFT_COLOR
+	m.emission_energy_multiplier = NIGHT_LIFT * _lift
 
 
 ## Gives every mesh of a person's model its vertex-coloured materials (see base()).
@@ -160,6 +188,7 @@ static func _tinted(i: int, src: Material, c: Color) -> Material:
 		return src
 	dup.albedo_color = c
 	var out := base(dup)
+	_apply_lift(out)
 	_mats[key] = out
 	return out
 
@@ -196,5 +225,6 @@ static func apply_profile(model: Node, look: Dictionary, palettes: Dictionary) -
 					continue
 				dup.albedo_color = c
 				want = base(dup)
+				_apply_lift(want)
 				_mats[key] = want
 			mi.set_surface_override_material(s, want)
