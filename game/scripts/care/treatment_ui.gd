@@ -52,6 +52,8 @@ var game: String = "bandage"
 var creature_name: String = "patient"
 ## Set by the table from the injury case (e.g. "Wrap the wing"); "" = TITLES.
 var title_override: String = ""
+## What the "thorns" game pulls out (round 9, B8): "thorn" or "bit of line".
+var bit_word: String = "thorn"
 
 ## Seconds the close shot rests on the relieved animal after a game ends by itself.
 const CALM_HOLD := 1.1
@@ -332,7 +334,7 @@ func _status_text() -> String:
 		"bandage":
 			return "Wraps: %d / %d%s" % [_wraps, _target_wraps(), helped]
 		"thorns":
-			return "Thorns out: %d / %d%s" % [_pulled, THORNS, helped]
+			return "%s out: %d / %d%s" % ["Thorns" if bit_word == "thorn" else "Bits of line", _pulled, THORNS, helped]
 		"medicine":
 			return "Doses: %d / %d%s" % [_doses.size(), DOSES, helped]
 		"wash":
@@ -457,7 +459,7 @@ func _thorns_step(delta: float) -> void:
 		if _pull >= 1.0:
 			_pull = 0.0
 			_pulled += 1
-			_say("Pop! Thorn out.")
+			_say("Pop! Thorn out." if bit_word == "thorn" else "Snip! A bit of line out.")
 			_sfx("thorn_pop")
 	elif _meter > g.y + 0.08:
 		_jerks += 1
@@ -826,7 +828,15 @@ func _title_text() -> String:
 
 
 func _footer_text() -> String:
-	return HudStyle.keys_plain("You can't get this wrong: better work just heals faster. {back}: let Ada finish.")
+	var who := "Ada" if _ada_aboard() else "the crew"
+	return HudStyle.keys_plain("You can't get this wrong: better work just heals faster. {back}: let %s finish." % who)
+
+
+## Ada only joins once the sick bay is built (round 9, B8).
+func _ada_aboard() -> bool:
+	var root: Node = get_tree().root if is_inside_tree() else (Engine.get_main_loop() as SceneTree).root
+	var progress := root.get_node_or_null("Progress")
+	return progress == null or bool(progress.call("is_built", "sick_bay"))
 
 
 func _instructions() -> String:

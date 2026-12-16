@@ -294,6 +294,7 @@ func _update_ui() -> void:
 		_ui.game = game
 		_ui.creature_name = _short(species)
 		_ui.title_override = InjuryDB.table_title(injury, kind)
+		_ui.bit_word = "bit of line" if injury == "tangled" else "thorn"
 		_ui.finished.connect(_on_ui_finished)
 		get_tree().current_scene.add_child(_ui)
 	elif not mine and _ui != null and is_instance_valid(_ui):

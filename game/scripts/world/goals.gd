@@ -94,7 +94,8 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 		var free: Array = pens.filter(func(pen): return pen.is_free() if pen.has_method("is_free") else pen.patient() == null)
 		if free.is_empty():
 			if c.carrier:
-				return [2, "All enclosures are full. Put the basket down, or build another enclosure.", null]
+				return [2, "All enclosures are full. Put the basket down, or order another enclosure at Nell's workbench.",
+					_ship_node(ship, "Workbench")]
 			return [99, "", null]
 		if c.registered:
 			if c.carrier:
@@ -148,6 +149,10 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 	# In care.
 	var pen: Node = c.enclosure
 	if c.carrier != null:
+		# Round 9: carrying it to its check-up is the plan, not a mistake.
+		if c.has_method("treatment_due") and c.treatment_due() != "":
+			return [2, "Lay the %s on the treatment table for its %s." % [name, "check-up" if c.treatment_due() == "mid" else "treatment"],
+				_treat_table(c.get_tree())]
 		return [2, "Put the %s back in its enclosure." % name, pen]
 	if not c.fed_today:
 		return [2, "Feed the %s: take food from the pantry crate and put it in the bowl." % name, _station(pen, "food_type")]
