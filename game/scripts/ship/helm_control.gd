@@ -50,6 +50,8 @@ var _hint: RichTextLabel
 const DOCK_READY_SIZE := 27
 var _dock_ready: bool = false
 var _dock_told: Node3D = null
+## The dock hint line this helm put up (round 10: cleared when it stops being true).
+var _dock_hint := ""
 
 @onready var ship: Node3D = get_parent()
 
@@ -138,6 +140,7 @@ func _enter() -> void:
 
 func _exit() -> void:
 	piloting = false
+	_clear_dock_hint()
 	_panel.visible = false
 	if camera:
 		camera.current = false
@@ -146,6 +149,17 @@ func _exit() -> void:
 		(p.camera as Camera3D).make_current()
 	if not _hud_busy():
 		Events.ui_open = false
+
+
+## Takes down the "Close enough to dock" hint this helm showed, if it still shows.
+func _clear_dock_hint() -> void:
+	if _dock_hint == "":
+		return
+	var hud := get_tree().get_first_node_in_group("hud")
+	var obj: Variant = hud.get("objective") if hud else null
+	if obj is Node and (obj as Node).has_method("clear_hint"):
+		(obj as Node).call("clear_hint", _dock_hint)
+	_dock_hint = ""
 
 
 ## Ask to leave the helm (the host decides; we let go here at once).
@@ -374,8 +388,11 @@ func _update_hud() -> void:
 		var hud := get_tree().get_first_node_in_group("hud")
 		var obj: Variant = hud.get("objective") if hud else null
 		if obj is Node and (obj as Node).has_method("show_hint"):
-			(obj as Node).call("show_hint", "Close enough to dock at %s: {interact}" % cand.island_name, false, 6.0)
-	elif cand == null and near and Vector2(near.global_position.x - ship.global_position.x, near.global_position.z - ship.global_position.z).length() > FlightScript.DOCK_HINT_RANGE:
+			_dock_hint = "Close enough to dock at %s: {interact}" % cand.island_name
+			(obj as Node).call("show_hint", _dock_hint, false, 6.0)
+	if cand == null and _dock_hint != "":
+		_clear_dock_hint()  # round 10 (B2): drifted off, the hint is no longer true
+	if cand == null and near and Vector2(near.global_position.x - ship.global_position.x, near.global_position.z - ship.global_position.z).length() > FlightScript.DOCK_HINT_RANGE:
 		_dock_told = null
 	_dock.visible = _dock.text != ""
 	var esc := "{pause}" if HudStyle.using_gamepad() else "Esc"

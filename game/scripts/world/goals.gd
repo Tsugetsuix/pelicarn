@@ -165,7 +165,7 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 	if c.has_method("treatment_due") and c.treatment_due() == "mid":
 		return [4, "The %s is due a check-up: carry it to the treatment table, then back." % name, _treat_table(c.get_tree())]
 	if not archive.unknown_needs(id).is_empty():
-		return [5, "Not sure what %ss need? Watch wild ones on %s, or look for signs." % [name, island_name], null]
+		return [5, "The %s heals slowly until you know all it needs: watch wild ones on %s, or look for signs." % [name, island_name], null]
 	# Daytime: it heals overnight, so the day is yours to explore.
 	var clock := c.get_tree().root.get_node_or_null("GameClock")
 	var hour: float = float(clock.get("time_of_day")) if clock else 20.0

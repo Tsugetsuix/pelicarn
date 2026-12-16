@@ -313,3 +313,11 @@ Five additions from the plan another AI wrote after three video reviews; built a
 - **Air.** `art/look_air.gd` sorts anchors and rebuilds on a shared day change. `sky_shapes.gd` uses that day and the closest sea to make fair puffs, towers, high wisps or a low broken layer. One MultiMesh per bank, at most 16 puffs. Keep the extra clearance around barrier islands. The horizon blends as the ship changes sea. Weather still drives light and cover. Nearby puffs thin out and the inside-cloud veil fades even when hovering.
 - **Photographs.** Notebook > Photos, or shoulder past either end of the sea tabs. `ui/photo_page.gd` reads PhotoAlbum newest first. Six taped prints per page. Select to enlarge, shoulders to page, Esc or B to step back. One background read at a time, textures on the main thread. A page change invalidates pending work. Local only, read-only, no thumbnail files.
 - **Checks.** `tests/smoke_people_feel.gd`, `tests/net_test.gd`, `tests/screenshot_people_feel.gd -- <dir>` (optional `moves`, `world`, `targets`, `measure`, `album` or `bench`), and `tests/movie_people_feel.gd` with `--write-movie` at 30 fps. Use Forward+ for pictures. Pose weights, prop offsets, visitor spacing, cloud shapes and effect timings are guesses to tune in play.
+
+## Round 10 fixes (2026-12-17, Gemini 4 Hydrogen daily-loop run, report `playtests/round10_gemini-4-hydrogen.md`; numbers are guesses)
+
+- Slow healing: `creature._check_slow_healing(met)` (host, each morning in care) says when a patient healed only partly; after `SLOW_NIGHTS_HINT` (3) such nights with needs still unknown Wren writes one unknown need into the notebook (`Archive.add_note`) so a patient never stalls for good; `slow_nights` saved. `creature.pen_wrong_count()` (synced state, every machine) makes the morning note say "healing slowly"; the goal line says it heals slowly until all needs are known.
+- Helm: the "Close enough to dock" hint is taken down when you leave the helm or drift off (`helm_control.gd _clear_dock_hint`).
+- Workshop: a click anywhere on a ready card orders it; on a locked card it says why (`hud.gd _upgrade_card`).
+- Binoculars marker over hurt wild animals is a red "+" (the "!" means a startled animal).
+- Test: `tests/smoke_round10.gd`.
