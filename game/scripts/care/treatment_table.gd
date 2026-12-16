@@ -54,6 +54,11 @@ var _ui: CanvasLayer = null
 var _opened_session: int = -1
 var _helper_label: Label3D
 var _active: bool = true
+## When the last session ended (msec). The E that ended a hold game, or a
+## quick second press, must not fire "doesn't need treatment" on top of the
+## "patched up" toast (round 8 B7).
+var _finished_msec: int = -100000
+const SETTLE_MSEC := 1800
 
 
 func _ready() -> void:
@@ -129,6 +134,8 @@ func interact(player: Node3D) -> void:
 		return
 	var due: String = c.treatment_due()
 	if due == "":
+		if Time.get_ticks_msec() - _finished_msec < SETTLE_MSEC:
+			return
 		Events.notify("The %s doesn't need treatment right now. Check-ups are due once it's a third of the way better." % c.species_short_name())
 		return
 	start(player, c, due)
@@ -231,6 +238,7 @@ func finish_for(peer: int, score: float) -> void:
 	user_peer = 0
 	helper_peer = 0
 	patient = null
+	_finished_msec = Time.get_ticks_msec()
 	if c == null or not is_instance_valid(c):
 		medicine = ""
 		return

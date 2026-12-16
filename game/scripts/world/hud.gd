@@ -15,7 +15,11 @@ extends CanvasLayer
 
 ## Typewriter speed of the dialogue, in characters per second.
 const TYPE_SPEED := 55.0
-const MORNING_SECONDS := 9.0
+const MORNING_SECONDS := 8.0
+## After this many seconds the note leaves as soon as the player walks on.
+const MORNING_MOVE_AFTER := 3.5
+var _morning_age := 0.0
+var _morning_walk := 0.0
 
 @onready var clock_label: Label = $Clock
 @onready var prompt_label: Label = $Prompt
@@ -153,13 +157,24 @@ func _process(delta: float) -> void:
 	for strip in get_tree().get_nodes_in_group("care_strip"):
 		gap = maxf(gap, float(strip.call("screen_gap")))
 	feed.set("bottom_gap", gap)
+	objective.set("quiet", feed.call("is_speaking"))
 	_update_dialogue(delta)
 	_layout_morning()
 	if _morning_panel.visible and not _morning_panel.has_meta("sliding"):
 		_morning_panel.visible = show_world and not Events.ui_open
-	if _morning_left > 0.0 and not Events.ui_open:
+	# The clock runs even with a screen open (it hid and then hung on for
+	# minutes); walking away after a moment sends it off too (round 8 B10).
+	if _morning_left > 0.0:
 		_morning_left -= delta
-		if _morning_left <= 0.0:
+		_morning_age += delta
+		var me: Node = Net.local_player()
+		var v: Variant = me.get("velocity") if me else null
+		if _morning_age > MORNING_MOVE_AFTER and v is Vector3 and (v as Vector3).length() > 1.0:
+			_morning_walk += delta
+		else:
+			_morning_walk = 0.0
+		if _morning_left <= 0.0 or _morning_walk > 1.2:
+			_morning_left = 0.0
 			_fade_out(_morning_panel, Vector2(24, 0))
 
 
@@ -259,7 +274,7 @@ func _close_screen(c: Control) -> void:
 
 func _build_morning() -> void:
 	_morning_panel = HudStyle.chip(8, 12)
-	_morning_panel.custom_minimum_size = Vector2(380, 0)
+	_morning_panel.custom_minimum_size = Vector2(330, 0)
 	_morning_panel.visible = false
 	add_child(_morning_panel)
 	_morning_list = VBoxContainer.new()
@@ -302,13 +317,15 @@ func show_morning_summary(delay := 0.0) -> void:
 		var icon := HudIcon.make(line[0], 20)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(icon)
-		var l := HudStyle.ink_label(line[1], 16, false, HudStyle.INK if line[0] != "rumour" else Color("#5d4a7a"))
+		var l := HudStyle.ink_label(line[1], 15, false, HudStyle.INK if line[0] != "rumour" else Color("#5d4a7a"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(320, 0)
+		l.custom_minimum_size = Vector2(270, 0)
 		row.add_child(l)
 		_morning_list.add_child(row)
 	_morning_panel.reset_size()
 	_morning_left = MORNING_SECONDS + delay
+	_morning_age = 0.0 - delay
+	_morning_walk = 0.0
 	_morning_panel.remove_meta("sliding")
 	_layout_morning()
 	_morning_panel.visible = true
@@ -740,8 +757,9 @@ func _fill_workshop() -> void:
 	var rep_locked := UpgradesDB.UPGRADES.any(func(x: Dictionary) -> bool:
 		return Progress.why_not(str(x.id)).begins_with("Needs reputation"))
 	if rep_locked:
-		var how := HudStyle.ink_label(Progress.reputation_sources(), 15, false, HudStyle.INK)
+		var how := HudStyle.ink_label(Progress.reputation_sources(), 15, false, HudStyle.INK_MUTED)
 		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		how.max_lines_visible = 1
 		how.custom_minimum_size = Vector2(maxf(vp.x - 400, 300), 0)
 		how.set_meta("reputation_help", true)
 		_workshop_list.add_child(how)
@@ -782,7 +800,8 @@ func _upgrade_card(u: Dictionary, width: float) -> Control:
 	var d := HudStyle.ink_label(str(u.text), 15, false, HudStyle.INK_MUTED)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(maxf(width, 260) - 30, 0)
-	d.max_lines_visible = 3
+	d.max_lines_visible = 2
+	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(d)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)

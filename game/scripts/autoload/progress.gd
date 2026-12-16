@@ -218,7 +218,6 @@ func finish_order() -> bool:
 	if order == "":
 		return false
 	var id := order
-	var u := UpgradesDB.upgrade(id)
 	order = ""
 	order_at = 0.0
 	if not is_built(id):
@@ -226,7 +225,7 @@ func finish_order() -> bool:
 	finished = id
 	finished_day = GameClock.day
 	changed.emit()
-	Events.notify("Nell worked through the night: the %s is ready!" % str(u.get("name", id)).to_lower())
+	# No toast: the morning note says it (MorningReport, "Nell finished ...").
 	part_finished.emit(id)
 	return true
 
@@ -262,9 +261,8 @@ func affordable_upgrade() -> Dictionary:
 ## the real sources: on_release with REPUTATION_FOR, and Restoration._mend
 ## with RestoreDB.REP_PER_PATCH / REP_PER_ISLAND).
 static func reputation_sources() -> String:
-	return "Reputation: +%d for each animal you help home (rarer ones +%d to +%d), +%d for each mended patch of island, +%d more when a whole island thrives." % [
-		int(REPUTATION_FOR.common), int(REPUTATION_FOR.uncommon), int(REPUTATION_FOR.legendary),
-		RestoreDB.REP_PER_PATCH, RestoreDB.REP_PER_ISLAND]
+	return "Reputation grows when you help animals home (+%d to +%d) and mend islands (+%d a patch)." % [
+		int(REPUTATION_FOR.common), int(REPUTATION_FOR.legendary), RestoreDB.REP_PER_PATCH]
 
 
 ## The next thing only reputation stands in the way of, while supplies are
