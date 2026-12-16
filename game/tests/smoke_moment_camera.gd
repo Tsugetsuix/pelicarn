@@ -54,7 +54,8 @@ func go():
 	c.brain.settle()
 	player.global_position = c.global_position + Vector3(0, 0.5, 3.0)
 	player.velocity = Vector3.ZERO
-	await frames(30)
+	# Land and let the camera settle first, or "before" is taken mid-drop.
+	await seconds(1.5)
 	var cam: Camera3D = player.camera
 	var before: Transform3D = cam.global_transform
 	check(not MC.active(player), "no moment before")
