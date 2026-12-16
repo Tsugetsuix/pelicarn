@@ -124,6 +124,19 @@ const REACH_SWIM_UP := 1.0
 ## (metres: right, up, forward) from the carry point, low on the right.
 ## Round 6: the spring arm keeps this far (metres) from what it hits (was 0.2).
 const SPRING_MARGIN := 0.3
+## Round 8 (newcomer B4): when something behind the player squeezes the camera
+## closer than CAM_MIN metres it rises over the shoulder by up to CAM_SQUEEZE_RISE
+## and the player's own model fades out below CAM_HIDE_BELOW, so the screen
+## never fills with the back of their head. Numbers are guesses.
+const CAM_MIN := 1.7
+const CAM_SQUEEZE_RISE := 0.9
+const CAM_HIDE_BELOW := 0.75
+## Colliders the camera ignores right now (CameraFeel: the glass of the pen
+## this player stands in); the squeeze check skips them like the spring arm.
+var cam_ignore: Array[RID] = []
+var _cam_squeeze := 0.0
+var _cam_rise_limit := CAM_SQUEEZE_RISE
+var _body_hidden_by_cam := false
 const FIRST_PERSON_CARRY := Vector3(0.4, -0.2, -0.12)
 ## How quickly the camera catches up with the player (higher = tighter).
 @export var camera_follow_speed: float = 12.0
@@ -846,6 +859,46 @@ func _on_ship_or_air(ship: Node3D) -> bool:
 
 # --- Camera -------------------------------------------------------------------
 
+## Reads how far the spring arm got (it shrinks when something is behind the
+## player) and eases the over-the-shoulder rise; hides the model when the lens
+## is practically inside it.
+func _update_squeeze(delta: float, base_pivot: Vector3) -> void:
+	var want := 0.0
+	var hit := 99.0
+	var rise_room := CAM_SQUEEZE_RISE
+	if not first_person and not _swimming:
+		hit = spring_arm.get_hit_length()
+		# How far back there is room, measured from where the pivot would be
+		# without the rise (so the rise can't feed back into this), and how far
+		# up it may go before it is inside a roof.
+		var space := get_world_3d().direct_space_state
+		var skip: Array[RID] = [get_rid()]
+		skip.append_array(cam_ignore)
+		var back := camera_pivot.global_basis.z.normalized()
+		var q := PhysicsRayQueryParameters3D.create(base_pivot, base_pivot + back * (third_person_distance + 0.5), CameraKeepOut.SPRING_MASK, skip)
+		var h := space.intersect_ray(q)
+		var room: float = (third_person_distance + 0.5) if h.is_empty() else base_pivot.distance_to(h.position)
+		want = clampf((CAM_MIN - room) / CAM_MIN, 0.0, 1.0)
+		var up := PhysicsRayQueryParameters3D.create(base_pivot, base_pivot + Vector3.UP * (CAM_SQUEEZE_RISE + 0.35), CameraKeepOut.SPRING_MASK, skip)
+		var uh := space.intersect_ray(up)
+		if not uh.is_empty():
+			rise_room = maxf(0.0, base_pivot.distance_to(uh.position) - 0.35)
+	var rate := 6.0 if want > _cam_squeeze else 2.5
+	_cam_squeeze = lerpf(_cam_squeeze, want, 1.0 - exp(-rate * delta))
+	_cam_rise_limit = lerpf(_cam_rise_limit, rise_room, 1.0 - exp(-10.0 * delta))
+	var hide := hit < CAM_HIDE_BELOW or (_body_hidden_by_cam and hit < CAM_HIDE_BELOW + 0.25)
+	if hide != _body_hidden_by_cam and not first_person:
+		_body_hidden_by_cam = hide
+		var model := visual.get_node_or_null("Model") as Node3D
+		if model:
+			model.visible = not hide
+	elif first_person and _body_hidden_by_cam:
+		_body_hidden_by_cam = false
+		var model2 := visual.get_node_or_null("Model") as Node3D
+		if model2:
+			model2.visible = true
+
+
 func _update_camera(delta: float, input: Dictionary) -> void:
 	# Follow smoothing: when the body moves, the camera lags a little behind and
 	# then catches up. Big jumps (teleports, respawns) snap instantly.
@@ -862,8 +915,10 @@ func _update_camera(delta: float, input: Dictionary) -> void:
 	_cam_lag = _cam_lag.limit_length(1.2)
 
 	var pivot := global_position + global_basis * _pivot_base + _cam_lag
+	var base_pivot := pivot
+	_update_squeeze(delta, base_pivot + (Vector3.UP * cam_height_extra if not first_person else Vector3.ZERO))
 	if not first_person:
-		pivot += Vector3.UP * cam_height_extra
+		pivot += Vector3.UP * (cam_height_extra + minf(_cam_squeeze * CAM_SQUEEZE_RISE, _cam_rise_limit))
 	# Keep a third-person camera above the sea while swimming (the sea has no
 	# collision, so the spring arm can't avoid it by itself).
 	if _swimming and not first_person:
@@ -1282,7 +1337,8 @@ func _update_focus() -> void:
 			continue
 		to.y = 0.0
 		var dist := to.length()
-		if dist < best_dist and (dist < 0.8 or forward.dot(to.normalized()) > 0.2):
+		var close_any: float = float(n.call("focus_close_range")) if n.has_method("focus_close_range") else 0.8
+		if dist < best_dist and (dist < close_any or forward.dot(to.normalized()) > 0.2):
 			if GlassCheck.out_of_view(self, n):
 				continue
 			best = n
@@ -1313,7 +1369,10 @@ func _update_focus() -> void:
 	if _focused and _focused.has_method("get_prompt"):
 		text = _focused.get_prompt()
 	elif carried:
-		if not _drop_plan.ok and not _drop_plan.release:
+		# Round 8 (newcomer B5): "No room here" only after E was pressed with
+		# nowhere to put it (a standing prompt read like the reason the player
+		# could not walk on). Otherwise the normal put-down prompt.
+		if not _drop_plan.ok and not _drop_plan.release and Time.get_ticks_msec() < _no_room_until_msec:
 			text = _drop_plan.reason
 		elif carried.has_method("get_carry_prompt"):
 			text = carried.get_carry_prompt(self)
@@ -1324,7 +1383,14 @@ func _update_focus() -> void:
 		prompt_changed.emit(text)
 
 
+## Until when (msec) the "No room here" line shows after a refused put-down.
+const NO_ROOM_SHOW_MSEC := 2000
+var _no_room_until_msec := 0
+
+
 func _on_interact_pressed() -> void:
+	if carried and _focused == null and not _drop_plan.is_empty() and not _drop_plan.get("ok", true) and not _drop_plan.get("release", false):
+		_no_room_until_msec = Time.get_ticks_msec() + NO_ROOM_SHOW_MSEC
 	# Co-op client: the host decides what happens (see Net.request_interact).
 	if not multiplayer.is_server():
 		if _focused or carried:

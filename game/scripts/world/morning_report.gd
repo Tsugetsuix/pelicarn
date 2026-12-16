@@ -22,6 +22,8 @@ static func lines(tree: SceneTree) -> Array:
 	var progress: Node = tree.root.get_node_or_null("Progress")
 	var archive: Node = tree.root.get_node_or_null("Archive")
 	var spotted := 0
+	# Animals nobody has seen yet, by island: one folded "lookout" line.
+	var lookout: Array = []  # [name, island]
 	# Supplies piling up but nothing to order: the next reputation step takes
 	# the rumour's place (the note shows the last line, so it is always seen).
 	var rep_line := ""
@@ -33,17 +35,18 @@ static func lines(tree: SceneTree) -> Array:
 				var anchor: Node = ship.find_anchor(island_id) if ship else null
 				if anchor and anchor.has_method("is_reachable") and not anchor.is_reachable():
 					continue  # no news from seas the ship can't reach yet
-				spotted += 1
 				var island := GoalsScript._island_name(island_id, ship)
-				# Seen it already: name it. Otherwise only a vague report.
+				# Not seen yet: the lookout's news, folded into one line below.
+				if not c.has_meta("spotted"):
+					lookout.append([name, island])
+					continue
+				spotted += 1
 				if c.has_meta("spotted"):
 					var words: String = str(c.call("injury_words")) if c.has_method("injury_words") else ""
 					if words != "":
 						out.append(["patient", "The %s %s is still out on %s." % [name, words, island]])
 					else:
 						out.append(["patient", "The hurt %s is still out on %s." % [name, island]])
-				else:
-					out.append(["patient", "Word from %s: an animal there seems to be hurt." % island])
 		elif c.state == 2:
 			out.append(["home", "The %s is ready to go home!" % name])
 		elif c.get("days_unfed") and int(c.days_unfed) > 0:
@@ -52,6 +55,8 @@ static func lines(tree: SceneTree) -> Array:
 			out.append(["heart", "The %s is nearly well (%d%%)." % [name, int(c.recovery)]])
 		else:
 			out.append(["heart", "The %s is recovering (%d%%)." % [name, int(c.recovery)]])
+	if not lookout.is_empty():
+		out.push_front(["patient", lookout_line(lookout)])
 	if progress and str(progress.finished) != "" and int(progress.finished_day) == _day(tree):
 		var f: Dictionary = UpgradesDB.upgrade(str(progress.finished))
 		out.push_front(["upgrade", "Nell finished the %s overnight. Go and have a look!" % str(f.get("name", "")).to_lower()])
@@ -77,6 +82,24 @@ static func lines(tree: SceneTree) -> Array:
 	else:
 		out.append(["rumour", rumour(tree, ship, archive)])
 	return out
+
+
+## "The lookout spotted hurt animals: a pelican on Gullrock, a crab on Shell
+## Cay and 3 more." Replaces the old one-toast-per-animal messages (round 8 B3).
+static func lookout_line(found: Array, shown := 2) -> String:
+	if found.size() == 1:
+		return "The lookout spotted a hurt %s on %s." % [found[0][0], found[0][1]]
+	var parts: Array = []
+	for i in mini(shown, found.size()):
+		parts.append("%s on %s" % [_a(found[i][0]), found[i][1]])
+	var text := "The lookout spotted hurt animals: " + ", ".join(parts)
+	if found.size() > shown:
+		return text + " and %d more." % (found.size() - shown)
+	return text.replace(", " + parts[-1], " and " + parts[-1]) + "."
+
+
+static func _a(word: String) -> String:
+	return ("an " if word.substr(0, 1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + word
 
 
 static func _day(tree: SceneTree) -> int:

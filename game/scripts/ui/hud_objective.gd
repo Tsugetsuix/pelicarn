@@ -35,6 +35,10 @@ var _chip_book: Label
 var _chip_left := 0.0
 var _last_values: Array = []
 
+## Set by the HUD while a toast, subtitle or stamp shows: the goal and hint
+## lines fade back and their timers wait (one text line at a time).
+var quiet := false
+var _quiet_a := 1.0
 var _idle := 0.0
 var _idle_revealed := false
 var _tweens := {}
@@ -128,7 +132,7 @@ func hint_text() -> String:
 
 
 func goal_visible() -> bool:
-	return _goal.visible and _goal.modulate.a > 0.05
+	return _goal.visible and _goal.modulate.a > 0.05 and _quiet_a > 0.05
 
 
 # --- Every frame -----------------------------------------------------------------------
@@ -164,7 +168,7 @@ func _process(delta: float) -> void:
 	var hide_goal: bool = get_node_or_null("/root/Settings") != null and Settings.get("hide_goal") == true
 	if ui_open or hide_goal:
 		_goal.visible = false
-	elif _goal_left > 0.0:
+	elif _goal_left > 0.0 and not quiet:
 		_goal_left -= delta
 		if _goal_left <= 0.0:
 			_fade(_goal, false)
@@ -177,7 +181,10 @@ func _process(delta: float) -> void:
 		_hint.modulate.a = 0.0
 	elif _hint.visible and _hint.modulate.a < 0.01 and not _hint.has_meta("fading"):
 		_hint.modulate.a = 1.0
-	if _hint.visible and not _hint_sticky and not ui_open:
+	_quiet_a = move_toward(_quiet_a, 0.0 if quiet else 1.0, delta * 4.0)
+	_goal.self_modulate.a = _quiet_a
+	_hint_text.self_modulate.a = _quiet_a
+	if _hint.visible and not _hint_sticky and not ui_open and not quiet:
 		_hint_left -= delta
 		if _hint_left <= 0.0:
 			clear_hint()

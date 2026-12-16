@@ -75,6 +75,7 @@ static func attach(ship: Node3D) -> void:
 		_add_guards(ship, aft, AFT_Z)
 		_add_caps(ship, aft, AFT_Z)
 		_add_stern(ship, aft, STERN_AFT)
+	_add_head_roof_cap(ship)
 	_add_glide_signs(ship)
 	_cover_camera(ship)
 	# Looks only: pots, lanterns, washing lines, crates on the deck (no collision).
@@ -139,6 +140,36 @@ static func _add_caps(ship: Node3D, parent: Node3D, span: Vector2) -> void:
 		shape.points = pts
 		cs.shape = shape
 		body.add_child(cs)
+
+
+## Round 8 (explorer B2): the head room's flat roof (ship-local y 15, x +-6,
+## z -20..-8) is inside the chest and neck of the hull model; someone who
+## glided onto it stood inside the model and the camera was inside the
+## canvas ("a huge pale green object"). A steep invisible ridge over it
+## (HEAD_ROOF_RIDGE m high, steeper than 45 degrees) makes it unstandable:
+## they slide off onto the deck.
+const HEAD_ROOF := Rect2(-6.0, -20.0, 12.0, 12.0)
+const HEAD_ROOF_Y := 15.0
+const HEAD_ROOF_RIDGE := 6.8
+
+
+static func _add_head_roof_cap(ship: Node3D) -> void:
+	var body := _body(ship, ship, "HeadRoofCap")
+	var pts := PackedVector3Array()
+	var x0 := HEAD_ROOF.position.x
+	var x1 := HEAD_ROOF.end.x
+	var z0 := HEAD_ROOF.position.y
+	var z1 := HEAD_ROOF.end.y
+	for z in [z0, z1]:
+		pts.append(Vector3(x0, HEAD_ROOF_Y - 0.1, z))
+		pts.append(Vector3(x1, HEAD_ROOF_Y - 0.1, z))
+		pts.append(Vector3(0.5 * (x0 + x1), HEAD_ROOF_Y + HEAD_ROOF_RIDGE, z))
+	var cs := CollisionShape3D.new()
+	cs.name = "Ridge"
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = pts
+	cs.shape = shape
+	body.add_child(cs)
 
 
 static func _add_stern(ship: Node3D, parent: Node3D, profile: Array[Vector2]) -> void:

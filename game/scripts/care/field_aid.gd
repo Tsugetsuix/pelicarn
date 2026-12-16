@@ -27,6 +27,12 @@ extends Node
 ## Its model's `Bandage` stays hidden until it was treated at the table.
 
 
+## Metres the helper may be from the animal at the end and still get it in
+## their hands (round 8, B2).
+const PICKUP_RANGE := 12.0
+## How far a hurt wing makes the body lean (radians; guess, was 0.16).
+const DROOP_LEAN := 0.42
+
 var creature: Node3D = null
 var user_peer: int = 0
 var helper_peer: int = 0
@@ -157,28 +163,36 @@ func finish_for(peer: int, score: float) -> void:
 	creature.set("aid_score", score)
 	creature.set("aided", true)
 	var short := str(creature.call("species_short_name"))
-	var text := str(InjuryDB.get_case(case_id()).get("done", "The %s is ready to go.")) % short
-	if score < 0.5:
-		text += " It's a bit shaken."
-	Events.notify(text)
-	var audio := get_node_or_null("/root/Audio")
-	if audio and audio.has_method("play_creature_call"):
-		audio.play_creature_call(str(creature.get("species_id")), creature.global_position)
 	# Into the hands (basket, crate) of whoever helped it, if they're free.
-	if by and by.get("carried") == null and by.global_position.distance_to(creature.global_position) < 4.0 \
-			and by.has_method("pick_up"):
+	# Round 8 (B2): the range was 4 m and the toast came first, so a player
+	# who had drifted (close-up, kneeling) got "into the basket" and nothing.
+	var took := false
+	if by and by.get("carried") == null and by.has_method("pick_up") \
+			and by.global_position.distance_to(creature.global_position) < PICKUP_RANGE:
 		by.call("pick_up", creature)
-		if creature.get("carrier") == by and creature.call("size") == "small":
+		took = creature.get("carrier") == by
+	var text := str(InjuryDB.get_case(case_id()).get("done", "The %s is ready to go.")) % short
+	if took:
+		if creature.call("size") == "small":
 			var w := InjuryDB.wriggle_after(score)
 			var progress := get_node_or_null("/root/Progress")
 			if progress and progress.is_built("carry_crate"):
 				w *= 0.5
 			creature.set("wriggle", w)
 	else:
-		# Nobody to carry it: it stays calm here for a while.
+		# Not in the basket: say what is true. It stays put and calm until
+		# someone picks it up (brain.awaiting_pickup).
+		text = text.split(" Into the basket")[0].split(" and settles in the basket")[0]
+		text += " Pick it up gently."
 		var brain: Node = creature.get_node_or_null("Brain")
 		if brain:
 			brain.call("settle", 25.0)
+	if score < 0.5:
+		text += " It's a bit shaken."
+	Events.notify(text)
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("play_creature_call"):
+		audio.play_creature_call(str(creature.get("species_id")), creature.global_position)
 	_push()
 
 
@@ -458,8 +472,10 @@ func pose(body: Node3D, t: float) -> void:
 	var walking: bool = brain != null and str(brain.get("anim_name")) == "walk"
 	match str(InjuryDB.get_case(id).get("cue", "")):
 		"droop":
-			# Leans to the hurt side, a wing held low.
-			body.rotation.z += 0.16
+			# Leans to the hurt side, a wing held low. Round 8 (B1): a deeper
+			# lean, a sagging body and a slow tremble, so it reads from 15 m.
+			body.rotation.z += DROOP_LEAN + sin(t * 1.3) * 0.03
+			body.position.y -= _body_size.y * 0.06
 		"limp":
 			# Bobs down on the bad leg with every step; favours it standing.
 			body.rotation.z += 0.08 + (absf(sin(t * 7.0)) * 0.16 if walking else 0.0)

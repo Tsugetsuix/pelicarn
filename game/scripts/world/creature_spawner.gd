@@ -37,4 +37,4 @@ func spawn_if_missing() -> void:
 	get_parent().add_child(c)
 	c.global_transform = spot.global_transform
 	c.found_position = spot.global_position
-	Events.notify("A lookout spotted an injured %s." % c.species_short_name())
+	# No toast: the morning note carries the lookout's news (MorningReport).

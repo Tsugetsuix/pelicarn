@@ -62,6 +62,15 @@ var _lift := 0.0
 const LIFT_SLICES := 48
 const FLY_CLEAR := 3.0
 const LIFT_EASE := 1.5
+## Round 8 (B1): ambient animals of a kind that can be hurt keep this far
+## from a hurt creature nobody has helped yet, so the patient stands out.
+## They shrink away (looks only, every machine) and come back once it is aided.
+const HURT_CLEAR := 12.0
+const HURT_CHECK_EVERY := 0.6
+const HURT_FADE := 2.0
+var _hurt_t := randf() * HURT_CHECK_EVERY
+var _hurt_near := false
+var _hurt_k := 0.0
 
 
 func setup(model_scene: PackedScene) -> void:
@@ -135,6 +144,9 @@ func _sleep_time() -> bool:
 
 func _process(delta: float) -> void:
 	_phase += delta
+	_update_hurt_clear(delta)
+	if _hurt_k >= 0.99:
+		return
 	var sleepy := _sleep_time()
 	if hide_when_asleep:
 		visible = not sleepy
@@ -344,3 +356,31 @@ func _do_swim(delta: float) -> void:
 	p.y = water_y + sin(_phase * 1.7) * 0.05
 	global_position = p
 	rotation.z = sin(_phase * 0.9) * 0.06
+
+
+## Fades the animal out while an unaided hurt creature lies within HURT_CLEAR.
+func _update_hurt_clear(delta: float) -> void:
+	if mode == "fly" or mode == "swim" or _model == null:
+		return
+	_hurt_t -= delta
+	if _hurt_t <= 0.0:
+		_hurt_t = HURT_CHECK_EVERY
+		_hurt_near = hurt_creature_near(self, global_position)
+	var want := 1.0 if _hurt_near else 0.0
+	if is_equal_approx(_hurt_k, want):
+		return
+	_hurt_k = move_toward(_hurt_k, want, delta / HURT_FADE)
+	_model.scale = Vector3.ONE * scale_factor * maxf(0.001, 1.0 - _hurt_k)
+	_model.visible = _hurt_k < 0.99
+
+
+## True when a hurt, still unaided, loose creature is within HURT_CLEAR of `at`.
+static func hurt_creature_near(from: Node, at: Vector3) -> bool:
+	for c in from.get_tree().get_nodes_in_group("creature"):
+		if c.get("wild_healthy") == true or bool(c.get("aided")) or int(c.get("state")) != 0:
+			continue
+		if str(c.get("injury")) == "" or c.get("carrier") != null:
+			continue
+		if (c as Node3D).global_position.distance_to(at) < HURT_CLEAR:
+			return true
+	return false

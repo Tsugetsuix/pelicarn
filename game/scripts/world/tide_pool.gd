@@ -39,6 +39,19 @@ const MAX_RELIEF := 0.8
 const MIN_GROUND := 1.2
 const EIDERS := 3
 const ROCKS := ["rock_medium_a", "rock_medium_b", "rock_large_b"]
+## Round 8 (explorer B5, "reads as an inland pond"): the pool now has a wet
+## shingle apron round it (SHINGLE), a seaweed fringe on the high-water line,
+## a shingle channel running out of the pool towards the sea (local -z,
+## CHANNEL_LEN m, the rim is open there), barnacled stones that only show at
+## low water, and a foam line at the waterline. Looks only; guesses.
+const SHINGLE := Color("8d8574")
+const APRON := 1.5          # apron width as a multiple of the pool (outer scale)
+const CHANNEL_LEN := 8.0
+const CHANNEL_HALF := 1.4
+const CHANNEL_DEG := 20.0   # half angle of the seaward gap in the rim
+const WEED_COUNT := 70
+const BARNACLE_STONES := 12
+const WEED := Color("34411a")
 const SAND := Color("cbb685")
 const WET_SAND := Color("a8956b")
 const WATER := Color("3f8f92")
@@ -150,7 +163,11 @@ func _ready() -> void:
 	_rng.seed = hash("tide_pool/" + island_id)
 	_build_floor()
 	_build_bar()
+	_build_apron()
+	_build_channel()
+	_build_weed()
 	_build_rim()
+	_build_barnacle_stones()
 	_build_water()
 	_build_post()
 	_build_tracks()
@@ -187,6 +204,8 @@ func _apply(l: float, delta: float) -> void:
 		_float.position.y = clampf(wy, LOW_Y, HIGH_Y + 0.1) - _post_base
 	if _floor_mat:
 		_floor_mat.set_shader_parameter("water_y", wy)
+	if _shingle_mat:
+		_shingle_mat.set_shader_parameter("water_y", wy)
 	# Tracks show on the sand only while the bar is out of the water.
 	if _tracks:
 		_tracks.visible = bar_dry(l)
@@ -325,6 +344,8 @@ func _build_rim() -> void:
 		var gap := minf(absf(angle_difference(a, 0.0)), absf(angle_difference(a, PI)))
 		if gap < deg_to_rad(GAP_DEG):
 			continue
+		if absf(angle_difference(a, -PI * 0.5)) < deg_to_rad(CHANNEL_DEG):
+			continue  # the channel to the sea
 		var name_: String = ROCKS[_rng.randi() % ROCKS.size()]
 		var prop := ArtKit.prop(name_, false)
 		if prop == null:
@@ -339,6 +360,183 @@ func _build_rim() -> void:
 		prop.rotation.y = _rng.randf() * TAU
 		rim.add_child(prop)
 	LookRock.apply(rim, "cliffs")
+
+
+# --- Round 8: reads as a cove, not a pond ---------------------------------------
+
+## Wet shingle round the pool, fading out into the grass at its outer edge.
+func _build_apron() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 48
+	var inner := 0.98
+	var rings := [inner, 1.12, 1.3, APRON]
+	var alphas := [1.0, 1.0, 0.8, 0.0]
+	var pts: Array = []
+	for r in rings.size():
+		var row: Array = []
+		for sg in segs:
+			var a := TAU * sg / segs
+			# A ragged outer edge.
+			var wob := 1.0 + 0.08 * sin(a * 5.0 + 1.3) + 0.05 * sin(a * 9.0)
+			var k: float = float(rings[r]) * (wob if r > 1 else 1.0)
+			var x := cos(a) * RX * k
+			var z := sin(a) * RZ * k
+			row.append([Vector3(x, _g(x, z) + 0.045, z), float(alphas[r])])
+		pts.append(row)
+	for r in rings.size() - 1:
+		for sg in segs:
+			var s2 := (sg + 1) % segs
+			for tri in [[r, sg, r + 1, sg, r + 1, s2], [r, sg, r + 1, s2, r, s2]]:
+				for v in 3:
+					var d: Array = pts[tri[v * 2]][tri[v * 2 + 1]]
+					st.set_color(Color(1, 1, 1, d[1]))
+					st.set_normal(Vector3.UP)
+					st.add_vertex(d[0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Apron"
+	mi.mesh = st.commit()
+	mi.material_override = _shingle_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_to_group("no_rock")
+	add_child(mi)
+
+
+var _shingle_mat: ShaderMaterial
+
+
+func _shingle_material() -> ShaderMaterial:
+	if _shingle_mat == null:
+		var sh := Shader.new()
+		sh.code = SHINGLE_SHADER
+		_shingle_mat = ShaderMaterial.new()
+		_shingle_mat.shader = sh
+		_shingle_mat.set_shader_parameter("dry", SHINGLE.lightened(0.12))
+		_shingle_mat.set_shader_parameter("wet", SHINGLE.darkened(0.28))
+		_shingle_mat.set_shader_parameter("high_y", HIGH_Y)
+	return _shingle_mat
+
+
+## A strip of shingle from the pool's seaward gap out towards the sea.
+func _build_channel() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 14
+	var z0 := -RZ * 0.9
+	var rows: Array = []
+	for i in n + 1:
+		var t := float(i) / n
+		var z := z0 - t * (CHANNEL_LEN + RZ * 0.1)
+		var meander := sin(t * 3.0) * 0.6
+		var half := CHANNEL_HALF * (1.0 + 0.9 * t)
+		var row: Array = []
+		for j in 3:
+			var x := meander + (j - 1) * half
+			var fade := 0.0 if j != 1 else 1.0
+			if i == n:
+				fade = 0.0
+			row.append([Vector3(x, _g(x, z) + 0.05, z), fade if j != 1 else (1.0 if i < n else 0.0)])
+		rows.append(row)
+	for i in n:
+		for j in 2:
+			var a: Array = rows[i][j]
+			var b: Array = rows[i][j + 1]
+			var c: Array = rows[i + 1][j]
+			var d: Array = rows[i + 1][j + 1]
+			for v in [a, c, d, a, d, b]:
+				st.set_color(Color(1, 1, 1, v[1]))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Channel"
+	mi.mesh = st.commit()
+	mi.material_override = _shingle_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_to_group("no_rock")
+	add_child(mi)
+	# A few pebbles in the channel.
+	for i in 10:
+		var z := z0 - _rng.randf_range(0.5, CHANNEL_LEN)
+		var x := sin((z0 - z) / CHANNEL_LEN * 3.0) * 0.6 + _rng.randf_range(-1.0, 1.0)
+		_stone(Vector3(x, _g(x, z) + 0.02, z), _rng.randf_range(0.08, 0.18), false)
+
+
+## A small stone (flattened sphere). `barnacles` dots it white.
+func _stone(at: Vector3, r: float, barnacles: bool) -> Node3D:
+	var holder := Node3D.new()
+	holder.position = at
+	add_child(holder)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 1.3
+	sm.radial_segments = 8
+	sm.rings = 4
+	mi.mesh = sm
+	mi.material_override = ArtKit.material(Color(0.42, 0.4, 0.37).lerp(Color(0.55, 0.5, 0.42), _rng.randf()), "matte")
+	mi.position.y = r * 0.25
+	mi.rotation.y = _rng.randf() * TAU
+	holder.add_child(mi)
+	if barnacles:
+		var dots := ArtKit.material(Color(0.9, 0.89, 0.84), "matte")
+		for k in 9:
+			var a := _rng.randf() * TAU
+			var up := _rng.randf_range(0.25, 0.95)
+			var d := MeshInstance3D.new()
+			var dm := SphereMesh.new()
+			dm.radius = r * 0.09
+			dm.height = r * 0.1
+			dm.radial_segments = 5
+			dm.rings = 2
+			d.mesh = dm
+			d.material_override = dots
+			d.position = Vector3(cos(a) * sqrt(1.0 - up * up), up * 0.65, sin(a) * sqrt(1.0 - up * up)) * r * 0.95 + Vector3(0, r * 0.25, 0)
+			holder.add_child(d)
+	return holder
+
+
+## Stones in the pool's bed with barnacles: bare at low water, under at high.
+func _build_barnacle_stones() -> void:
+	for i in BARNACLE_STONES:
+		var a := _rng.randf() * TAU
+		var k := sqrt(_rng.randf()) * 0.85
+		var x := cos(a) * RX * k
+		var z := sin(a) * RZ * k
+		if absf(z) < BAR_HALF + 0.5 and absf(x) < RX:
+			z += signf(z if z != 0.0 else 1.0) * (BAR_HALF + 0.9)  # off the bar
+		var st := _stone(Vector3(x, _g(x, z) + 0.03, z), _rng.randf_range(0.22, 0.42), true)
+		st.name = "Barnacles%d" % i
+
+
+## Seaweed: wrack along the high-water line and loose strands on the bed.
+func _build_weed() -> void:
+	var weed := Node3D.new()
+	weed.name = "Weed"
+	add_child(weed)
+	var mat := ArtKit.material(WEED, "matte")
+	var mat2 := ArtKit.material(WEED.lightened(0.18), "matte")
+	for i in WEED_COUNT:
+		var a := TAU * (float(i) + _rng.randf_range(-0.3, 0.3)) / WEED_COUNT
+		if absf(angle_difference(a, -PI * 0.5)) < deg_to_rad(CHANNEL_DEG * 0.6):
+			continue
+		# Mostly on the apron's inner edge, some on the bed.
+		var k := _rng.randf_range(1.0, 1.2) if i % 3 != 0 else _rng.randf_range(0.7, 0.95)
+		var x := cos(a) * RX * k
+		var z := sin(a) * RZ * k
+		var strand := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = _rng.randf_range(0.09, 0.16)
+		cm.height = _rng.randf_range(0.8, 1.4)
+		cm.radial_segments = 4
+		cm.rings = 1
+		strand.mesh = cm
+		strand.material_override = mat if i % 2 == 0 else mat2
+		strand.scale = Vector3(1.0, 1.0, 0.35)
+		strand.position = Vector3(x, _g(x, z) + cm.height * 0.12, z)
+		# Lying down, trailing over the sand, in a random direction.
+		strand.rotation = Vector3(deg_to_rad(_rng.randf_range(65.0, 85.0)), _rng.randf() * TAU, 0.0)
+		weed.add_child(strand)
 
 
 func _build_water() -> void:
@@ -480,8 +678,37 @@ void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float grain = fract(sin(dot(floor(wp.xz * 9.0), vec2(12.9898, 78.233))) * 43758.5453);
 	float ripple = 0.5 + 0.5 * sin(wp.x * 5.0 + sin(wp.z * 1.7) * 1.5);
-	ALBEDO = mix(dry.rgb, wet.rgb, clamp(max(under, band), 0.0, 1.0)) * (0.93 + 0.07 * grain) * (0.95 + 0.05 * ripple);
+	vec3 col = mix(dry.rgb, wet.rgb, clamp(max(under, band), 0.0, 1.0)) * (0.93 + 0.07 * grain) * (0.95 + 0.05 * ripple);
+	// A pale foam line right at the waterline.
+	float foam = 1.0 - smoothstep(0.0, 0.07, abs(y - water_y));
+	col = mix(col, vec3(0.93, 0.95, 0.94), foam * 0.7);
+	ALBEDO = col;
 	ROUGHNESS = mix(0.95, 0.35, under);
+}
+"""
+
+const SHINGLE_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque;
+uniform vec4 dry : source_color;
+uniform vec4 wet : source_color;
+uniform float water_y = 0.1;
+uniform float high_y = 1.0;
+varying float y;
+varying float a;
+void vertex() { y = VERTEX.y; a = COLOR.a; }
+void fragment() {
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Pebbles: cell noise tints.
+	vec2 cell = floor(wp.xz * 7.0);
+	float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+	float h2 = fract(sin(dot(floor(wp.xz * 19.0), vec2(39.3468, 11.135))) * 24634.6345);
+	// Dark (wet) below the last high water, damp near the waterline.
+	float damp = 1.0 - smoothstep(high_y - 0.1, high_y + 0.5, y);
+	vec3 col = mix(dry.rgb, wet.rgb, clamp(damp * 0.9 + 0.1, 0.0, 1.0)) * (0.78 + 0.34 * h) * (0.92 + 0.12 * h2);
+	ALBEDO = col;
+	ROUGHNESS = mix(0.95, 0.45, damp);
+	ALPHA = a;
 }
 """
 

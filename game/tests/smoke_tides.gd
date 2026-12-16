@@ -124,6 +124,23 @@ func run() -> void:
 		if terrain.is_water(terrain.to_local(q)):
 			around = false
 	check(around, "the way round the rim is dry land")
+	# Round 8: reads as a cove, not a pond.
+	for part in ["Apron", "Channel", "Weed"]:
+		check(pool.has_node(part), "tide pool has its %s" % part)
+	var stones := 0
+	var tall := 0.0
+	for n in pool.get_children():
+		if str(n.name).begins_with("Barnacles"):
+			stones += 1
+			tall = maxf(tall, (n as Node3D).position.y - pool.position.y * 0.0)
+	check(stones == pool.BARNACLE_STONES, "barnacled stones in the bed (%d)" % stones)
+	check(pool.water_y(0.0) < 0.2 and pool.water_y(1.0) > 0.8, "stones are bare at low water and covered at high")
+	var gap_rocks := 0
+	for r in pool.get_node("Rim").get_children():
+		var lp: Vector3 = (r as Node3D).position
+		if absf(angle_difference(atan2(lp.z / pool.RZ, lp.x / pool.RX), -PI * 0.5)) < deg_to_rad(pool.CHANNEL_DEG * 0.8):
+			gap_rocks += 1
+	check(gap_rocks == 0, "the rim is open towards the sea (%d rocks in the channel gap)" % gap_rocks)
 	finish()
 
 

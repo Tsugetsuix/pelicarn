@@ -10,6 +10,7 @@ extends SceneTree
 var scene; var player; var ship
 var Forage; var Prog; var Clock; var FDB; var Wild
 var failures := 0
+var msgs: Array = []
 
 
 func _initialize():
@@ -26,7 +27,9 @@ func _initialize():
 	player = scene.get_node("Player"); ship = scene.get_node("Pelicarn")
 	Forage = root.get_node("Forage"); Prog = root.get_node("Progress")
 	Clock = root.get_node("GameClock"); Wild = root.get_node("Wildlife")
-	root.get_node("Events").message.connect(func(t): print("  [msg] ", t))
+	root.get_node("Events").message.connect(func(t):
+		msgs.append(t)
+		print("  [msg] ", t))
 	run.call_deferred()
 
 
@@ -135,13 +138,24 @@ func run():
 		herb.interact(player)
 		await process_frame
 		check(Prog.medicine_count("comfrey") >= 1, "comfrey in Ada's chest (%d)" % Prog.medicine_count("comfrey"))
-		check(not herb.can_interact(player), "the patch is bare now")
+		check(not herb.is_ripe(), "the patch is bare now")
+		print("   bare prompt: ", herb.get_prompt())
+		check(herb.can_interact(player) and herb.get_prompt().begins_with("Picked: grows back"), "a picked spot still shows a prompt: " + herb.get_prompt())
+		var before_msgs := msgs.size()
+		var herbs_before: int = Prog.medicine_count("comfrey")
+		herb.interact(player)
+		await process_frame
+		check(msgs.size() > before_msgs and String(msgs[-1]).begins_with("Picked: grows back") and Prog.medicine_count("comfrey") == herbs_before, "E on a bare patch only says when it grows back")
+		var real_ready: float = Prog.gathered[herb.spot_id]
+		Prog.gathered[herb.spot_id] = Prog.clock_hours() + 30.0
+		check(herb.get_prompt().contains("tomorrow") or herb.get_prompt().contains("in 2 days"), "30 hours: " + herb.get_prompt())
+		Prog.gathered[herb.spot_id] = real_ready
 		var wait_h: float = Prog.ready_at(herb.spot_id) - Prog.clock_hours()
 		check(wait_h >= FDB.KINDS.comfrey.regrow[0] - 0.01 and wait_h <= FDB.KINDS.comfrey.regrow[1] + 0.01, "grows back in %.1f game hours" % wait_h)
 		await wait(0.3)
 		check(not herb.get_node("Ripe").visible and herb.get_node("Bare").visible, "it looks picked")
 		Clock.advance_hours(wait_h + 0.2)
-		check(herb.can_interact(player), "it grew back")
+		check(herb.is_ripe() and herb.get_prompt().begins_with("E:"), "it grew back")
 	var bush = spot_kind("puffin_isle", "berry_bush")
 	check(bush != null, "a berry bush on Puffin Isle")
 	if bush:
@@ -175,7 +189,7 @@ func run():
 	if moon:
 		Prog.gathered[moon.spot_id] = 0.0
 		Clock.time_of_day = 12.0
-		check(not moon.is_ripe(), "closed by day")
+		check(not moon.is_ripe() and moon.can_interact(player) and moon.get_prompt() != "", "closed by day, with a prompt: " + moon.get_prompt())
 		Clock.time_of_day = 22.0
 		check(moon.is_ripe(), "open at night")
 		Clock.time_of_day = 10.0

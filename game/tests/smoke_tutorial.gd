@@ -10,6 +10,8 @@ var failures := 0
 var completed: Array = []
 var tips: Array = []
 var chatter := 0
+## Every toast / stamp text and Wren line shown during the run (round 8 T1).
+var texts: Array = []
 
 
 func _initialize():
@@ -28,7 +30,8 @@ func _initialize():
 	Ev = root.get_node("Events"); Ar = root.get_node("Archive"); Clock = root.get_node("GameClock")
 	Tut.step_completed.connect(func(s): completed.append(s.id); print("  [step done] ", s.id))
 	Tut.tip_requested.connect(func(t): tips.append(t.id); print("  [tip] ", t.id))
-	Tut.chatter.connect(func(who, line): chatter += 1)
+	Tut.chatter.connect(func(who, line): chatter += 1; texts.append("say: " + str(line)))
+	Ev.message.connect(func(t): texts.append("toast: " + str(t)))
 	run.call_deferred()
 
 
@@ -247,6 +250,18 @@ func run():
 	await wait(0.5)
 	check(g.beat == g.Beat.RETURN, "Wren heads back to the ship")
 	check(Goals.target(self) == g, "marker points at Wren while carrying")
+	# Round 8 (B2): put down again, Wren waits by it and the goal says pick it up.
+	player.drop()
+	await wait(1.0)
+	check(c.carrier == null and c.aided, "put down on the ground, still aided")
+	check(g.beat == g.Beat.RETURN and not g._said.has("registered"), "Wren stays in the return beat")
+	check(Goals.current(self).contains("Pick up"), "goal says to pick it up (%s)" % Goals.current(self))
+	check(Goals.target(self) == c, "marker points at the puffin")
+	await wait(3.0)
+	check(g.global_position.distance_to(c.global_position) < 10.0, "Wren waits by it (%.1f m)" % g.global_position.distance_to(c.global_position))
+	await goto(c.global_position + Vector3(0, 0.3, 1.2), 0.0)
+	await press("interact")
+	check(player.carried == c, "picked up again")
 
 	print("5. back aboard with Wren")
 	var aboard = await follow_wren(func(): return c.registered, 90.0)
@@ -351,6 +366,9 @@ func run():
 	await press("interact")
 	await frames(3)
 	check(Clock.day == day_before and Clock.time_of_day < 11.0, "the hammock won't skip the day at 10:00")
+	var sh: Dictionary = hud.feed.shown
+	print("   shown on screen so far: ", sh)
+	check(int(sh.toast) + int(sh.stamp) <= 10, "the first rescue shows at most 10 toasts and stamps (round 8 T1): %s" % [sh])
 	check(hammock.get_prompt().contains("18:00"), "its prompt says when you can sleep (%s)" % hammock.get_prompt())
 	# The first dark night teaches the lantern key (hint line, once).
 	var hap = root.get_node("Happenings")
@@ -407,5 +425,8 @@ func run():
 	Tut.skip()
 	check(not Tut.is_active() and Tut.skipped, "skip() ends the tutorial")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(root.get_node("SaveGame").save_path))
+	print("MESSAGES ", texts.size())
+	for t in texts:
+		print("   ", t)
 	print("FAILURES ", failures)
 	quit(failures)

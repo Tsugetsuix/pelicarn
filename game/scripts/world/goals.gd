@@ -118,6 +118,9 @@ static func _goal_for(c: Node, archive: Node, ship: Node, here: String) -> Array
 		# marker shows nothing.
 		var spotted: bool = c.has_meta("spotted")
 		if on_this_island:
+			# First aid done but nobody holds it yet (round 8, B2): say so.
+			if c.get("aided") and c.carrier == null:
+				return [2, "Pick up the %s gently, then carry it aboard." % name, c]
 			if not spotted:
 				return [4, "Something is hurt somewhere on %s. Look and listen." % island_name, null]
 			# Tips on catching only once it has run off from you.

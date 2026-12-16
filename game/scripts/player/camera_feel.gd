@@ -40,6 +40,20 @@ const GLIDE_RISE := 1.7
 const RISE_SPEED := 2.5
 var _rise := 0.0
 
+## Round 8 (newcomer F5, B4): people (Wren, crew) between the camera and the
+## player, or right at the lens, hide on this machine while they are in the way
+## (a body filling the screen reads as a bug). Metres from the lens, and from
+## the camera-to-player line, inside which someone is hidden; HIDE_SLACK keeps
+## them hidden a little longer so they don't flicker.
+const PEOPLE_LENS := 1.1
+const PEOPLE_LINE := 0.7
+const HIDE_SLACK := 0.3
+var _hidden_people := {}
+## Pen glass whose collider the camera ignores while the player stands inside
+## that pen (the camera may sit outside the glass looking in; the glass is
+## clear, so it is better than collapsing into the player's back).
+var _glass_body: Object = null
+
 
 static func attach(p: CharacterBody3D) -> void:
 	if p.has_node("CameraFeel"):
@@ -128,6 +142,8 @@ func _process(delta: float) -> void:
 		_scan = 0.15
 		_watch_creatures()
 		_indoors = aboard and _is_indoors()
+		_follow_pen_glass()
+		_clear_the_view()
 
 
 ## In a dialogue, turn the camera so the speaker is in view. True while it does.
@@ -230,3 +246,87 @@ func _is_indoors() -> bool:
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * (ROOF_CHECK - 1.0), 1, skip)
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
 	return not hit.is_empty()
+
+
+## While the player is inside a pen, the spring arm ignores that pen's glass
+## colliders so the camera is not squeezed into the player's back (round 8,
+## newcomer B4: "camera jams into my face inside the pen"). Other colliders
+## (cabins, hull, other pens) still hold the camera.
+func _follow_pen_glass() -> void:
+	var arm := player.get("spring_arm") as SpringArm3D
+	if arm == null:
+		return
+	var want: Object = null
+	for pen in get_tree().get_nodes_in_group("enclosure"):
+		if pen.has_method("contains") and pen.contains(player.global_position):
+			want = pen.get_node_or_null("GlassWalls")
+			break
+	if want == _glass_body:
+		return
+	if _glass_body is CollisionObject3D and is_instance_valid(_glass_body):
+		arm.remove_excluded_object((_glass_body as CollisionObject3D).get_rid())
+	_glass_body = want
+	var ignore: Array[RID] = []
+	if want is CollisionObject3D:
+		arm.add_excluded_object((want as CollisionObject3D).get_rid())
+		ignore.append((want as CollisionObject3D).get_rid())
+	player.set("cam_ignore", ignore)
+
+
+## Hides people who stand between this machine's camera and its player, or
+## right up at the lens, and shows them again once they are clear.
+func _clear_the_view() -> void:
+	var cam := player.get("camera") as Camera3D
+	if cam == null or not player.is_inside_tree():
+		return
+	var eye := cam.global_position
+	var chest: Vector3 = player.global_position + Vector3.UP * 1.0
+	var line := chest - eye
+	var line_len := line.length()
+	var seen := {}
+	for group in ["wren_guide", "interactable"]:
+		for n in get_tree().get_nodes_in_group(group):
+			var who := n as Node3D
+			if who == null or who == player or not who.is_inside_tree():
+				continue
+			if group == "interactable" and not InteractFX.is_person(who):
+				continue
+			if who == _speaker:
+				continue
+			var id := who.get_instance_id()
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var body := who.get_node_or_null("Model") as Node3D
+			if body == null:
+				body = who
+			var slack := HIDE_SLACK if _hidden_people.has(id) else 0.0
+			var mid := who.global_position + Vector3.UP * 1.0
+			var in_way := false
+			if player.get("first_person") != true:
+				if mid.distance_to(eye) < PEOPLE_LENS + slack:
+					in_way = true
+				elif line_len > 0.3:
+					var t := clampf((mid - eye).dot(line) / (line_len * line_len), 0.0, 1.0)
+					var off := mid.distance_to(eye + line * t)
+					in_way = t < 0.98 and off < PEOPLE_LINE + slack
+			if in_way and body.visible and not _hidden_people.has(id):
+				body.visible = false
+				_hidden_people[id] = body
+			elif not in_way and _hidden_people.has(id):
+				_show_person(id)
+	for id in _hidden_people.keys():
+		if not seen.has(id):
+			_show_person(id)
+
+
+func _show_person(id: int) -> void:
+	var body: Variant = _hidden_people.get(id)
+	_hidden_people.erase(id)
+	if body is Node3D and is_instance_valid(body):
+		(body as Node3D).visible = true
+
+
+func _exit_tree() -> void:
+	for id in _hidden_people.keys():
+		_show_person(id)

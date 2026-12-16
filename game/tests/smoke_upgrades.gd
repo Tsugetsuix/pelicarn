@@ -92,10 +92,17 @@ func run():
 	Clock.skip_to_hour(6.5)
 	await frames(3)
 	check(Pr.is_built("fog_lantern") and Pr.order == "", "ready the next morning")
-	check(heard("worked through the night"), "Nell's morning message")
+	check(not heard("worked through the night"), "no separate toast for Nell's overnight work")
 	check(parts.get_node_or_null("BuildSite") == null or parts.get_node("BuildSite").is_queued_for_deletion(), "the scaffolding is gone")
 	var report = load("res://scripts/world/morning_report.gd")
 	var lines: Array = report.lines(self)
+	check(not heard("lookout spotted"), "no separate lookout toasts")
+	var five := [["pelican", "Gullrock"], ["crab", "Shell Cay"], ["fox", "Bramble Isle"], ["owl", "Redrock"], ["tortoise", "Saltmere"]]
+	var folded: String = report.lookout_line(five)
+	print("   ", folded)
+	check(folded == "The lookout spotted hurt animals: a pelican on Gullrock, a crab on Shell Cay and 3 more.", "five lookout finds fold into one line")
+	check(report.lookout_line([five[0]]) == "The lookout spotted a hurt pelican on Gullrock.", "one find reads plainly")
+	check(report.lookout_line([five[0], five[1]]).ends_with("a pelican on Gullrock and a crab on Shell Cay."), "two finds read plainly")
 	check(lines.any(func(l): return String(l[1]).contains("finished the fog lantern")), "the morning note mentions it")
 	var ach: Node = root.get_node("Achievements")
 	await seconds(1.5)
@@ -180,7 +187,7 @@ func run():
 	Pr.reputation = 1
 	Pr.supplies = 4
 	check(Pr.why_not("fog_lantern") == "", "reputation 1 and 4 supplies can order the fog lantern")
-	check(Pr.reputation_sources().contains("help home") and Pr.reputation_sources().contains("mended"), "the workshop can say how reputation is earned: " + Pr.reputation_sources())
+	check(Pr.reputation_sources().contains("home") and Pr.reputation_sources().contains("mend") and Pr.reputation_sources().length() < 100, "the workshop can say how reputation is earned: " + Pr.reputation_sources())
 	for id in ["enclosure_2", "galley", "crows_nest", "fog_lantern", "binoculars", "carry_crate"]:
 		Pr.built.append(id)
 	Pr.supplies = 7

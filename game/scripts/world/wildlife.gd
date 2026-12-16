@@ -217,7 +217,7 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 							spot = terrain.to_global(p)
 							break
 					var c2 := _make(world, species_id, scene_path, spot, island_id)
-					c2.found_position = terrain.to_global(home_l)
+					c2.found_position = clear_of_hurt(terrain.to_global(home_l))
 					out.append(c2)
 				continue
 			for i in count:
@@ -225,7 +225,7 @@ func spawn_population(world: Node, island_id: String, centre: Vector3, island: N
 				if spot == null:
 					continue
 				var c := _make(world, species_id, scene_path, spot, island_id)
-				c.found_position = ground_or(home, spot, centre.y, swims)
+				c.found_position = clear_of_hurt(ground_or(home, spot, centre.y, swims))
 				out.append(c)
 	out.append_array(spawn_friends(world, island_id, centre.y))
 	return out
@@ -306,7 +306,35 @@ func start_pair(a: Node3D, b: Node3D, kind: String) -> void:
 	b.brain.start_social(kind, a, 1, secs, b_bold <= a_bold)
 
 
+## Round 8 (B1): healthy animals keep this far from a hurt creature nobody
+## has helped yet, so the patient is easy to pick out.
+const HURT_CLEAR := 14.0
+
+
+## `spot` pushed out of the clear zone around any unaided hurt creature.
+func clear_of_hurt(spot: Vector3) -> Vector3:
+	for c in get_tree().get_nodes_in_group("creature"):
+		if c.get("wild_healthy") == true or bool(c.get("aided")) or int(c.get("state")) != 0:
+			continue
+		if str(c.get("injury")) == "" or c.get("carrier") != null:
+			continue
+		var from: Vector3 = (c as Node3D).global_position
+		var away := Vector3(spot.x - from.x, 0.0, spot.z - from.z)
+		if away.length() >= HURT_CLEAR:
+			continue
+		if away.length() < 0.1:
+			away = Vector3.RIGHT
+		# Try the straight-out direction first, then turn round it, for ground.
+		for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0, PI]:
+			var moved: Vector3 = from + away.normalized().rotated(Vector3.UP, turn) * (HURT_CLEAR + 1.0)
+			var g: Variant = ground_at(moved, spot.y - 3.0, false)
+			if g != null:
+				return g as Vector3
+	return spot
+
+
 func _make(world: Node, species_id: String, scene_path: String, spot: Vector3, island_id: String) -> Node3D:
+	spot = clear_of_hurt(spot)
 	var c: Node3D = (load(scene_path) as PackedScene).instantiate()
 	c.set("wild_healthy", true)
 	c.set_meta("wild_island", island_id)
