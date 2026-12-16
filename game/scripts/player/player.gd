@@ -54,6 +54,14 @@ const LanternScript := preload("res://scripts/player/lantern.gd")
 ## helm from the sand under the ship (playtest round 3, B3). Shelves, animals
 ## on slopes and the ramp stay well inside this.
 const REACH_UP := 3.0
+## Round 9 (feeding misfires): while carrying something a station takes
+## (food for a bowl, a bucket for a basin, a nook kit), that station is found
+## this much further away and from any side within CARRY_TARGET_CLOSE, so a
+## small step or turn no longer flips "Put it in the bowl" to "Put down".
+const CARRY_TARGET_EXTRA := 1.2
+const CARRY_TARGET_CLOSE := 2.4
+## Walking faster than this (m/s) hides the plain "E: Put down X" prompt.
+const CARRY_PROMPT_MOVING := 1.2
 const REACH_DOWN := 1.6
 ## Swimming, the body sits low in the water: reach this much further up
 ## (the winch hook just above the waves).
@@ -1317,12 +1325,25 @@ func in_vertical_reach(point: Vector3, slack: float = 0.0) -> bool:
 	return dy <= up + slack and dy >= -REACH_DOWN - slack
 
 
+## True when `n` is a station that takes what this player carries (a bowl
+## for food, a basin for a bucket...). Such targets get extra reach.
+func takes_carried(n: Node) -> bool:
+	return carried != null and n != null and n.has_method("accepts") and n.has_method("usable_while_carrying") \
+		and bool(n.call("usable_while_carrying")) and bool(n.call("accepts", carried))
+
+
+## How far E reaches to `target` (the host's reach check uses this too).
+func reach_for(target: Node) -> float:
+	return reach + CARRY_TARGET_EXTRA if takes_carried(target) else reach
+
+
 func _update_focus() -> void:
 	var best: Node3D = null
 	var best_dist := reach
 	if carried and not is_instance_valid(carried):
 		carried = null
 	var forward := -visual.global_basis.z
+	var best_takes := false
 	for node in get_tree().get_nodes_in_group("interactable"):
 		var n := node as Node3D
 		if n == null or not n.is_inside_tree() or n == carried:
@@ -1338,11 +1359,19 @@ func _update_focus() -> void:
 		to.y = 0.0
 		var dist := to.length()
 		var close_any: float = float(n.call("focus_close_range")) if n.has_method("focus_close_range") else 0.8
-		if dist < best_dist and (dist < close_any or forward.dot(to.normalized()) > 0.2):
+		var takes := takes_carried(n)
+		var limit := best_dist
+		if takes:
+			close_any = maxf(close_any, CARRY_TARGET_CLOSE)
+			limit = reach + CARRY_TARGET_EXTRA if not best_takes else best_dist
+		elif best_takes:
+			continue  # a station that takes what we hold always wins
+		if dist < limit and (dist < close_any or forward.dot(to.normalized()) > 0.2):
 			if GlassCheck.out_of_view(self, n):
 				continue
 			best = n
 			best_dist = dist
+			best_takes = takes
 	_focused = best
 
 	# Glow on whatever E would use; put back the old look on the last one.
@@ -1374,6 +1403,10 @@ func _update_focus() -> void:
 		# could not walk on). Otherwise the normal put-down prompt.
 		if not _drop_plan.ok and not _drop_plan.release and Time.get_ticks_msec() < _no_room_until_msec:
 			text = _drop_plan.reason
+		elif Vector2(velocity.x, velocity.z).length() > CARRY_PROMPT_MOVING and not _drop_plan.release:
+			# Round 9: "E: Put down X" floating mid-screen on every walk read
+			# as clutter; it shows once you slow down or stop.
+			text = ""
 		elif carried.has_method("get_carry_prompt"):
 			text = carried.get_carry_prompt(self)
 		else:

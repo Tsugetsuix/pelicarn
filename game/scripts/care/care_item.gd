@@ -93,7 +93,7 @@ func describe() -> String:
 	var labels: Dictionary = load("res://scripts/ship/enclosure.gd").LABELS
 	match kind:
 		"food":
-			return ("fresh " if fresh else "") + str(labels.get(value, value))
+			return ("fresh " if fresh else "") + str(labels.get(value, value)).replace("_", " ")
 		"bucket":
 			return "empty bucket" if value == "" else "bucket (%s)" % labels.get(value, value)
 		"nook":

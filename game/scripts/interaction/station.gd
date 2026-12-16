@@ -120,6 +120,12 @@ func _care_prompt() -> String:
 	return enclosure.station_prompt(kind)
 
 
+## Round 9 (B11): the hammock is long, so standing anywhere beside it counts,
+## whichever way you face.
+func focus_close_range() -> float:
+	return 2.2 if kind == "sleep" else 0.8
+
+
 func get_prompt() -> String:
 	if kind == "sleep":
 		if not GameClock.can_sleep_now():

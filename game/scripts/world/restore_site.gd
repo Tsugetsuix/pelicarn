@@ -202,11 +202,38 @@ func _place_on_ground() -> void:
 			continue
 		for c in (group as Node3D).get_children():
 			var n := c as Node3D
-			var g: Variant = _ground_below(space, n.global_position + Vector3.UP * 4.0)
-			if g != null:
+			# Round 9 (B16): a piece that would land on a rock prop's collider
+			# (bigger than the rock) floated in the air; slide it off the rock.
+			var start := n.global_position
+			for attempt in 5:
+				var g: Variant = _ground_below(space, n.global_position + Vector3.UP * 4.0)
+				if g == null:
+					break
 				n.global_position.y = float(g)
+				if not _on_prop(space, n.global_position):
+					break
+				var ang := float(attempt) * 2.4
+				n.global_position = start + Vector3(sin(ang), 0.0, cos(ang)) * (1.2 + 0.6 * attempt)
 	if _block:
 		_block_home = _block.position
+
+
+## True when the ground found just under `at` is a placed prop (a rock), not
+## the island itself.
+func _on_prop(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 0.5)
+	var excl: Array[RID] = []
+	for i in 4:
+		q.exclude = excl
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return false
+		var col := hit.collider as Node
+		if col and is_ancestor_of(col):
+			excl.append(hit.rid)
+			continue
+		return col != null and (col.name == "Solid" or col.has_meta("surface") and str(col.get_meta("surface")) == "stone" and not col.name.begins_with("Ground"))
+	return false
 
 
 ## Height of the ground under a point, skipping this patch's own props and
