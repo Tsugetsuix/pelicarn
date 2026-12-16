@@ -181,8 +181,10 @@ func run():
 	p0 = player.global_position
 	wall.global_position = p0 + Vector3(0, 1.0, -0.85)
 	await physics(3); await frames(2)
-	check(player._prompt == "No room here", "prompt says no room: " + player._prompt)
+	check(player._prompt != "No room here", "no standing 'No room here' while walking: " + player._prompt)
 	await press("interact")
+	await physics(3); await frames(2)
+	check(player._prompt == "No room here", "prompt says no room after E: " + player._prompt)
 	check(player.carried == c and c.get_parent() == carry_point, "refused: still carrying")
 	wall.queue_free()
 	await physics(3); await frames(2)

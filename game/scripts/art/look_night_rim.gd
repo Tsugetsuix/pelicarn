@@ -49,6 +49,8 @@ func _process(delta: float) -> void:
 	_t = TICK
 	var clock := get_node_or_null("/root/GameClock")
 	var night := FxKit.night_amount(float(clock.get("time_of_day"))) if clock else 0.0
+	var crew_look: GDScript = load("res://scripts/art/crew_look.gd")
+	crew_look.set_night_lift(night)
 	if night < 0.05:
 		_clear_all()
 		return
